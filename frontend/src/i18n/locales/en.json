@@ -1,0 +1,54 @@
+{
+  "app_name": "Vietual",
+  "tagline": "Vietual - Come Viet. Get Viet. Digital Handbook for Expats in Vietnam",
+  "nav": {
+    "home": "Home",
+    "handbook": "Handbook",
+    "emergency": "Emergency 115/113",
+    "about": "About Us",
+    "login": "Sign In",
+    "register": "Register",
+    "profile": "Profile"
+  },
+  "hero": {
+    "badge": "✨ Vietual - Come Viet. Get Viet.",
+    "title_part1": "Explore & Live in ",
+    "title_part2": "Vietnam with Ease",
+    "desc": "Comprehensive guides on visas, local culture, street food, ride-hailing, apartment rentals, administrative procedures, and 24/7 emergency hotlines.",
+    "search_placeholder": "Search visa rules, street foods, ride-hailing apps, hospitals..."
+  },
+  "categories": {
+    "title": "Explore by Categories",
+    "visa": "Visa & Legal",
+    "visa_desc": "E-visa, temporary residence cards (TRC), work permits & regulations.",
+    "food": "Food & Culture",
+    "food_desc": "Must-try street dishes, local dining etiquettes, and cultural customs.",
+    "transport": "Transportation",
+    "transport_desc": "Grab, Xanh SM, motorbike rentals, airport transfers, trains.",
+    "housing": "Housing & Daily Life",
+    "housing_desc": "Renting apartments, SIM cards, utility bills, best supermarkets.",
+    "emergency": "Emergency & Healthcare",
+    "emergency_desc": "International clinics, police 113, ambulance 115, embassies."
+  },
+  "featured": {
+    "title": "Featured Guides & Tips",
+    "read_more": "Read guide",
+    "min_read": "min read"
+  },
+  "emergency_hub": {
+    "title": "24/7 Emergency Hub",
+    "desc": "One-touch direct dialing for police, medical assistance, and diplomatic contacts.",
+    "police": "Police (113)",
+    "fire": "Fire Department (114)",
+    "ambulance": "Medical Ambulance (115)",
+    "embassy_list": "Embassies & Consulates Directory",
+    "tourist_helpline": "Vietnam Tourist Hotline"
+  },
+  "footer": {
+    "about_text": "Vietual (Come Viet. Get Viet.) is a multi-language digital guide dedicated to helping expats, remote workers, and travelers thrive seamlessly across Vietnam.",
+    "quick_links": "Quick Links",
+    "emergency": "Emergency",
+    "language": "Language",
+    "copyright": "© 2026 Vietual. All rights reserved. Come Viet. Get Viet."
+  }
+}

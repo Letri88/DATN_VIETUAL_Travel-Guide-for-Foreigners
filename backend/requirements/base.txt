@@ -1,0 +1,23 @@
+# Core Django & DRF
+Django>=5.0,<5.2
+djangorestframework>=3.15.0
+django-cors-headers>=4.3.1
+
+# Database
+psycopg2-binary>=2.9.9
+
+# Environment Configuration
+python-dotenv>=1.0.1
+django-environ>=0.11.2
+
+# Authentication & Security
+djangorestframework-simplejwt>=5.3.1
+
+# Internationalization & Multi-language content
+django-modeltranslation>=0.19.0
+
+# API Documentation (Swagger / OpenAPI)
+drf-spectacular>=0.27.2
+
+# Image and File Handling
+Pillow>=10.3.0

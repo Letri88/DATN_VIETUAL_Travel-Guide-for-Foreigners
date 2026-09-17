@@ -1,0 +1,54 @@
+{
+  "app_name": "Vietual",
+  "tagline": "Vietual - Come Viet. Get Viet. Cẩm nang số cho người nước ngoài tại Việt Nam",
+  "nav": {
+    "home": "Trang chủ",
+    "handbook": "Cẩm nang",
+    "emergency": "Khẩn cấp 115/113",
+    "about": "Về chúng tôi",
+    "login": "Đăng nhập",
+    "register": "Đăng ký",
+    "profile": "Hồ sơ"
+  },
+  "hero": {
+    "badge": "✨ Vietual - Come Viet. Get Viet.",
+    "title_part1": "Khám phá & Sinh sống tại ",
+    "title_part2": "Việt Nam Dễ Dàng",
+    "desc": "Tất cả hướng dẫn về thị thực, văn hóa, ẩm thực, phương tiện di chuyển, thủ tục hành chính và số điện thoại cứu hộ khẩn cấp.",
+    "search_placeholder": "Tìm kiếm quy định visa, món ăn đường phố, ứng dụng xe công nghệ..."
+  },
+  "categories": {
+    "title": "Danh Mục Cẩm Nang Nổi Bật",
+    "visa": "Visa & Pháp Lý",
+    "visa_desc": "Thủ tục xin visa, gia hạn tạm trú, giấy phép lao động.",
+    "food": "Ẩm Thực & Văn Hóa",
+    "food_desc": "Món ngon đường phố, phong tục tập quán, văn hóa giao tiếp.",
+    "transport": "Giao Thông & Đi Lại",
+    "transport_desc": "Ứng dụng Grab, Xanh SM, thuê xe máy, tàu hỏa Bắc - Nam.",
+    "housing": "Nhà Ở & Đời Sống",
+    "housing_desc": "Kinh nghiệm thuê căn hộ, hóa đơn điện nước, mua sắm siêu thị.",
+    "emergency": "Cứu Hộ & Y Tế",
+    "emergency_desc": "Bệnh viện quốc tế, số công an, cứu thương, đại sứ quán."
+  },
+  "featured": {
+    "title": "Bài Viết Hướng Dẫn Hàng Đầu",
+    "read_more": "Đọc tiếp",
+    "min_read": "phút đọc"
+  },
+  "emergency_hub": {
+    "title": "Hỗ Trợ Khẩn Cấp 24/7",
+    "desc": "Bấm trực tiếp để gọi cứu hộ hoặc tra cứu thông tin trợ giúp ngoại giao.",
+    "police": "Công an (113)",
+    "fire": "Cứu hỏa (114)",
+    "ambulance": "Cấp cứu y tế (115)",
+    "embassy_list": "Danh bạ Đại sứ quán & Lãnh sự quán",
+    "tourist_helpline": "Đường dây nóng du lịch"
+  },
+  "footer": {
+    "about_text": "Vietual (Come Viet. Get Viet.) là nền tảng cẩm nang mở đa ngôn ngữ nhằm hỗ trợ cộng đồng chuyên gia, du khách và người nước ngoài hòa nhập thuận lợi tại Việt Nam.",
+    "quick_links": "Liên kết nhanh",
+    "emergency": "Khẩn cấp",
+    "language": "Ngôn ngữ",
+    "copyright": "© 2026 Vietual. All rights reserved. Come Viet. Get Viet."
+  }
+}

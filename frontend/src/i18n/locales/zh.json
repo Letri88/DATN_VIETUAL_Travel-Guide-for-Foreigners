@@ -1,0 +1,54 @@
+{
+  "app_name": "Vietual",
+  "tagline": "Vietual - Come Viet. Get Viet. 在越外籍人士多语言数字生活指南",
+  "nav": {
+    "home": "首页",
+    "handbook": "指南手册",
+    "emergency": "紧急求助 115/113",
+    "about": "关于我们",
+    "login": "登录",
+    "register": "注册",
+    "profile": "个人中心"
+  },
+  "hero": {
+    "badge": "✨ Vietual - Come Viet. Get Viet.",
+    "title_part1": "在越南工作与旅行，",
+    "title_part2": "一切轻松掌握",
+    "desc": "汇集最新签证法规、地道美食文化、网约车出行、房屋租赁以及24小时紧急求助热线全攻略。",
+    "search_placeholder": "搜索签证办理、特色美食、打车软件、国际医院..."
+  },
+  "categories": {
+    "title": "热门指南分类",
+    "visa": "签证与法务",
+    "visa_desc": "电子签证、暂住证(TRC)、工作许可证申请指南。",
+    "food": "美食与文化",
+    "food_desc": "地道街头小吃、当地餐饮礼仪与民俗文化。",
+    "transport": "交通与出行",
+    "transport_desc": "Grab、Xanh SM、摩托车租赁、火车与跨省交通。",
+    "housing": "租房与生活",
+    "housing_desc": "公寓租赁技巧、手机卡办理、水电费缴纳与购物超市。",
+    "emergency": "医疗与急救",
+    "emergency_desc": "中国驻越使领馆、国际医院、报警113、急救115。"
+  },
+  "featured": {
+    "title": "精选热门指南",
+    "read_more": "阅读全文",
+    "min_read": "分钟阅读"
+  },
+  "emergency_hub": {
+    "title": "24小时紧急求助中心",
+    "desc": "一键直拨报警、急救电话，快速查询使领馆领事保护协助。",
+    "police": "警察报警 (113)",
+    "fire": "火警求助 (114)",
+    "ambulance": "医疗急救 (115)",
+    "embassy_list": "中国驻越大使馆及领事馆目录",
+    "tourist_helpline": "旅游求助热线"
+  },
+  "footer": {
+    "about_text": "Vietual (Come Viet. Get Viet.) 致力于为在越外籍人士、外派员工及游客提供全面、实用的多语言数字指南。",
+    "quick_links": "快速链接",
+    "emergency": "紧急联系",
+    "language": "切换语言",
+    "copyright": "© 2026 Vietual. 版权所有."
+  }
+}

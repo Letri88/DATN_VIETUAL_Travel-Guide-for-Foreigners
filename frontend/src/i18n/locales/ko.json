@@ -1,0 +1,54 @@
+{
+  "app_name": "Vietual",
+  "tagline": "Vietual - Come Viet. Get Viet. 베트남 외국인을 위한 다국어 디지털 가이드북",
+  "nav": {
+    "home": "홈",
+    "handbook": "가이드북",
+    "emergency": "긴급 구조 115/113",
+    "about": "소개",
+    "login": "로그인",
+    "register": "회원가입",
+    "profile": "프로필"
+  },
+  "hero": {
+    "badge": "✨ Vietual - Come Viet. Get Viet.",
+    "title_part1": "베트남에서의 여행과 생활을 ",
+    "title_part2": "더욱 쉽고 편리하게",
+    "desc": "비자 및 거주증 절차, 베트남 문화와 맛집, 대중교통 이용법, 병원 및 24시간 긴급 연락처까지 완벽 가이드.",
+    "search_placeholder": "비자 규정, 길거리 음식, 차량 호출 앱, 국제병원 검색..."
+  },
+  "categories": {
+    "title": "주요 카테고리 둘러보기",
+    "visa": "비자 및 법률",
+    "visa_desc": "전자비자, 임시거주증(TRC), 노동허가서 안내.",
+    "food": "음식 및 문화",
+    "food_desc": "대표 베트남 요리, 식사 예절, 필수 문화 상식.",
+    "transport": "교통 및 이동",
+    "transport_desc": "그랩(Grab), 싼SM, 오토바이 렌트, 기차 여행.",
+    "housing": "주거 및 생활",
+    "housing_desc": "아파트 임대, 유심칩 개통, 공과금 납부 및 쇼핑.",
+    "emergency": "응급 및 의료",
+    "emergency_desc": "한국 대사관/영사관, 국제병원, 경찰 113, 구급차 115."
+  },
+  "featured": {
+    "title": "추천 가이드 아티클",
+    "read_more": "자세히 보기",
+    "min_read": "분 소요"
+  },
+  "emergency_hub": {
+    "title": "24시간 긴급 지원 센터",
+    "desc": "위급 상황 시 원터치로 긴급 전화 연결 및 외교 공관 연락처 확인.",
+    "police": "경찰 (113)",
+    "fire": "소방서 (114)",
+    "ambulance": "응급의료 (115)",
+    "embassy_list": "주베트남 한국 대사관 및 영사관",
+    "tourist_helpline": "외국인 관광 핫라인"
+  },
+  "footer": {
+    "about_text": "Vietual (Come Viet. Get Viet.)은 베트남에 거주하는 외국인과 여행객이 안심하고 생활할 수 있도록 돕는 다국어 플랫폼입니다.",
+    "quick_links": "빠른 링크",
+    "emergency": "긴급 연락",
+    "language": "언어 선택",
+    "copyright": "© 2026 Vietual. All rights reserved."
+  }
+}

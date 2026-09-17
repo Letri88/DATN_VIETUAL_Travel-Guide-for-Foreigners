@@ -1,0 +1,67 @@
+:root {
+  /* Color Palette - Premium Warm & Tropical Modernism */
+  --primary: #0d9488;          /* Teal 600 */
+  --primary-hover: #0f766e;    /* Teal 700 */
+  --primary-light: #ccfbf1;    /* Teal 100 */
+  --primary-glow: rgba(13, 148, 136, 0.25);
+
+  --accent-gold: #f59e0b;      /* Amber Gold */
+  --accent-red: #ef4444;       /* Vietnam Red */
+  --accent-blue: #3b82f6;
+
+  /* Neutrals (Light Mode) */
+  --bg-main: #f8fafc;
+  --bg-card: rgba(255, 255, 255, 0.85);
+  --bg-card-hover: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.7);
+  --border-color: rgba(226, 232, 240, 0.8);
+  --border-hover: rgba(13, 148, 136, 0.3);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, #0d9488 0%, #065f46 50%, #0f172a 100%);
+  --gradient-card: linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(248,250,252,0.95) 100%);
+  --gradient-badge: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+
+  /* Typography */
+  --font-heading: 'Outfit', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+
+  /* Shadows & Glass */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 25px -3px rgba(13, 148, 136, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+  --shadow-card-hover: 0 20px 30px -10px rgba(13, 148, 136, 0.15);
+  --blur-glass: blur(12px);
+
+  /* Transitions & Border Radius */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-full: 9999px;
+  --transition-fast: 0.18s ease;
+  --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Dark Mode Tokens */
+[data-theme='dark'] {
+  --bg-main: #090d16;
+  --bg-card: rgba(15, 23, 42, 0.75);
+  --bg-card-hover: rgba(30, 41, 59, 0.85);
+  --bg-glass: rgba(15, 23, 42, 0.65);
+  --border-color: rgba(51, 65, 85, 0.6);
+  --border-hover: rgba(13, 148, 136, 0.5);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #64748b;
+  --text-inverse: #0f172a;
+
+  --gradient-card: linear-gradient(180deg, rgba(30,41,59,0.7) 0%, rgba(15,23,42,0.85) 100%);
+  --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.5);
+  --shadow-card-hover: 0 20px 35px -10px rgba(13, 148, 136, 0.25);
+}

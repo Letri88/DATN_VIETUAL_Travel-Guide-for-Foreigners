@@ -1,0 +1,54 @@
+{
+  "app_name": "Vietual",
+  "tagline": "Vietual - Come Viet. Get Viet. ベトナム滞在外国人向け多言語デジタルハンドブック",
+  "nav": {
+    "home": "ホーム",
+    "handbook": "ガイドブック",
+    "emergency": "緊急連絡 115/113",
+    "about": "VietMateについて",
+    "login": "ログイン",
+    "register": "新規登録",
+    "profile": "マイページ"
+  },
+  "hero": {
+    "badge": "✨ Vietual - Come Viet. Get Viet.",
+    "title_part1": "ベトナムでの暮らしと旅を ",
+    "title_part2": "もっと身近で快適に",
+    "desc": "ビザ申請・滞在許可、ローカルグルメ、配車アプリ、住宅契約、そして24時間緊急連絡先まで完全網羅。",
+    "search_placeholder": "ビザ規定、屋台グルメ、配車アプリ、国際病院を検索..."
+  },
+  "categories": {
+    "title": "カテゴリー別ガイド",
+    "visa": "ビザ・法的手続き",
+    "visa_desc": "Eビザ、一時滞在許可証(TRC)、労働許可証の手引き。",
+    "food": "グルメ・文化",
+    "food_desc": "名物料理、食事マナー、生活習慣とコミュニケーション。",
+    "transport": "交通・移動",
+    "transport_desc": "Grab、Xanh SM、バイクレンタル、鉄道・バス移動。",
+    "housing": "住まい・生活",
+    "housing_desc": "賃貸契約、SIMカード、公共料金支払い、スーパー情報。",
+    "emergency": "救急・医療",
+    "emergency_desc": "在ベトナム日本大使館、国際病院、警察113、救急115。"
+  },
+  "featured": {
+    "title": "おすすめのガイド記事",
+    "read_more": "記事を読む",
+    "min_read": "分で読める"
+  },
+  "emergency_hub": {
+    "title": "24時間緊急サポートハブ",
+    "desc": "ワンタップで救急・警察へ発信、各大使館の連絡先を確認できます。",
+    "police": "警察 (113)",
+    "fire": "消防 (114)",
+    "ambulance": "救急 (115)",
+    "embassy_list": "大使館・領事館リスト",
+    "tourist_helpline": "観光ホットライン"
+  },
+  "footer": {
+    "about_text": "Vietual (Come Viet. Get Viet.)はベトナムに暮らす・訪れる外国人の皆様が安心して過ごせるよう支援する多言語ガイドです。",
+    "quick_links": "クイックリンク",
+    "emergency": "緊急連絡先",
+    "language": "言語選択",
+    "copyright": "© 2026 Vietual. All rights reserved."
+  }
+}
