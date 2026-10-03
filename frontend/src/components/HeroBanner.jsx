@@ -34,7 +34,6 @@ export default function HeroBanner({ onSearch }) {
 
         <p className="hero-desc">{t('hero.desc')}</p>
 
-        {/* Dynamic Search Bar */}
         <div className="search-bar-wrap">
           <form onSubmit={handleSubmit} className="search-bar">
             <Search size={20} style={{ color: 'var(--primary)', marginLeft: '0.2rem' }} />
@@ -45,7 +44,7 @@ export default function HeroBanner({ onSearch }) {
               placeholder={t('hero.search_placeholder')}
             />
             <button type="submit" className="btn btn-primary" style={{ padding: '0.55rem 1.15rem' }}>
-              <span>Tìm kiếm</span>
+              <span>{t('hero.search_btn')}</span>
               <ArrowRight size={16} />
             </button>
           </form>

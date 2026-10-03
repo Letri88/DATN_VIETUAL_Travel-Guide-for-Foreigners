@@ -1,45 +1,51 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Clock, Eye, Share2, Bookmark, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { handbookAPI } from '../api/handbook';
 
 export default function ArticleDetailPage() {
   const { slug } = useParams();
+  const { t, i18n } = useTranslation();
   const [article, setArticle] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
     async function loadArticle() {
+      setLoading(true);
       try {
-        const data = await handbookAPI.getArticleDetail(slug);
-        setArticle(data);
+        const data = await handbookAPI.getArticleDetail(slug, i18n.language);
+        if (isMounted) setArticle(data);
       } catch (err) {
-        console.error(err);
+        console.error('Failed to load article detail', err);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     }
     loadArticle();
-  }, [slug]);
+    return () => { isMounted = false; };
+  }, [slug, i18n.language]);
 
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href);
+      toast.success('Đã sao chép liên kết bài viết!');
+    }
   };
 
   if (loading) {
     return (
-      <div className="container section-py" style={{ textAlign: 'center' }}>
-        <p>Đang tải bài viết...</p>
+      <div className="section container" style={{ textAlign: 'center', padding: '5rem 0' }}>
+        <p style={{ color: 'var(--text-muted)' }}>Đang tải bài viết...</p>
       </div>
     );
   }
 
   if (!article) {
     return (
-      <div className="container section-py" style={{ textAlign: 'center' }}>
+      <div className="section container" style={{ textAlign: 'center', padding: '5rem 0' }}>
         <h2>Không tìm thấy bài viết</h2>
         <Link to="/" className="btn btn-primary" style={{ marginTop: '1rem' }}>Về trang chủ</Link>
       </div>
@@ -47,114 +53,49 @@ export default function ArticleDetailPage() {
   }
 
   return (
-    <article className="container section-py animate-fade-in" style={{ maxWidth: '860px' }}>
-      {/* Back button */}
-      <Link
-        to="/categories"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '0.4rem',
-          color: 'var(--text-secondary)',
-          marginBottom: '1.5rem',
-          fontSize: '0.9rem',
-        }}
-      >
-        <ArrowLeft size={16} />
-        <span>Tất cả cẩm nang</span>
-      </Link>
+    <div className="section">
+      <div className="container" style={{ maxWidth: '820px' }}>
+        <Link to={`/categories/${article.category_slug}`} className="btn btn-outline" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+          <ArrowLeft size={16} />
+          <span>{article.category_name}</span>
+        </Link>
 
-      {/* Title & Metadata */}
-      <span className="article-badge" style={{ marginBottom: '1rem' }}>
-        {article.category_name || article.category?.name}
-      </span>
-      <h1 style={{ fontSize: 'clamp(2rem, 4vw, 2.8rem)', marginBottom: '1.25rem', lineHeight: 1.25 }}>
-        {article.title}
-      </h1>
+        <h1 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.6rem)', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.3, marginBottom: '1.25rem' }}>
+          {article.title}
+        </h1>
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingBottom: '1.5rem',
-          borderBottom: '1px solid var(--border-color)',
-          marginBottom: '2rem',
-          color: 'var(--text-secondary)',
-          fontSize: '0.9rem',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <Clock size={15} />
-            <span>5 phút đọc</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', marginBottom: '2rem', color: 'var(--text-muted)', fontSize: '0.9rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Clock size={16} /> 5 {t('featured.min_read')}
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Eye size={16} /> {article.views_count || 120} {t('featured.views')}
+            </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <Eye size={15} />
-            <span>{article.views_count} lượt xem</span>
-          </div>
-        </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button onClick={handleShare} className="btn btn-outline" style={{ padding: '0.4rem 0.85rem', fontSize: '0.85rem' }}>
-            {copied ? <CheckCircle2 size={15} color="var(--primary)" /> : <Share2 size={15} />}
-            <span>{copied ? 'Đã sao chép link' : 'Chia sẻ'}</span>
+          <button onClick={handleShare} className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}>
+            <Share2 size={15} />
+            <span>Chia sẻ</span>
           </button>
         </div>
-      </div>
 
-      {/* Featured Image */}
-      {article.thumbnail && (
-        <img
-          src={article.thumbnail}
-          alt={article.title}
-          style={{ width: '100%', height: '420px', objectFit: 'cover', borderRadius: 'var(--radius-lg)', marginBottom: '2.5rem' }}
-        />
-      )}
+        {article.thumbnail && (
+          <img
+            src={article.thumbnail}
+            alt={article.title}
+            style={{ width: '100%', maxHeight: '420px', objectFit: 'cover', borderRadius: 'var(--radius-lg)', marginBottom: '2rem', boxShadow: 'var(--shadow-md)' }}
+          />
+        )}
 
-      {/* Summary Box */}
-      {article.summary && (
-        <div
-          className="glass-panel"
-          style={{
-            padding: '1.5rem',
-            borderLeft: '4px solid var(--primary)',
-            fontSize: '1.1rem',
-            fontStyle: 'italic',
-            color: 'var(--text-secondary)',
-            marginBottom: '2rem',
-          }}
-        >
+        <div style={{ background: 'var(--primary-light)', borderLeft: '4px solid var(--primary)', padding: '1.25rem 1.5rem', borderRadius: '0 var(--radius-md) var(--radius-md) 0', marginBottom: '2rem', fontSize: '1.05rem', lineHeight: 1.6, color: 'var(--text-primary)', fontWeight: 500 }}>
           {article.summary}
         </div>
-      )}
 
-      {/* Article Content */}
-      <div
-        style={{
-          fontSize: '1.12rem',
-          lineHeight: 1.8,
-          color: 'var(--text-primary)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '1.5rem',
-        }}
-      >
-        <p>{article.content}</p>
-        
-        <div className="glass-panel" style={{ padding: '1.5rem', marginTop: '1rem' }}>
-          <h3 style={{ fontSize: '1.25rem', marginBottom: '0.75rem', color: 'var(--primary)' }}>
-            💡 Mẹo hữu ích cho người nước ngoài:
-          </h3>
-          <ul style={{ paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <li>Luôn lưu bản sao điện tử (PDF/Photo) của Hộ chiếu & Thị thực trên điện thoại.</li>
-            <li>Đăng ký dịch vụ ngân hàng số hoặc ứng dụng ví điện tử hỗ trợ thẻ quốc tế để thanh toán tiện lợi.</li>
-            <li>Khi gặp khó khăn về ngôn ngữ, hãy dùng Google Dịch hoặc liên hệ đường dây nóng hỗ trợ du khách.</li>
-          </ul>
+        <div style={{ fontSize: '1.1rem', lineHeight: 1.8, color: 'var(--text-primary)' }}>
+          <p>{article.content}</p>
         </div>
       </div>
-    </article>
+    </div>
   );
 }

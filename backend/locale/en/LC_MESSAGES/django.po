@@ -1,0 +1,146 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: VietMate 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-03 12:00+0700\n"
+"PO-Revision-Date: 2026-10-03 12:00+0700\n"
+"Last-Translator: VietMate Core Team\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Email is already in use."
+msgstr "Email is already in use."
+
+msgid "Password must be at least 8 characters long."
+msgstr "Password must be at least 8 characters long."
+
+msgid "Password must contain at least one letter."
+msgstr "Password must contain at least one letter."
+
+msgid "Password must contain at least one digit."
+msgstr "Password must contain at least one digit."
+
+msgid "Username is already in use."
+msgstr "Username is already in use."
+
+msgid "Please enter Email or Username."
+msgstr "Please enter Email or Username."
+
+msgid "Please provide id_token from Google Sign-In."
+msgstr "Please provide id_token from Google Sign-In."
+
+msgid "Please provide access_token from Facebook Login."
+msgstr "Please provide access_token from Facebook Login."
+
+msgid "Full name cannot be blank."
+msgstr "Full name cannot be blank."
+
+msgid "Nationality cannot be blank."
+msgstr "Nationality cannot be blank."
+
+msgid "Visa expiry date cannot be in the past."
+msgstr "Visa expiry date cannot be in the past."
+
+msgid "Unsupported language '{lang}'. Supported: {supported}."
+msgstr "Unsupported language '{lang}'. Supported: {supported}."
+
+msgid "Field '{field}' is invalid or has been removed from the system."
+msgstr "Field '{field}' is invalid or has been removed from the system."
+
+msgid "Registration successful! Please check your email to activate your account."
+msgstr "Registration successful! Please check your email to activate your account."
+
+msgid "Invalid or non-existent verification code."
+msgstr "Invalid or non-existent verification code."
+
+msgid "Your account has been successfully activated!"
+msgstr "Your account has been successfully activated!"
+
+msgid "This verification code has already been used."
+msgstr "This verification code has already been used."
+
+msgid "Verification code has expired. Please request a new verification email."
+msgstr "Verification code has expired. Please request a new verification email."
+
+msgid "Account activated successfully!"
+msgstr "Account activated successfully!"
+
+msgid "Account not found with this email."
+msgstr "Account not found with this email."
+
+msgid "This account has already been activated. You can log in directly."
+msgstr "This account has already been activated. You can log in directly."
+
+msgid "Unable to send email at this time. Please try again shortly."
+msgstr "Unable to send email at this time. Please try again shortly."
+
+msgid "Verification email has been resent successfully. Please check your inbox."
+msgstr "Verification email has been resent successfully. Please check your inbox."
+
+msgid "Invalid login credentials."
+msgstr "Invalid login credentials."
+
+msgid "Account is not activated. Please check your email or request a new code."
+msgstr "Account is not activated. Please check your email or request a new code."
+
+msgid "Login successful!"
+msgstr "Login successful!"
+
+msgid "Google login token is invalid or expired."
+msgstr "Google login token is invalid or expired."
+
+msgid "Unable to retrieve email from this account, please register with email."
+msgstr "Unable to retrieve email from this account, please register with email."
+
+msgid "Your account has been blocked or is not activated. Please contact administrator."
+msgstr "Your account has been blocked or is not activated. Please contact administrator."
+
+msgid "Google login successful!"
+msgstr "Google login successful!"
+
+msgid "Facebook authentication failed. Token is invalid or expired."
+msgstr "Facebook authentication failed. Token is invalid or expired."
+
+msgid "Unable to connect to Facebook servers. Please try again later."
+msgstr "Unable to connect to Facebook servers. Please try again later."
+
+msgid "Facebook login successful!"
+msgstr "Facebook login successful!"
+
+msgid "Profile updated successfully!"
+msgstr "Profile updated successfully!"
+
+msgid "Invalid data."
+msgstr "Invalid data."
+
+msgid "Conversation session not found."
+msgstr "Conversation session not found."
+
+msgid "You do not have permission to send messages to this conversation."
+msgstr "You do not have permission to send messages to this conversation."
+
+msgid "You do not have permission to view this conversation."
+msgstr "You do not have permission to view this conversation."
+
+msgid "The AI assistant is currently busy. Please try again in a moment."
+msgstr "The AI assistant is currently busy. Please try again in a moment."
+
+msgid "Reminder: Your tour '{tour_name}' is scheduled to depart on {departure_date}. Please be ready!"
+msgstr "Reminder: Your tour '{tour_name}' is scheduled to depart on {departure_date}. Please be ready!"
+
+msgid "Reminder: Your visa will expire on {expiry_date}. Please prepare for renewal or departure."
+msgstr "Reminder: Your visa will expire on {expiry_date}. Please prepare for renewal or departure."
+
+msgid "Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."
+msgstr "Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been confirmed."
+msgstr "Your booking #{booking_id} for '{tour_name}' has been confirmed."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been cancelled."
+msgstr "Your booking #{booking_id} for '{tour_name}' has been cancelled."
+
+msgid "Welcome to VietMate! Your account has been successfully activated."
+msgstr "Welcome to VietMate! Your account has been successfully activated."

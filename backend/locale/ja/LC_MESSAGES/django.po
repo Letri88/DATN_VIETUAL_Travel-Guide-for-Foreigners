@@ -1,0 +1,146 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: VietMate 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-03 12:00+0700\n"
+"PO-Revision-Date: 2026-10-03 12:00+0700\n"
+"Last-Translator: VietMate Core Team\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Email is already in use."
+msgstr "このメールアドレスは既に使用されています。"
+
+msgid "Password must be at least 8 characters long."
+msgstr "パスワードは8文字以上である必要があります。"
+
+msgid "Password must contain at least one letter."
+msgstr "パスワードには少なくとも1つの文字が含まれている必要があります。"
+
+msgid "Password must contain at least one digit."
+msgstr "パスワードには少なくとも1つの数字が含まれている必要があります。"
+
+msgid "Username is already in use."
+msgstr "このユーザー名は既に使用されています。"
+
+msgid "Please enter Email or Username."
+msgstr "メールアドレスまたはユーザー名を入力してください。"
+
+msgid "Please provide id_token from Google Sign-In."
+msgstr "Googleサインインのid_tokenを指定してください。"
+
+msgid "Please provide access_token from Facebook Login."
+msgstr "Facebookログインのaccess_tokenを指定してください。"
+
+msgid "Full name cannot be blank."
+msgstr "氏名は空白にできません。"
+
+msgid "Nationality cannot be blank."
+msgstr "国籍は空白にできません。"
+
+msgid "Visa expiry date cannot be in the past."
+msgstr "ビザの有効期限を過去の日付にすることはできません。"
+
+msgid "Unsupported language '{lang}'. Supported: {supported}."
+msgstr "サポートされていない言語 '{lang}' です。サポートされている言語: {supported}。"
+
+msgid "Field '{field}' is invalid or has been removed from the system."
+msgstr "フィールド '{field}' は無効であるか、システムから削除されています。"
+
+msgid "Registration successful! Please check your email to activate your account."
+msgstr "登録が完了しました！メールを確認してアカウントを有効化してください。"
+
+msgid "Invalid or non-existent verification code."
+msgstr "認証コードが無効であるか、存在しません。"
+
+msgid "Your account has been successfully activated!"
+msgstr "アカウントが正常に有効化されました！"
+
+msgid "This verification code has already been used."
+msgstr "この認証コードは既に使用されています。"
+
+msgid "Verification code has expired. Please request a new verification email."
+msgstr "認証コードの有効期限が切れました。新しい確認メールをリクエストしてください。"
+
+msgid "Account activated successfully!"
+msgstr "アカウントが有効化されました！"
+
+msgid "Account not found with this email."
+msgstr "このメールアドレスのアカウントが見つかりません。"
+
+msgid "This account has already been activated. You can log in directly."
+msgstr "このアカウントは既に有効化されています。直接ログインできます。"
+
+msgid "Unable to send email at this time. Please try again shortly."
+msgstr "現在メールを送信できません。しばらくしてからもう一度お試しください。"
+
+msgid "Verification email has been resent successfully. Please check your inbox."
+msgstr "確認メールが再送信されました。受信トレイをご確認ください。"
+
+msgid "Invalid login credentials."
+msgstr "ログイン情報が正しくありません。"
+
+msgid "Account is not activated. Please check your email or request a new code."
+msgstr "アカウントが有効化されていません。メールを確認するか、新しいコードをリクエストしてください。"
+
+msgid "Login successful!"
+msgstr "ログインに成功しました！"
+
+msgid "Google login token is invalid or expired."
+msgstr "Googleログイントークンが無効であるか、期限切れです。"
+
+msgid "Unable to retrieve email from this account, please register with email."
+msgstr "このアカウントからメールアドレスを取得できません。メールで登録してください。"
+
+msgid "Your account has been blocked or is not activated. Please contact administrator."
+msgstr "アカウントがブロックされているか有効化されていません。管理者に連絡してください。"
+
+msgid "Google login successful!"
+msgstr "Googleログインに成功しました！"
+
+msgid "Facebook authentication failed. Token is invalid or expired."
+msgstr "Facebook認証に失敗しました。トークンが無効または期限切れです。"
+
+msgid "Unable to connect to Facebook servers. Please try again later."
+msgstr "Facebookサーバーに接続できません。後でもう一度お試しください。"
+
+msgid "Facebook login successful!"
+msgstr "Facebookログインに成功しました！"
+
+msgid "Profile updated successfully!"
+msgstr "プロフィールが正常に更新されました！"
+
+msgid "Invalid data."
+msgstr "データが無効です。"
+
+msgid "Conversation session not found."
+msgstr "対話セッションが見つかりません。"
+
+msgid "You do not have permission to send messages to this conversation."
+msgstr "この対話にメッセージを送信する権限がありません。"
+
+msgid "You do not have permission to view this conversation."
+msgstr "この対話を表示する権限がありません。"
+
+msgid "The AI assistant is currently busy. Please try again in a moment."
+msgstr "AIアシスタントは現在混雑しています。しばらくしてからもう一度お試しください。"
+
+msgid "Reminder: Your tour '{tour_name}' is scheduled to depart on {departure_date}. Please be ready!"
+msgstr "リマインダー：ツアー '{tour_name}' は {departure_date} に出発予定です。ご準備ください！"
+
+msgid "Reminder: Your visa will expire on {expiry_date}. Please prepare for renewal or departure."
+msgstr "リマインダー：ビザは {expiry_date} に有効期限が切れます。更新または出国の準備をお願いします。"
+
+msgid "Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."
+msgstr "リマインダー：賃貸契約は {expiry_date} に満了します。家主にお問い合わせください。"
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been confirmed."
+msgstr "'{tour_name}' の予約 #{booking_id} が確定しました。"
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been cancelled."
+msgstr "'{tour_name}' の予約 #{booking_id} はキャンセルされました。"
+
+msgid "Welcome to VietMate! Your account has been successfully activated."
+msgstr "VietMateへようこそ！アカウントが正常に有効化されました。"

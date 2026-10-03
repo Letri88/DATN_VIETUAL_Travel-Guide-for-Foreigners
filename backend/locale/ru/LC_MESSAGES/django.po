@@ -1,0 +1,146 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: VietMate 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-03 12:00+0700\n"
+"PO-Revision-Date: 2026-10-03 12:00+0700\n"
+"Last-Translator: VietMate Core Team\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Email is already in use."
+msgstr "Этот адрес электронной почты уже используется."
+
+msgid "Password must be at least 8 characters long."
+msgstr "Пароль должен содержать не менее 8 символов."
+
+msgid "Password must contain at least one letter."
+msgstr "Пароль должен содержать как минимум одну букву."
+
+msgid "Password must contain at least one digit."
+msgstr "Пароль должен содержать как минимум одну цифру."
+
+msgid "Username is already in use."
+msgstr "Это имя пользователя уже занято."
+
+msgid "Please enter Email or Username."
+msgstr "Пожалуйста, введите адрес электронной почты или имя пользователя."
+
+msgid "Please provide id_token from Google Sign-In."
+msgstr "Пожалуйста, предоставьте id_token от Google Sign-In."
+
+msgid "Please provide access_token from Facebook Login."
+msgstr "Пожалуйста, предоставьте access_token от Facebook Login."
+
+msgid "Full name cannot be blank."
+msgstr "Полное имя не может быть пустым."
+
+msgid "Nationality cannot be blank."
+msgstr "Национальность не может быть пустой."
+
+msgid "Visa expiry date cannot be in the past."
+msgstr "Срок действия визы не может быть в прошлом."
+
+msgid "Unsupported language '{lang}'. Supported: {supported}."
+msgstr "Неподдерживаемый язык '{lang}'. Поддерживаемые: {supported}."
+
+msgid "Field '{field}' is invalid or has been removed from the system."
+msgstr "Поле '{field}' недействительно или было удалено из системы."
+
+msgid "Registration successful! Please check your email to activate your account."
+msgstr "Регистрация прошла успешно! Пожалуйста, проверьте свою почту для активации аккаунта."
+
+msgid "Invalid or non-existent verification code."
+msgstr "Неверный или несуществующий код подтверждения."
+
+msgid "Your account has been successfully activated!"
+msgstr "Ваш аккаунт успешно активирован!"
+
+msgid "This verification code has already been used."
+msgstr "Этот код подтверждения уже был использован."
+
+msgid "Verification code has expired. Please request a new verification email."
+msgstr "Срок действия кода подтверждения истек. Пожалуйста, запросите новое письмо для подтверждения."
+
+msgid "Account activated successfully!"
+msgstr "Аккаунт успешно активирован!"
+
+msgid "Account not found with this email."
+msgstr "Аккаунт с таким адресом электронной почты не найден."
+
+msgid "This account has already been activated. You can log in directly."
+msgstr "Этот аккаунт уже активирован. Вы можете войти в систему."
+
+msgid "Unable to send email at this time. Please try again shortly."
+msgstr "В данный момент не удается отправить письмо. Пожалуйста, повторите попытку позже."
+
+msgid "Verification email has been resent successfully. Please check your inbox."
+msgstr "Письмо с подтверждением отправлено повторно. Пожалуйста, проверьте папку 'Входящие'."
+
+msgid "Invalid login credentials."
+msgstr "Неверные учетные данные для входа."
+
+msgid "Account is not activated. Please check your email or request a new code."
+msgstr "Аккаунт не активирован. Пожалуйста, проверьте почту или запросите новый код."
+
+msgid "Login successful!"
+msgstr "Вход выполнен успешно!"
+
+msgid "Google login token is invalid or expired."
+msgstr "Токен входа Google недействителен или истек."
+
+msgid "Unable to retrieve email from this account, please register with email."
+msgstr "Не удалось получить email от этой учетной записи, пожалуйста, зарегистрируйтесь по email."
+
+msgid "Your account has been blocked or is not activated. Please contact administrator."
+msgstr "Ваш аккаунт заблокирован или не активирован. Пожалуйста, свяжитесь с администратором."
+
+msgid "Google login successful!"
+msgstr "Вход через Google выполнен успешно!"
+
+msgid "Facebook authentication failed. Token is invalid or expired."
+msgstr "Ошибка аутентификации Facebook. Токен недействителен или истек."
+
+msgid "Unable to connect to Facebook servers. Please try again later."
+msgstr "Не удается подключиться к серверам Facebook. Пожалуйста, повторите попытку позже."
+
+msgid "Facebook login successful!"
+msgstr "Вход через Facebook выполнен успешно!"
+
+msgid "Profile updated successfully!"
+msgstr "Профиль успешно обновлен!"
+
+msgid "Invalid data."
+msgstr "Недопустимые данные."
+
+msgid "Conversation session not found."
+msgstr "Сеанс беседы не найден."
+
+msgid "You do not have permission to send messages to this conversation."
+msgstr "У вас нет разрешения на отправку сообщений в эту беседу."
+
+msgid "You do not have permission to view this conversation."
+msgstr "У вас нет разрешения на просмотр этой беседы."
+
+msgid "The AI assistant is currently busy. Please try again in a moment."
+msgstr "AI-ассистент в настоящее время занят. Пожалуйста, повторите попытку через минуту."
+
+msgid "Reminder: Your tour '{tour_name}' is scheduled to depart on {departure_date}. Please be ready!"
+msgstr "Напоминание: Ваш тур '{tour_name}' отправляется {departure_date}. Пожалуйста, будьте готовы!"
+
+msgid "Reminder: Your visa will expire on {expiry_date}. Please prepare for renewal or departure."
+msgstr "Напоминание: Срок действия вашей визы истекает {expiry_date}. Пожалуйста, подготовьтесь к продлению или выезду."
+
+msgid "Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."
+msgstr "Напоминание: Срок действия договора аренды истекает {expiry_date}. Пожалуйста, свяжитесь с арендодателем."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been confirmed."
+msgstr "Ваше бронирование #{booking_id} на тур '{tour_name}' подтверждено."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been cancelled."
+msgstr "Ваше бронирование #{booking_id} на тур '{tour_name}' было отменено."
+
+msgid "Welcome to VietMate! Your account has been successfully activated."
+msgstr "Добро пожаловать в VietMate! Ваш аккаунт успешно активирован."

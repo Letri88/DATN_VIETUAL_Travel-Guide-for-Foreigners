@@ -10,18 +10,12 @@ export default function Footer() {
     <footer className="footer">
       <div className="container">
         <div className="footer-grid">
-          {/* Brand Info */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
               <img
                 src="/logo.png"
                 alt="Vietual Logo"
-                style={{
-                  height: '46px',
-                  width: 'auto',
-                  objectFit: 'contain',
-                  borderRadius: '6px',
-                }}
+                style={{ height: '46px', width: 'auto', objectFit: 'contain', borderRadius: '6px' }}
               />
               <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
                 <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary)', letterSpacing: '-0.5px' }}>
@@ -37,7 +31,6 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Quick Links */}
           <div>
             <h4 style={{ fontSize: '1rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>{t('footer.quick_links')}</h4>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.9rem' }}>
@@ -48,22 +41,22 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Emergency Section */}
           <div>
             <h4 style={{ fontSize: '1rem', marginBottom: '1rem', color: 'var(--accent-red)' }}>{t('footer.emergency')}</h4>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.9rem' }}>
-              <li><a href="tel:115" style={{ color: 'var(--text-secondary)' }}>🚑 Cấp cứu 115</a></li>
-              <li><a href="tel:113" style={{ color: 'var(--text-secondary)' }}>👮 Cảnh sát 113</a></li>
-              <li><a href="tel:114" style={{ color: 'var(--text-secondary)' }}>🚒 Cứu hỏa 114</a></li>
-              <li><Link to="/emergency" style={{ color: 'var(--primary)', fontWeight: 600 }}>Tất cả số liên hệ →</Link></li>
+              <li><a href="tel:115" style={{ color: 'var(--text-secondary)' }}>&#128657; {t('emergency_hub.ambulance')} 115</a></li>
+              <li><a href="tel:113" style={{ color: 'var(--text-secondary)' }}>&#128682; {t('emergency_hub.police')} 113</a></li>
+              <li><a href="tel:114" style={{ color: 'var(--text-secondary)' }}>&#128657; {t('emergency_hub.fire')} 114</a></li>
+              <li><Link to="/emergency" style={{ color: 'var(--primary)', fontWeight: 600 }}>{t('emergency_hub.btn_view_directory')} &rarr;</Link></li>
             </ul>
           </div>
 
-          {/* Support & Community */}
           <div>
-            <h4 style={{ fontSize: '1rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>Cộng đồng</h4>
+            <h4 style={{ fontSize: '1rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>
+              {t('footer.community_title', 'Community')}
+            </h4>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
-              Cộng đồng người nước ngoài sống và trải nghiệm tại Việt Nam.
+              {t('footer.community_desc', 'Expats living & thriving in Vietnam.')}
             </p>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <span className="nav-logo-badge" style={{ background: 'var(--primary)' }}>Hà Nội</span>
@@ -73,24 +66,22 @@ export default function Footer() {
           </div>
         </div>
 
-        <div
-          style={{
-            borderTop: '1px solid var(--border-color)',
-            paddingTop: '1.5rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: '0.85rem',
-            color: 'var(--text-muted)',
-            flexWrap: 'wrap',
-            gap: '1rem',
-          }}
-        >
+        <div style={{
+          borderTop: '1px solid var(--border-color)',
+          paddingTop: '1.5rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          fontSize: '0.85rem',
+          color: 'var(--text-muted)',
+          flexWrap: 'wrap',
+          gap: '1rem',
+        }}>
           <div>{t('footer.copyright')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-            <span>Made with</span>
+            <span>{t('footer.made_with', 'Made with')}</span>
             <Heart size={14} style={{ color: '#ef4444', fill: '#ef4444' }} />
-            <span>for Travelers & Expats in Vietnam</span>
+            <span>{t('footer.for_expats', 'for Travelers & Expats in Vietnam')}</span>
           </div>
         </div>
       </div>

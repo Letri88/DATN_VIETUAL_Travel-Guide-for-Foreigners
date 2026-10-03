@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Compass, ShieldAlert, Moon, Sun, User as UserIcon, LogIn } from 'lucide-react';
+import { ShieldAlert, Bot, Moon, Sun, User as UserIcon, LogIn, LogOut } from 'lucide-react';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -15,17 +15,11 @@ export default function Navbar({ onOpenEmergency }) {
   return (
     <nav className="navbar">
       <div className="container nav-container">
-                {/* Logo */}
         <Link to="/" className="nav-logo" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
           <img
             src="/logo.png"
             alt="Vietual Logo"
-            style={{
-              height: '42px',
-              width: 'auto',
-              objectFit: 'contain',
-              borderRadius: '6px',
-            }}
+            style={{ height: '42px', width: 'auto', objectFit: 'contain', borderRadius: '6px' }}
           />
           <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
             <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary)', letterSpacing: '-0.5px' }}>
@@ -37,37 +31,31 @@ export default function Navbar({ onOpenEmergency }) {
           </div>
         </Link>
 
-        {/* Navigation Links */}
         <ul className="nav-links">
           <li>
-            <Link
-              to="/"
-              className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}
-            >
+            <Link to="/" className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}>
               {t('nav.home')}
             </Link>
           </li>
           <li>
-            <Link
-              to="/categories"
-              className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}
-            >
+            <Link to="/categories" className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}>
               {t('nav.handbook')}
             </Link>
           </li>
           <li>
-            <Link
-              to="/emergency"
-              className={`nav-link ${location.pathname === '/emergency' ? 'active' : ''}`}
-            >
+            <Link to="/chat" className={`nav-link ${location.pathname === '/chat' ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Bot size={16} />
+              <span>{t('nav.chat', 'Trợ lý AI')}</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/emergency" className={`nav-link ${location.pathname === '/emergency' ? 'active' : ''}`}>
               {t('nav.emergency')}
             </Link>
           </li>
         </ul>
 
-        {/* Action Controls */}
         <div className="nav-actions">
-          {/* Quick Emergency Button */}
           <button
             onClick={onOpenEmergency}
             className="btn btn-emergency pulse-emergency"
@@ -77,27 +65,42 @@ export default function Navbar({ onOpenEmergency }) {
             <span>SOS 115/113</span>
           </button>
 
-          {/* Language Switcher */}
           <LanguageSwitcher />
 
-          {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
             className="btn-icon"
-            title={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           >
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
 
-          {/* User Auth */}
           {isAuthenticated ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Link to="/profile" className="btn btn-outline" style={{ padding: '0.45rem 0.85rem', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <Link
+                to="/profile"
+                className="btn btn-outline"
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  gap: '0.45rem',
+                  borderColor: 'var(--primary)',
+                  background: 'var(--primary-light)',
+                  color: 'var(--primary)',
+                  fontWeight: 700,
+                  fontSize: '0.9rem',
+                }}
+                title={t('nav.profile')}
+              >
                 <UserIcon size={16} />
-                <span>{user?.username || 'Hồ sơ'}</span>
+                <span>{t('nav.greeting')}, {user?.username || user?.email?.split('@')[0]}!</span>
               </Link>
-              <button onClick={logout} className="btn-icon" title="Đăng xuất" style={{ color: 'var(--accent-red)' }}>
-                ✕
+              <button
+                onClick={logout}
+                className="btn-icon"
+                title={t('nav.logout')}
+                style={{ color: 'var(--accent-red)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
+              >
+                <LogOut size={16} />
               </button>
             </div>
           ) : (

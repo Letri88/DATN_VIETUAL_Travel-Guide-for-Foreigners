@@ -1,0 +1,146 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: VietMate 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-03 12:00+0700\n"
+"PO-Revision-Date: 2026-10-03 12:00+0700\n"
+"Last-Translator: VietMate Core Team\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Email is already in use."
+msgstr "Email đã được sử dụng."
+
+msgid "Password must be at least 8 characters long."
+msgstr "Mật khẩu phải có độ dài tối thiểu 8 ký tự."
+
+msgid "Password must contain at least one letter."
+msgstr "Mật khẩu phải chứa ít nhất 1 chữ cái."
+
+msgid "Password must contain at least one digit."
+msgstr "Mật khẩu phải chứa ít nhất 1 chữ số."
+
+msgid "Username is already in use."
+msgstr "Tên đăng nhập đã được sử dụng."
+
+msgid "Please enter Email or Username."
+msgstr "Vui lòng nhập Email hoặc Tên đăng nhập."
+
+msgid "Please provide id_token from Google Sign-In."
+msgstr "Vui lòng cung cấp id_token từ Google Sign-In."
+
+msgid "Please provide access_token from Facebook Login."
+msgstr "Vui lòng cung cấp access_token từ Facebook Login."
+
+msgid "Full name cannot be blank."
+msgstr "Họ và tên không được để trống."
+
+msgid "Nationality cannot be blank."
+msgstr "Quốc tịch không được để trống."
+
+msgid "Visa expiry date cannot be in the past."
+msgstr "Ngày hết hạn thị thực không được là ngày trong quá khứ."
+
+msgid "Unsupported language '{lang}'. Supported: {supported}."
+msgstr "Ngôn ngữ '{lang}' không hợp lệ. Danh sách hỗ trợ: {supported}."
+
+msgid "Field '{field}' is invalid or has been removed from the system."
+msgstr "Trường '{field}' không hợp lệ hoặc đã bị loại bỏ khỏi hệ thống."
+
+msgid "Registration successful! Please check your email to activate your account."
+msgstr "Đăng ký thành công! Vui lòng kiểm tra hộp thư email để kích hoạt tài khoản."
+
+msgid "Invalid or non-existent verification code."
+msgstr "Mã xác thực không hợp lệ hoặc không tồn tại."
+
+msgid "Your account has been successfully activated!"
+msgstr "Tài khoản của bạn đã được kích hoạt thành công!"
+
+msgid "This verification code has already been used."
+msgstr "Mã xác thực này đã được sử dụng trước đó."
+
+msgid "Verification code has expired. Please request a new verification email."
+msgstr "Mã xác thực đã hết hạn. Vui lòng yêu cầu gửi lại email xác thực mới."
+
+msgid "Account activated successfully!"
+msgstr "Kích hoạt tài khoản thành công!"
+
+msgid "Account not found with this email."
+msgstr "Không tìm thấy tài khoản với email này."
+
+msgid "This account has already been activated. You can log in directly."
+msgstr "Tài khoản này đã được kích hoạt trước đó. Bạn có thể đăng nhập ngay."
+
+msgid "Unable to send email at this time. Please try again shortly."
+msgstr "Không thể gửi email lúc này. Vui lòng thử lại sau ít phút."
+
+msgid "Verification email has been resent successfully. Please check your inbox."
+msgstr "Đã gửi lại email kích hoạt thành công. Vui lòng kiểm tra hộp thư của bạn."
+
+msgid "Invalid login credentials."
+msgstr "Thông tin đăng nhập không chính xác."
+
+msgid "Account is not activated. Please check your email or request a new code."
+msgstr "Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email hoặc yêu cầu gửi lại mã kích hoạt."
+
+msgid "Login successful!"
+msgstr "Đăng nhập thành công!"
+
+msgid "Google login token is invalid or expired."
+msgstr "Token Google không hợp lệ hoặc đã hết hạn."
+
+msgid "Unable to retrieve email from this account, please register with email."
+msgstr "Không thể lấy email từ tài khoản này, vui lòng đăng ký bằng email."
+
+msgid "Your account has been blocked or is not activated. Please contact administrator."
+msgstr "Tài khoản của bạn đã bị khóa hoặc chưa kích hoạt. Vui lòng liên hệ quản trị viên."
+
+msgid "Google login successful!"
+msgstr "Đăng nhập Google thành công!"
+
+msgid "Facebook authentication failed. Token is invalid or expired."
+msgstr "Xác thực Facebook không thành công. Token không hợp lệ hoặc đã hết hạn."
+
+msgid "Unable to connect to Facebook servers. Please try again later."
+msgstr "Không thể kết nối đến máy chủ Facebook. Vui lòng thử lại sau."
+
+msgid "Facebook login successful!"
+msgstr "Đăng nhập Facebook thành công!"
+
+msgid "Profile updated successfully!"
+msgstr "Cập nhật hồ sơ thành công!"
+
+msgid "Invalid data."
+msgstr "Dữ liệu không hợp lệ."
+
+msgid "Conversation session not found."
+msgstr "Không tìm thấy phiên hội thoại."
+
+msgid "You do not have permission to send messages to this conversation."
+msgstr "Bạn không có quyền gửi tin nhắn vào hội thoại này."
+
+msgid "You do not have permission to view this conversation."
+msgstr "Bạn không có quyền xem phiên hội thoại này."
+
+msgid "The AI assistant is currently busy. Please try again in a moment."
+msgstr "Trợ lý AI hiện đang bận. Vui lòng thử lại sau ít phút."
+
+msgid "Reminder: Your tour '{tour_name}' is scheduled to depart on {departure_date}. Please be ready!"
+msgstr "Nhắc nhở: Chuyến đi '{tour_name}' của bạn dự kiến khởi hành vào lúc {departure_date}. Vui lòng chuẩn bị sẵn sàng!"
+
+msgid "Reminder: Your visa will expire on {expiry_date}. Please prepare for renewal or departure."
+msgstr "Nhắc nhở: Thị thực của bạn sẽ hết hạn vào ngày {expiry_date}. Vui lòng chuẩn bị gia hạn hoặc xuất cảnh."
+
+msgid "Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."
+msgstr "Nhắc nhở: Hợp đồng thuê nhà của bạn sẽ hết hạn vào ngày {expiry_date}. Vui lòng liên hệ chủ nhà."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been confirmed."
+msgstr "Đơn đặt chỗ #{booking_id} cho '{tour_name}' của bạn đã được xác nhận."
+
+msgid "Your booking #{booking_id} for '{tour_name}' has been cancelled."
+msgstr "Đơn đặt chỗ #{booking_id} cho '{tour_name}' của bạn đã bị hủy."
+
+msgid "Welcome to VietMate! Your account has been successfully activated."
+msgstr "Chào mừng đến với VietMate! Tài khoản của bạn đã được kích hoạt thành công."
