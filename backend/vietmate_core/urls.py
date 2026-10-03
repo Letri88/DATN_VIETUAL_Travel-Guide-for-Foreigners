@@ -1,27 +1,47 @@
 """
-URL Configuration for VietMate project.
+URL Configuration for Vietual project.
 """
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
+from apps.users.views import (
+    ForeignerRegisterView,
+    VerifyEmailView,
+    ResendVerificationView,
+    UnifiedLoginView,
+    GoogleLoginView,
+    FacebookLoginView,
+    ForeignerProfileDetailView,
 )
 
 urlpatterns = [
+    # Admin Interface
     path('admin/', admin.site.urls),
 
-    # API Documentation (Swagger & Redoc)
+    # API Documentation (Swagger / OpenAPI 3.0)
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 
-    # JWT Authentication Endpoints
-    path('api/auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('api/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    # Direct Auth Endpoints
+    path('api/auth/register/', ForeignerRegisterView.as_view(), name='auth_register'),
+    path('api/auth/verify-email/', VerifyEmailView.as_view(), name='auth_verify_email'),
+    path('api/auth/resend-verification/', ResendVerificationView.as_view(), name='auth_resend_verification'),
+    path('api/auth/login/', UnifiedLoginView.as_view(), name='auth_login'),
+    
+    # OAuth Endpoints (POST /api/auth/google/ & POST /api/auth/facebook/)
+    path('api/auth/google/', GoogleLoginView.as_view(), name='auth_google'),
+    path('api/auth/facebook/', FacebookLoginView.as_view(), name='auth_facebook'),
+    path('api/auth/social/google/', GoogleLoginView.as_view(), name='auth_google_alias'),
+    path('api/auth/social/facebook/', FacebookLoginView.as_view(), name='auth_facebook_alias'),
+
+    # Foreigner Profile CRUD (Chuc nang #2)
+    path('api/auth/profile/', ForeignerProfileDetailView.as_view(), name='auth_foreigner_profile'),
+
+    # AI Chatbot Endpoints (POST /api/chat/ & GET /api/chat/history/)
+    path('api/chat/', include('apps.chatbot.urls')),
 
     # Business App Endpoints
     path('api/v1/core/', include('apps.core.urls')),
@@ -29,7 +49,6 @@ urlpatterns = [
     path('api/v1/handbook/', include('apps.handbook.urls')),
 ]
 
-# Serve media files in development
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

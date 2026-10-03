@@ -9,6 +9,7 @@ import './i18n';
 // Design System & Global Styles
 import './styles/global.css';
 import './styles/components.css';
+import './styles/chat.css';
 
 // Context Providers
 import { ThemeProvider } from './context/ThemeContext';

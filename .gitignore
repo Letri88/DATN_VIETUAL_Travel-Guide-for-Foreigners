@@ -25,3 +25,8 @@ frontend/.env.local
 .idea/
 .DS_Store
 Thumbs.db
+
+# Database & Uploads
+backend/media/
+backend/chroma_db/
+.gemini/
