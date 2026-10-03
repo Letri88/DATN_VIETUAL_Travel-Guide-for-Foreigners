@@ -1,0 +1,202 @@
+"""
+Mô hình quản lý dịch vụ đa hình (Class Table Inheritance).
+Bao gồm: Bảng cha Service, TourDetail, TourDeparture, ListingDetail, ServiceMedia.
+"""
+from django.db import models
+from apps.users.models import ProviderProfile
+from apps.common.models import Category, Region
+
+
+class ServiceType(models.TextChoices):
+    TOUR = 'tour', 'Tour du lịch'
+    HOUSE = 'house', 'Nhà ở & Căn hộ'
+    VEHICLE = 'vehicle', 'Phương tiện di chuyển'
+    SIM = 'sim', 'SIM & Viễn thông'
+    JOB = 'job', 'Việc làm'
+
+
+class ServiceStatus(models.TextChoices):
+    PENDING_REVIEW = 'pending_review', 'Chờ duyệt'
+    PUBLISHED = 'published', 'Đã xuất bản'
+    REJECTED = 'rejected', 'Bị từ chối'
+
+
+class Service(models.Model):
+    """
+    Bảng cha chứa thông tin dùng chung cho mọi loại hình dịch vụ.
+    """
+    provider = models.ForeignKey(
+        ProviderProfile,
+        on_delete=models.CASCADE,
+        related_name='services',
+        verbose_name="Nhà cung cấp"
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name='services',
+        verbose_name="Danh mục"
+    )
+    region = models.ForeignKey(
+        Region,
+        on_delete=models.PROTECT,
+        related_name='services',
+        verbose_name="Khu vực"
+    )
+    service_type = models.CharField(
+        max_length=20,
+        choices=ServiceType.choices,
+        verbose_name="Phân loại dịch vụ"
+    )
+    title = models.CharField(max_length=255, verbose_name="Tiêu đề dịch vụ")
+    description = models.TextField(verbose_name="Mô tả chi tiết")
+    price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name="Giá niêm yết (VND)")
+    status = models.CharField(
+        max_length=20,
+        choices=ServiceStatus.choices,
+        default=ServiceStatus.PENDING_REVIEW,
+        verbose_name="Trạng thái kiểm duyệt"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Ngày cập nhật")
+
+    class Meta:
+        verbose_name = "Dịch vụ"
+        verbose_name_plural = "Danh sách dịch vụ"
+        indexes = [
+            models.Index(fields=['status', 'service_type', 'region'], name='idx_service_stat_type_reg'),
+        ]
+
+    def __str__(self):
+        return f"[{self.get_service_type_display()}] {self.title}"
+
+
+class TourDetail(models.Model):
+    """
+    Chi tiết dành riêng cho dịch vụ Tour (chỉ khi service_type=tour).
+    """
+    service = models.OneToOneField(
+        Service,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name='tour_detail',
+        verbose_name="Dịch vụ gốc"
+    )
+    itinerary = models.JSONField(default=list, verbose_name="Lịch trình chi tiết (JSON)")
+    max_seats_per_departure = models.PositiveIntegerField(verbose_name="Số chỗ tối đa mỗi chuyến")
+
+    class Meta:
+        verbose_name = "Chi tiết Tour"
+        verbose_name_plural = "Danh sách chi tiết Tour"
+
+    def __str__(self):
+        return f"Lịch trình Tour: {self.service.title}"
+
+
+class TourDeparture(models.Model):
+    """
+    Lịch khởi hành và số lượng chỗ còn trống cho từng chuyến Tour.
+    """
+    tour_detail = models.ForeignKey(
+        TourDetail,
+        on_delete=models.CASCADE,
+        related_name='departures',
+        verbose_name="Thông tin Tour"
+    )
+    departure_date = models.DateField(verbose_name="Ngày khởi hành")
+    seats_available = models.IntegerField(verbose_name="Số chỗ còn trống")
+
+    class Meta:
+        verbose_name = "Lịch khởi hành Tour"
+        verbose_name_plural = "Danh sách lịch khởi hành Tour"
+        indexes = [
+            models.Index(fields=['departure_date'], name='idx_tour_dep_date'),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(seats_available__gte=0),
+                name='check_tour_departure_seats_available_gte_0'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.tour_detail.service.title} - Khởi hành {self.departure_date} (Còn {self.seats_available} chỗ)"
+
+
+class ListingDetail(models.Model):
+    """
+    Chi tiết dành cho các dịch vụ dạng tin đăng (House, Vehicle, SIM, Job).
+
+    GHI CHÚ KIẾN TRÚC:
+    Việc gán Vehicle vào ListingDetail chỉ là triển khai tạm thời ở mức tối giản;
+    khi mở rộng đầy đủ, Vehicle cần tách thành mô hình Bookable riêng theo khoảng ngày
+    (VehicleUnit + VehicleBooking với kiểm tra overlap), không dùng chung TourDeparture.
+    """
+    service = models.OneToOneField(
+        Service,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name='listing_detail',
+        verbose_name="Dịch vụ gốc"
+    )
+    area_sqm = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        verbose_name="Diện tích (m2) - Chỉ áp dụng cho House"
+    )
+    min_lease_months = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        verbose_name="Thời hạn thuê tối thiểu (tháng) - Chỉ áp dụng cho House"
+    )
+    extra_attributes = models.JSONField(
+        blank=True,
+        null=True,
+        verbose_name="Thuộc tính mở rộng bổ sung (JSON)"
+    )
+
+    class Meta:
+        verbose_name = "Chi tiết Tin đăng"
+        verbose_name_plural = "Danh sách chi tiết Tin đăng"
+
+    def __str__(self):
+        return f"Chi tiết tin đăng: {self.service.title}"
+
+
+class MediaTypeEnum(models.TextChoices):
+    IMAGE = 'image', 'Hình ảnh'
+    VIDEO = 'video', 'Video'
+
+
+class ServiceMedia(models.Model):
+    """
+    Đa phương tiện (hình ảnh/video) đính kèm cho dịch vụ.
+    """
+    service = models.ForeignKey(
+        Service,
+        on_delete=models.CASCADE,
+        related_name='media_files',
+        verbose_name="Dịch vụ"
+    )
+    media_type = models.CharField(
+        max_length=10,
+        choices=MediaTypeEnum.choices,
+        verbose_name="Loại đa phương tiện"
+    )
+    file_url = models.CharField(max_length=500, verbose_name="Đường dẫn tệp / URL")
+    thumbnail_url = models.CharField(max_length=500, blank=True, null=True, verbose_name="Ảnh thu nhỏ (Thumbnail)")
+    duration_seconds = models.PositiveIntegerField(blank=True, null=True, verbose_name="Thời lượng video (giây)")
+    order_index = models.IntegerField(default=0, verbose_name="Thứ tự hiển thị")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tải lên")
+
+    class Meta:
+        verbose_name = "Tệp đa phương tiện dịch vụ"
+        verbose_name_plural = "Danh sách đa phương tiện dịch vụ"
+        indexes = [
+            models.Index(fields=['service', 'order_index'], name='idx_service_media_order'),
+        ]
+        ordering = ['order_index', 'id']
+
+    def __str__(self):
+        return f"Media [{self.get_media_type_display()}] - {self.service.title}"
