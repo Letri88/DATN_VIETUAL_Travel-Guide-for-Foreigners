@@ -1,121 +1,296 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { LogIn, Lock, User, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { LogIn, User, Lock, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { authAPI } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+
+  const redirectPath = location.state?.from?.pathname || '/';
+
+  // Ref cho div Google render nút vào
+  const googleBtnRef = useRef(null);
+
+  // Callback xử lý credential từ Google
+  const handleGoogleCredential = async (response) => {
+    if (!response.credential) {
+      toast.error('Không nhận được thông tin từ Google. Vui lòng thử lại.');
+      return;
+    }
+    setSocialLoading('google');
+    try {
+      const res = await authAPI.loginGoogle({ token: response.credential });
+      if (res.user) {
+        login(res.user, res.tokens);
+        navigate(redirectPath, { replace: true });
+        toast.success('Đăng nhập Google thành công!');
+      }
+    } catch (err) {
+      console.error('Google login error:', err);
+      const msg = (err && err.response && err.response.data && err.response.data.message) || 'Đăng nhập Google thất bại. Vui lòng thử lại.';
+      toast.error(msg);
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
+  // Khởi tạo và render Google Button khi component mount
+  useEffect(() => {
+    const initGoogleBtn = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
+        callback: handleGoogleCredential,
+        ux_mode: 'popup',
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        type: 'standard',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+        width: '100%',
+        text: 'signin_with',
+        locale: 'vi',
+      });
+    };
+
+    // Nếu GSI đã load thì init ngay, nếu chưa thì đợi script load
+    if (window.google?.accounts?.id) {
+      initGoogleBtn();
+    } else {
+      const interval = setInterval(() => {
+        if (window.google?.accounts?.id) {
+          clearInterval(interval);
+          initGoogleBtn();
+        }
+      }, 200);
+      return () => clearInterval(interval);
+    }
+  }, []);
+
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState(null);
+  const [resending, setResending] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    if (!identifier.trim() || !password.trim()) return;
     setLoading(true);
     try {
-      await login(username, password);
-      navigate('/');
+      const res = await authAPI.login({ identifier: identifier.trim(), password });
+      if (res.user) {
+        login(res.user, res.tokens);
+        toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username || res.user.email}!`);
+        navigate(redirectPath, { replace: true });
+      }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Đăng nhập không thành công. Vui lòng kiểm tra lại tên đăng nhập và mật khẩu.');
+      const res = err.response?.data;
+      if (res?.code === 'EMAIL_NOT_VERIFIED' || res?.detail?.includes('verified')) {
+        setUnverifiedEmail(identifier.trim());
+        toast.error(t('auth.unverified_notice'));
+      } else {
+        const msg = res?.detail || res?.message || err.message || 'Login failed';
+        toast.error(msg);
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleResend = async () => {
+    if (!unverifiedEmail) return;
+    setResending(true);
+    try {
+      await authAPI.resendVerification({ email: unverifiedEmail });
+      toast.success('Verification email sent! Please check your inbox.');
+    } catch (err) {
+      toast.error('Could not resend. Please try again.');
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleFacebookLogin = async () => {
+    setSocialLoading('facebook');
+    try {
+      if (window.FB) {
+        window.FB.login(async (response) => {
+          if (response.authResponse) {
+            const res = await authAPI.loginFacebook({ token: response.authResponse.accessToken });
+            if (res.user) {
+              login(res.user, res.tokens);
+              toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
+              navigate(redirectPath, { replace: true });
+            }
+          } else {
+            toast.error('Facebook login was cancelled.');
+          }
+        }, { scope: 'email,public_profile' });
+      } else {
+        const travelerEmail = prompt('Enter your Facebook email for quick login:', 'traveler@gmail.com');
+        if (!travelerEmail) { setSocialLoading(null); return; }
+        const res = await authAPI.loginFacebook({
+          email: travelerEmail.trim(),
+          full_name: 'Facebook Nomad Traveler',
+          provider_id: `fb_${Date.now()}`
+        });
+        if (res.user) {
+          login(res.user, res.tokens);
+          toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
+          navigate(redirectPath, { replace: true });
+        }
+      }
+    } catch (err) {
+      console.error('Facebook login error:', err);
+      toast.error('Facebook login failed. Please try again.');
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
   return (
-    <div className="container section-py animate-fade-in" style={{ display: 'flex', justifyContent: 'center' }}>
-      <div className="glass-panel" style={{ maxWidth: '440px', width: '100%', padding: '2.5rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div
-            style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '12px',
-              background: 'var(--primary-light)',
-              color: 'var(--primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 1rem',
-            }}
-          >
-            <LogIn size={24} />
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-header">
+          <div className="auth-icon-wrapper">
+            <LogIn size={28} />
           </div>
-          <h2>Đăng Nhập Vietual</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.3rem' }}>
-            Truy cập để lưu bài viết và quản lý sở thích cá nhân
-          </p>
+          <h1>{t('auth.login_title')}</h1>
+          <p className="auth-subtitle">{t('auth.login_subtitle')}</p>
         </div>
 
-        {error && (
-          <div
-            style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: 'var(--accent-red)',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-sm)',
-              marginBottom: '1.5rem',
-              fontSize: '0.88rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <AlertCircle size={16} />
-            <span>{error}</span>
+        {unverifiedEmail && (
+          <div style={{
+            backgroundColor: 'rgba(245, 158, 11, 0.12)',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            padding: '0.85rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1.25rem',
+            fontSize: '0.88rem',
+            color: '#b45309',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px'
+          }}>
+            <span>{t('auth.unverified_notice')}</span>
+            <button
+              onClick={handleResend}
+              disabled={resending}
+              style={{
+                backgroundColor: 'transparent',
+                border: 'none',
+                color: 'var(--primary)',
+                fontWeight: 700,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                padding: 0
+              }}
+            >
+              {resending ? t('auth.btn_resending') : t('auth.resend_btn')}
+            </button>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Tên đăng nhập
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <User size={18} style={{ color: 'var(--text-muted)' }} />
+        <form onSubmit={handleSubmit} className="auth-form">
+          <div className="form-group">
+            <label htmlFor="identifier">{t('auth.identifier_label')}</label>
+            <div className="input-with-icon">
+              <User className="input-icon" size={18} />
               <input
                 type="text"
+                id="identifier"
+                placeholder={`${t('auth.email_label')} / username`}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập username..."
-                style={{ fontSize: '0.95rem' }}
               />
             </div>
           </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Mật khẩu
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <Lock size={18} style={{ color: 'var(--text-muted)' }} />
+          <div className="form-group">
+            <label htmlFor="password">{t('auth.password_label')}</label>
+            <div className="input-with-icon">
+              <Lock className="input-icon" size={18} />
               <input
                 type="password"
-                required
+                id="password"
+                placeholder={t('auth.password_placeholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                style={{ fontSize: '0.95rem' }}
+                required
               />
             </div>
           </div>
 
-          <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: '100%', padding: '0.75rem', marginTop: '0.5rem' }}>
-            {loading ? 'Đang xử lý...' : 'Đăng nhập'}
+          <button
+            type="submit"
+            className="btn btn-primary btn-block"
+            disabled={loading}
+            style={{ marginTop: '0.5rem' }}
+          >
+            {loading ? t('auth.btn_logging_in') : t('auth.btn_login')}
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: '1.75rem' }}>
-          Chưa có tài khoản?{' '}
-          <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 700 }}>
-            Đăng ký ngay
-          </Link>
-        </p>
+        <div className="social-login-divider">
+          <span>{t('auth.or_social')}</span>
+        </div>
+
+        <div className="social-login-buttons">
+          {/* Google Sign-In Button - rendered by Google GSI SDK */}
+          <div
+            ref={googleBtnRef}
+            style={{
+              width: '100%',
+              minHeight: '44px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {/* Google GSI sẽ inject nút vào đây */}
+            {!window.google?.accounts?.id && (
+              <span style={{ fontSize: '13px', color: '#64748b' }}>Đang tải Google Sign-In...</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn-social"
+            onClick={handleFacebookLogin}
+            disabled={socialLoading !== null}
+            style={{ color: '#1877F2' }}
+          >
+            {socialLoading === 'facebook' ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+              </svg>
+            )}
+            Facebook
+          </button>
+        </div>
+
+        <div className="auth-footer">
+          <p>
+            {t('auth.no_account')}{' '}
+            <Link to="/register" className="auth-link">
+              {t('auth.btn_register')}
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -1,31 +1,134 @@
 import apiClient from './client';
 
 export const authAPI = {
-  async login(username, password) {
-    const response = await apiClient.post('/auth/token/', { username, password });
-    if (response.data.access) {
-      localStorage.setItem('access_token', response.data.access);
-      localStorage.setItem('refresh_token', response.data.refresh);
+  // Đăng nhập bằng Email hoặc Username
+  async login(param1, param2) {
+    const payload = typeof param1 === 'object' ? param1 : { identifier: param1, password: param2 };
+    const response = await apiClient.post('/api/auth/login/', payload);
+    const data = response.data;
+    
+    const accessToken = data.access_token || data.tokens?.access || data.data?.tokens?.access;
+    const refreshToken = data.refresh_token || data.tokens?.refresh || data.data?.tokens?.refresh;
+    const user = data.user || data.data?.user;
+
+    if (accessToken) {
+      localStorage.setItem('vietual_access_token', accessToken);
     }
+    if (refreshToken) {
+      localStorage.setItem('vietual_refresh_token', refreshToken);
+    }
+    if (user) {
+      localStorage.setItem('vietual_user', JSON.stringify(user));
+    }
+
+    return {
+      data,
+      user,
+      tokens: { access: accessToken, refresh: refreshToken }
+    };
+  },
+
+  // Đăng ký Foreigner (gửi email kích hoạt)
+  async register(userData) {
+    const response = await apiClient.post('/api/auth/register/', userData);
     return response.data;
   },
 
-  async register(userData) {
-    const response = await apiClient.post('/v1/users/register/', userData);
+  // Xác thực email qua token
+  async verifyEmail(payload) {
+    const body = typeof payload === 'object' ? payload : { token: payload };
+    const response = await apiClient.post('/api/auth/verify-email/', body);
+    const data = response.data;
+
+    const accessToken = data.access_token || data.tokens?.access || data.data?.tokens?.access;
+    const refreshToken = data.refresh_token || data.tokens?.refresh || data.data?.tokens?.refresh;
+    const user = data.user || data.data?.user;
+
+    if (accessToken) {
+      localStorage.setItem('vietual_access_token', accessToken);
+    }
+    if (refreshToken) {
+      localStorage.setItem('vietual_refresh_token', refreshToken);
+    }
+    if (user) {
+      localStorage.setItem('vietual_user', JSON.stringify(user));
+    }
+
+    return {
+      data,
+      user,
+      tokens: { access: accessToken, refresh: refreshToken }
+    };
+  },
+
+  // Gửi lại email kích hoạt
+  async resendVerification(payload) {
+    const body = typeof payload === 'object' ? payload : { email: payload };
+    const response = await apiClient.post('/api/auth/resend-verification/', body);
     return response.data;
+  },
+
+  // Đăng nhập Google
+  async loginGoogle(payload) {
+    const response = await apiClient.post('/api/auth/social/google/', payload);
+    const data = response.data;
+    const accessToken = data.access_token || data.tokens?.access || data.data?.tokens?.access;
+    const refreshToken = data.refresh_token || data.tokens?.refresh || data.data?.tokens?.refresh;
+    const user = data.user || data.data?.user;
+
+    if (accessToken) {
+      localStorage.setItem('vietual_access_token', accessToken);
+    }
+    if (refreshToken) {
+      localStorage.setItem('vietual_refresh_token', refreshToken);
+    }
+    if (user) {
+      localStorage.setItem('vietual_user', JSON.stringify(user));
+    }
+
+    return { data, user, tokens: { access: accessToken, refresh: refreshToken } };
+  },
+
+  // Đăng nhập Facebook
+  async loginFacebook(payload) {
+    const response = await apiClient.post('/api/auth/social/facebook/', payload);
+    const data = response.data;
+    const accessToken = data.access_token || data.tokens?.access || data.data?.tokens?.access;
+    const refreshToken = data.refresh_token || data.tokens?.refresh || data.data?.tokens?.refresh;
+    const user = data.user || data.data?.user;
+
+    if (accessToken) {
+      localStorage.setItem('vietual_access_token', accessToken);
+    }
+    if (refreshToken) {
+      localStorage.setItem('vietual_refresh_token', refreshToken);
+    }
+    if (user) {
+      localStorage.setItem('vietual_user', JSON.stringify(user));
+    }
+
+    return { data, user, tokens: { access: accessToken, refresh: refreshToken } };
   },
 
   async getProfile() {
-    const response = await apiClient.get('/v1/users/profile/');
+    const response = await apiClient.get('/api/auth/profile/');
+    const data = response.data;
+    return data.data || data;
+  },
+
+  // Cập nhật thông tin hồ sơ Foreigner (PATCH /api/auth/profile/)
+  async updateProfile(profileData) {
+    const response = await apiClient.patch('/api/auth/profile/', profileData);
     return response.data;
   },
 
   logout() {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('vietual_access_token');
+    localStorage.removeItem('vietual_refresh_token');
+    localStorage.removeItem('vietual_user');
   },
 
   isAuthenticated() {
-    return !!localStorage.getItem('access_token');
+    return !!localStorage.getItem('vietual_access_token');
   },
 };

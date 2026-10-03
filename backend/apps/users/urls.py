@@ -1,9 +1,33 @@
 from django.urls import path
-from .views import RegisterView, UserProfileView
+from .views import (
+    ForeignerRegisterView,
+    VerifyEmailView,
+    ResendVerificationView,
+    UnifiedLoginView,
+    GoogleLoginView,
+    FacebookLoginView,
+    UserProfileView,
+    ForeignerProfileDetailView,
+)
 
 app_name = 'users'
 
 urlpatterns = [
-    path('register/', RegisterView.as_view(), name='register'),
-    path('profile/', UserProfileView.as_view(), name='profile'),
+    # Auth endpoints
+    path('register/', ForeignerRegisterView.as_view(), name='register'),
+    path('verify-email/', VerifyEmailView.as_view(), name='verify_email'),
+    path('resend-verification/', ResendVerificationView.as_view(), name='resend_verification'),
+    path('login/', UnifiedLoginView.as_view(), name='login'),
+
+    # Foreigner Profile CRUD (Chuc nang #2)
+    path('profile/', ForeignerProfileDetailView.as_view(), name='foreigner_profile'),
+
+    # Legacy user profile (account settings - username, avatar, language)
+    path('account/', UserProfileView.as_view(), name='user_account'),
+
+    # OAuth Endpoints
+    path('google/', GoogleLoginView.as_view(), name='google_auth'),
+    path('facebook/', FacebookLoginView.as_view(), name='facebook_auth'),
+    path('social/google/', GoogleLoginView.as_view(), name='google_login_legacy'),
+    path('social/facebook/', FacebookLoginView.as_view(), name='facebook_login_legacy'),
 ]

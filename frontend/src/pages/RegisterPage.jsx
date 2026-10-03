@@ -1,201 +1,245 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, User, Lock, Mail, Globe, AlertCircle } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
+import { UserPlus, User, Mail, Lock, Check, X, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { authAPI } from '../api/auth';
+
 import { SUPPORTED_LANGUAGES } from '../i18n';
 
+function getPasswordStrength(password, t) {
+  const hasMinLength = password.length >= 8;
+  const hasLetter = /[a-zA-Z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasSpecial = /[^a-zA-Z0-9]/.test(password);
+  const score = [hasMinLength, hasLetter, hasNumber, hasSpecial].filter(Boolean).length;
+
+  const criteria = { minLength: hasMinLength, hasLetter, hasNumber, hasSpecial };
+  if (score <= 1) return { label: t('auth.pwd_weak'), color: '#ef4444', percent: '25%', criteria };
+  if (score === 2) return { label: t('auth.pwd_fair'), color: '#f97316', percent: '50%', criteria };
+  if (score === 3) return { label: t('auth.pwd_good'), color: '#eab308', percent: '75%', criteria };
+  return { label: t('auth.pwd_strong'), color: '#22c55e', percent: '100%', criteria };
+}
+
 export default function RegisterPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [registeredSuccess, setRegisteredSuccess] = useState(null);
   const [formData, setFormData] = useState({
     username: '',
     email: '',
     password: '',
-    country_of_origin: '',
-    preferred_language: 'en',
+    preferred_language: 'vi',
   });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { register, login } = useAuth();
-  const navigate = useNavigate();
+
+  const strengthResult = formData.password ? getPasswordStrength(formData.password, t) : null;
+  const passwordStrength = strengthResult || { label: '', color: '', percent: '0%', criteria: {} };
+  const passwordCriteria = passwordStrength.criteria || {};
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    if (!formData.email || !formData.password) {
+      toast.error('Please fill in email and password.');
+      return;
+    }
     setLoading(true);
     try {
-      await register(formData);
-      // Auto login sau khi đăng ký
-      await login(formData.username, formData.password);
-      navigate('/');
+      const payload = {
+        email: formData.email.trim(),
+        password: formData.password,
+        preferred_language: formData.preferred_language,
+      };
+      if (formData.username.trim()) {
+        payload.username = formData.username.trim();
+      }
+      await authAPI.register(payload);
+      setRegisteredSuccess({ email: formData.email.trim() });
+      toast.success(t('auth.register_success'));
     } catch (err) {
-      const msg = err.response?.data
-        ? Object.values(err.response.data).flat().join(', ')
-        : 'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.';
-      setError(msg);
+      const res = err.response?.data;
+      let errorMsg = 'Registration failed. Please try again.';
+      if (res && typeof res === 'object') {
+        const firstKey = Object.keys(res)[0];
+        if (firstKey) {
+          const val = res[firstKey];
+          errorMsg = Array.isArray(val) ? val[0] : String(val);
+        }
+      } else if (res?.message) {
+        errorMsg = res.message;
+      } else if (err.message) {
+        errorMsg = err.message;
+      }
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="container section-py animate-fade-in" style={{ display: 'flex', justifyContent: 'center' }}>
-      <div className="glass-panel" style={{ maxWidth: '480px', width: '100%', padding: '2.5rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div
-            style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '12px',
-              background: 'var(--primary-light)',
-              color: 'var(--primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 1rem',
-            }}
-          >
-            <UserPlus size={24} />
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-header">
+          <div className="auth-icon-wrapper">
+            <UserPlus size={28} />
           </div>
-          <h2>Tạo Tài Khoản Vietual</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.3rem' }}>
-            Chào mừng bạn đến với cộng đồng người nước ngoài tại Việt Nam
-          </p>
+          <h1>{t('auth.register_title')}</h1>
+          <p className="auth-subtitle">{t('auth.register_subtitle')}</p>
         </div>
 
-        {error && (
-          <div
-            style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: 'var(--accent-red)',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-sm)',
-              marginBottom: '1.5rem',
-              fontSize: '0.88rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <AlertCircle size={16} />
-            <span>{error}</span>
+        {registeredSuccess ? (
+          <div className="verification-notice-card">
+            <div style={{
+              display: 'inline-flex',
+              padding: '12px',
+              borderRadius: '50%',
+              backgroundColor: 'var(--primary-light)',
+              color: 'var(--primary)',
+              marginBottom: '16px'
+            }}>
+              <CheckCircle2 size={36} />
+            </div>
+            <h3 style={{ color: 'var(--primary)', margin: '0 0 8px 0', fontSize: '1.2rem', fontWeight: 700 }}>
+              {t('auth.verify_title')}
+            </h3>
+            <p style={{ color: 'var(--text-primary)', fontSize: '0.95rem', lineHeight: '1.6', margin: '0 0 16px 0' }}>
+              We sent an activation email to:<br />
+              <strong>{registeredSuccess.email}</strong>
+            </p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '0 0 20px 0' }}>
+              Please check your inbox (or Spam/Junk folder) and click the activation link within 24 hours.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <Link to="/login" className="btn btn-primary btn-block" style={{ textDecoration: 'none' }}>
+                {t('nav.login')}
+              </Link>
+              <Link to="/resend-verification" style={{ fontSize: '0.88rem', color: 'var(--primary)', textDecoration: 'underline' }}>
+                Did not receive the email? Resend activation link
+              </Link>
+            </div>
           </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="form-group">
+              <label htmlFor="username">{t('auth.username_label')} - <em>{t('auth.username_optional')}</em></label>
+              <div className="input-with-icon">
+                <User className="input-icon" size={18} />
+                <input
+                  type="text"
+                  id="username"
+                  name="username"
+                  placeholder="alex_vietual"
+                  value={formData.username}
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="email">{t('auth.email_label')} <span className="required">*</span></label>
+              <div className="input-with-icon">
+                <Mail className="input-icon" size={18} />
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  placeholder="yourname@example.com"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="password">{t('auth.password_label')} <span className="required">*</span></label>
+              <div className="input-with-icon">
+                <Lock className="input-icon" size={18} />
+                <input
+                  type="password"
+                  id="password"
+                  name="password"
+                  placeholder={t('auth.password_placeholder')}
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+
+              {formData.password && (
+                <div style={{ marginTop: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>{t('auth.pwd_strength')}</span>
+                    <span style={{ fontWeight: 600, color: passwordStrength.color }}>{passwordStrength.label}</span>
+                  </div>
+                  <div style={{ width: '100%', height: '6px', backgroundColor: 'var(--border-color)', borderRadius: '4px', overflow: 'hidden' }}>
+                    <div style={{
+                      width: passwordStrength.percent,
+                      height: '100%',
+                      backgroundColor: passwordStrength.color,
+                      transition: 'width 0.3s ease, background-color 0.3s ease'
+                    }} />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', marginTop: '8px', fontSize: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: passwordCriteria.minLength ? 'var(--primary)' : 'var(--text-muted)' }}>
+                      {passwordCriteria.minLength ? <Check size={14} /> : <X size={14} />} {t('auth.crit_len')}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: passwordCriteria.hasLetter ? 'var(--primary)' : 'var(--text-muted)' }}>
+                      {passwordCriteria.hasLetter ? <Check size={14} /> : <X size={14} />} {t('auth.crit_let')}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: passwordCriteria.hasNumber ? 'var(--primary)' : 'var(--text-muted)' }}>
+                      {passwordCriteria.hasNumber ? <Check size={14} /> : <X size={14} />} {t('auth.crit_num')}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: passwordCriteria.hasSpecial ? 'var(--primary)' : 'var(--text-muted)' }}>
+                      {passwordCriteria.hasSpecial ? <Check size={14} /> : <X size={14} />} {t('auth.crit_spe')}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="preferred_language">{t('auth.lang_label')}</label>
+              <select
+                id="preferred_language"
+                name="preferred_language"
+                value={formData.preferred_language}
+                onChange={handleChange}
+                className="select-input"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.flag} {lang.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={loading}
+              style={{ marginTop: '0.75rem' }}
+            >
+              {loading ? t('auth.btn_registering') : t('auth.btn_register')}
+            </button>
+          </form>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Tên đăng nhập
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <User size={18} style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                name="username"
-                required
-                value={formData.username}
-                onChange={handleChange}
-                placeholder="VD: john_doe"
-                style={{ fontSize: '0.95rem' }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Email
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <Mail size={18} style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="email"
-                name="email"
-                required
-                value={formData.email}
-                onChange={handleChange}
-                placeholder="john@example.com"
-                style={{ fontSize: '0.95rem' }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Quốc gia xuất xứ
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <Globe size={18} style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                name="country_of_origin"
-                value={formData.country_of_origin}
-                onChange={handleChange}
-                placeholder="VD: United States, South Korea, Japan..."
-                style={{ fontSize: '0.95rem' }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Ngôn ngữ ưu tiên
-            </label>
-            <select
-              name="preferred_language"
-              value={formData.preferred_language}
-              onChange={handleChange}
-              style={{
-                width: '100%',
-                padding: '0.65rem 1rem',
-                borderRadius: 'var(--radius-md)',
-                border: '1.5px solid var(--border-color)',
-                background: 'var(--bg-card)',
-                color: 'var(--text-primary)',
-                fontFamily: 'inherit',
-                fontSize: '0.95rem',
-              }}
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.flag} {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-              Mật khẩu (tối thiểu 6 ký tự)
-            </label>
-            <div className="search-bar" style={{ borderRadius: 'var(--radius-md)', padding: '0.5rem 0.85rem' }}>
-              <Lock size={18} style={{ color: 'var(--text-muted)' }} />
-              <input
-                type="password"
-                name="password"
-                required
-                minLength={6}
-                value={formData.password}
-                onChange={handleChange}
-                placeholder="••••••••"
-                style={{ fontSize: '0.95rem' }}
-              />
-            </div>
-          </div>
-
-          <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: '100%', padding: '0.75rem', marginTop: '0.5rem' }}>
-            {loading ? 'Đang tạo tài khoản...' : 'Hoàn tất Đăng Ký'}
-          </button>
-        </form>
-
-        <p style={{ textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: '1.75rem' }}>
-          Đã có tài khoản?{' '}
-          <Link to="/login" style={{ color: 'var(--primary)', fontWeight: 700 }}>
-            Đăng nhập
-          </Link>
-        </p>
+        <div className="auth-footer">
+          <p>
+            {t('auth.have_account')}{' '}
+            <Link to="/login" className="auth-link">
+              {t('auth.btn_login')}
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

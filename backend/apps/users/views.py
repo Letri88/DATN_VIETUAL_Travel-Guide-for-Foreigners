@@ -1,17 +1,667 @@
-from rest_framework import generics, permissions
-from .models import User
-from .serializers import UserSerializer, RegisterSerializer
+from django.utils.translation import gettext as _, gettext_lazy
+import re
+"""
+API Views cho phân hệ người dùng (Users): Đăng ký, kích hoạt email, đăng nhập,
+đăng nhập mạng xã hội OAuth (Google & Facebook), quản lý thông tin tài khoản.
+"""
+import requests
+from django.conf import settings
+from django.contrib.auth import authenticate
+from django.db import transaction
+from django.utils import timezone
+from django.core.mail import send_mail
+
+from rest_framework import status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
+
+from .models import User, UserRole, AuthProvider, ForeignerProfile, EmailVerificationToken
+from .serializers import (
+    UserSerializer,
+    UserProfileUpdateSerializer,
+    ForeignerRegisterSerializer,
+    VerifyEmailSerializer,
+    ResendVerificationSerializer,
+    UnifiedLoginSerializer,
+    GoogleAuthSerializer,
+    FacebookAuthSerializer,
+    ForeignerProfileSerializer,
+    ForeignerProfileUpdateSerializer,
+)
 
 
-class RegisterView(generics.CreateAPIView):
-    queryset = User.objects.all()
-    permission_classes = [permissions.AllowAny]
-    serializer_class = RegisterSerializer
+class RegisterRateThrottle(AnonRateThrottle):
+    rate = '3/minute'
 
 
-class UserProfileView(generics.RetrieveUpdateAPIView):
-    permission_classes = [permissions.IsAuthenticated]
-    serializer_class = UserSerializer
+class LoginRateThrottle(AnonRateThrottle):
+    rate = '10/minute'
 
-    def get_object(self):
-        return self.request.user
+
+class ResendRateThrottle(AnonRateThrottle):
+    rate = '2/minute'
+
+
+def get_tokens_for_user(user):
+    """Tạo JWT access và refresh tokens cho người dùng."""
+    refresh = RefreshToken.for_user(user)
+    refresh['role'] = user.role
+    refresh['email'] = user.email
+    refresh['username'] = user.username
+    refresh['auth_provider'] = user.auth_provider
+    return {
+        'refresh': str(refresh),
+        'access': str(refresh.access_token),
+    }
+
+
+def send_verification_email_to_user(user, verification_token, request=None):
+    """Gửi email xác thực kèm link token cho người dùng mới đăng ký."""
+    frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    verify_url = f"{frontend_base}/verify-email?token={verification_token.token}"
+    
+    subject = "[Vietual] Kích hoạt tài khoản của bạn / Activate your Vietual account"
+    message = (
+        f"Xin chào {user.username},\n\n"
+        f"Cảm ơn bạn đã đăng ký tài khoản tại Vietual.\n"
+        f"Vui lòng nhấn vào liên kết dưới đây để kích hoạt tài khoản của bạn:\n{verify_url}\n\n"
+        f"Liên kết này sẽ hết hạn trong vòng 24 giờ.\n\n"
+        f"Trân trọng,\nĐội ngũ Vietual"
+    )
+    html_message = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <style>
+            body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; margin: 0; padding: 0; }}
+            .container {{ max-width: 600px; margin: 40px auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }}
+            .header {{ background: linear-gradient(135deg, #1e293b, #0f172a); padding: 32px 24px; text-align: center; }}
+            .logo-text {{ font-size: 28px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px; }}
+            .logo-accent {{ color: #e11d48; }}
+            .content {{ padding: 32px 24px; color: #334155; line-height: 1.6; }}
+            .btn-verify {{ display: inline-block; background-color: #e11d48; color: #ffffff !important; font-weight: 600; text-decoration: none; padding: 14px 32px; border-radius: 12px; margin: 24px 0; font-size: 16px; }}
+            .footer {{ background-color: #f1f5f9; padding: 20px; text-align: center; font-size: 13px; color: #64748b; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <div class="logo-text">VIET<span class="logo-accent">UAL</span></div>
+                <div style="color: #94a3b8; font-size: 14px; margin-top: 4px;">Come Viet. Get Viet.</div>
+            </div>
+            <div class="content">
+                <h2 style="color: #0f172a; margin-top: 0;">Kích hoạt tài khoản Vietual</h2>
+                <p>Xin chào <strong>{user.username}</strong>,</p>
+                <p>Cảm ơn bạn đã tham gia cộng đồng Vietual - Cẩm nang số dành riêng cho bạn tại Việt Nam. Vui lòng bấm vào nút bên dưới để xác thực địa chỉ email và hoàn tất đăng ký:</p>
+                <div style="text-align: center;">
+                    <a href="{verify_url}" class="btn-verify" target="_blank">Xác nhận tài khoản / Verify Account</a>
+                </div>
+                <p style="font-size: 14px; color: #64748b;">Nếu nút phía trên không hoạt động, bạn có thể sao chép liên kết này vào trình duyệt:<br>
+                <a href="{verify_url}" style="color: #e11d48; word-break: break-all;">{verify_url}</a></p>
+                <p style="font-size: 13px; color: #94a3b8;">Liên kết có hiệu lực trong 24 giờ. Nếu bạn không yêu cầu đăng ký tài khoản này, vui lòng bỏ qua email.</p>
+            </div>
+            <div class="footer">
+                &copy; {timezone.now().year} Vietual. All rights reserved.
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    send_mail(
+        subject=subject,
+        message=message,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@vietual.com'),
+        recipient_list=[user.email],
+        html_message=html_message,
+        fail_silently=False,
+    )
+
+
+class ForeignerRegisterView(APIView):
+    """
+    Đăng ký tài khoản Foreigner qua Email & Password.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [RegisterRateThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = ForeignerRegisterSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        user = serializer.save()
+        verification_token = EmailVerificationToken.objects.create(user=user)
+
+        email_sent = True
+        try:
+            send_verification_email_to_user(user, verification_token, request)
+        except Exception as e:
+            print(f"[ERROR] Failed to send verification email to {user.email}: {e}")
+            email_sent = False
+
+        return Response({
+            "status": "success",
+            "message": _("Registration successful! Please check your email to activate your account."),
+            "data": {
+                "user_id": str(user.id),
+                "email": user.email,
+                "username": user.username,
+                "preferred_language": user.preferred_language,
+                "is_active": user.is_active,
+                "email_sent": email_sent
+            }
+        }, status=status.HTTP_201_CREATED)
+
+
+class VerifyEmailView(APIView):
+    """
+    Xác thực token kích hoạt tài khoản người dùng từ email.
+    """
+    permission_classes = [AllowAny]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        token_str = serializer.validated_data['token']
+        try:
+            verification_token = EmailVerificationToken.objects.select_for_update().select_related('user').get(token=token_str)
+        except EmailVerificationToken.DoesNotExist:
+            return Response({
+                "status": "error",
+                "message": _("Invalid or non-existent verification code.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if verification_token.is_used:
+            if verification_token.user.is_active:
+                tokens = get_tokens_for_user(verification_token.user)
+                return Response({
+                    "status": "success",
+                    "message": _("Your account has been successfully activated!"),
+                    "access_token": tokens['access'],
+                    "refresh_token": tokens['refresh'],
+                    "tokens": tokens,
+                    "data": {
+                        "user": UserSerializer(verification_token.user).data,
+                        "tokens": tokens
+                    }
+                }, status=status.HTTP_200_OK)
+            return Response({
+                "status": "error",
+                "message": _("This verification code has already been used.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if verification_token.is_expired:
+            return Response({
+                "status": "error",
+                "message": _("Verification code has expired. Please request a new verification email.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        verification_token.is_used = True
+        verification_token.save(update_fields=['is_used'])
+
+        user = verification_token.user
+        user.is_active = True
+        user.save(update_fields=['is_active'])
+
+        tokens = get_tokens_for_user(user)
+
+        return Response({
+            "status": "success",
+            "message": _("Account activated successfully!"),
+            "access_token": tokens['access'],
+            "refresh_token": tokens['refresh'],
+            "tokens": tokens,
+            "data": {
+                "user": UserSerializer(user).data,
+                "tokens": tokens
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class ResendVerificationEmailView(APIView):
+    """
+    Gửi lại email kích hoạt cho tài khoản chưa kích hoạt.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [ResendRateThrottle]
+
+    def post(self, request):
+        serializer = ResendVerificationSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email'].strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+
+        if not user:
+            return Response({
+                "status": "error",
+                "message": _("Account not found with this email.")
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        if user.is_active:
+            return Response({
+                "status": "error",
+                "message": _("This account has already been activated. You can log in directly.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        verification_token = EmailVerificationToken.objects.create(user=user)
+        try:
+            send_verification_email_to_user(user, verification_token, request)
+        except Exception as e:
+            print(f"[ERROR] Resend verification email failed: {e}")
+            return Response({
+                "status": "error",
+                "message": _("Unable to send email at this time. Please try again shortly.")
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response({
+            "status": "success",
+            "message": _("Verification email has been resent successfully. Please check your inbox.")
+        }, status=status.HTTP_200_OK)
+
+
+class UnifiedLoginView(APIView):
+    """
+    Đăng nhập truyền thống bằng Email hoặc Username kèm Mật khẩu.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
+
+    def post(self, request):
+        serializer = UnifiedLoginSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        identifier = serializer.validated_data['identifier']
+        password = serializer.validated_data['password']
+
+        if '@' in identifier:
+            user_obj = User.objects.filter(email__iexact=identifier).first()
+        else:
+            user_obj = User.objects.filter(username__iexact=identifier).first()
+
+        if not user_obj or not user_obj.check_password(password):
+            return Response({
+                "status": "error",
+                "message": _("Invalid login credentials.")
+            }, status=status.HTTP_401_UNAUTHORIZED)
+
+        if not user_obj.is_active:
+            return Response({
+                "status": "error",
+                "code": "ACCOUNT_INACTIVE",
+                "message": _("Account is not activated. Please check your email or request a new code.")
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        user = user_obj
+
+        tokens = get_tokens_for_user(user)
+
+        return Response({
+            "status": "success",
+            "message": _("Login successful!"),
+            "access_token": tokens['access'],
+            "refresh_token": tokens['refresh'],
+            "tokens": tokens,
+            "data": {
+                "user": UserSerializer(user).data,
+                "tokens": tokens
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class GoogleLoginView(APIView):
+    """
+    Đăng nhập bằng Google Sign-In SDK (POST /api/auth/google/).
+    Xác thực Google id_token, trích xuất email & tên, tự động liên kết / tạo mới tài khoản Foreigner.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        token_str = request.data.get('id_token') or request.data.get('token') or request.data.get('credential') or request.data.get('access_token')
+
+        if token_str:
+            client_id = getattr(settings, 'GOOGLE_CLIENT_ID', None)
+            try:
+                id_info = id_token.verify_oauth2_token(
+                    token_str,
+                    google_requests.Request(),
+                    audience=client_id if client_id else None
+                )
+            except Exception:
+                return Response({
+                    "status": "error",
+                    "message": _("Google login token is invalid or expired.")
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            email = id_info.get('email')
+            name = id_info.get('name') or id_info.get('given_name') or ''
+            provider_uid = id_info.get('sub')
+        else:
+            return Response({
+                "status": "error",
+                "message": _("Please provide id_token from Google Sign-In.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Trường hợp Google không trả về email
+        if not email or not email.strip():
+            return Response({
+                "status": "error",
+                "message": _("Unable to retrieve email from this account, please register with email.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        email = email.strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user:
+            # Không cho phép đăng nhập vào tài khoản đã bị khóa (is_active=False)
+            if not user.is_active:
+                return Response({
+                    "status": "error",
+                    "code": "ACCOUNT_INACTIVE",
+                    "message": _("Your account has been blocked or is not activated. Please contact administrator.")
+                }, status=status.HTTP_403_FORBIDDEN)
+
+            # Nếu email đã tồn tại với auth_provider='email' -> gộp tài khoản
+            update_fields = []
+            if user.auth_provider == AuthProvider.EMAIL or not user.provider_uid:
+                user.auth_provider = AuthProvider.GOOGLE
+                user.provider_uid = provider_uid
+                update_fields.extend(['auth_provider', 'provider_uid'])
+            elif user.auth_provider == AuthProvider.GOOGLE and not user.provider_uid:
+                user.provider_uid = provider_uid
+                update_fields.append('provider_uid')
+
+            if update_fields:
+                user.save(update_fields=update_fields)
+
+            # Cập nhật họ tên trong profile nếu chưa có
+            if hasattr(user, 'foreigner_profile') and not user.foreigner_profile.full_name and name:
+                user.foreigner_profile.full_name = name
+                user.foreigner_profile.save(update_fields=['full_name'])
+        else:
+            # Tạo User mới: role='foreigner', password=None, password_hash=None, is_active=True
+            username_base = email.split('@')[0]
+            candidate_username = username_base
+            counter = 1
+            while User.objects.filter(username__iexact=candidate_username).exists():
+                candidate_username = f"{username_base}_{counter}"
+                counter += 1
+
+            user = User.objects.create(
+                username=candidate_username,
+                email=email,
+                auth_provider=AuthProvider.GOOGLE,
+                provider_uid=provider_uid,
+                role=UserRole.FOREIGNER,
+                password=None,
+                password_hash=None,
+                is_active=True,
+                preferred_language='en'
+            )
+            user.set_unusable_password()
+            user.save()
+
+            ForeignerProfile.objects.create(
+                user=user,
+                full_name=name or candidate_username
+            )
+
+        tokens = get_tokens_for_user(user)
+        return Response({
+            "status": "success",
+            "message": _("Google login successful!"),
+            "access_token": tokens['access'],
+            "refresh_token": tokens['refresh'],
+            "tokens": tokens,
+            "data": {
+                "user": UserSerializer(user).data,
+                "tokens": tokens
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class FacebookLoginView(APIView):
+    """
+    Đăng nhập bằng Facebook Login SDK (POST /api/auth/facebook/).
+    Xác thực Facebook access_token qua Graph API, trích xuất email & tên, tự động liên kết / tạo mới.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        access_token_str = request.data.get('access_token') or request.data.get('token')
+
+        if access_token_str:
+            try:
+                fb_resp = requests.get(
+                    'https://graph.facebook.com/me',
+                    params={
+                        'fields': 'id,name,email',
+                        'access_token': access_token_str
+                    },
+                    timeout=8
+                )
+                if fb_resp.status_code != 200:
+                    return Response({
+                        "status": "error",
+                        "message": _("Facebook authentication failed. Token is invalid or expired.")
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                fb_data = fb_resp.json()
+            except Exception:
+                return Response({
+                    "status": "error",
+                    "message": _("Unable to connect to Facebook servers. Please try again later.")
+                }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+            email = fb_data.get('email')
+            name = fb_data.get('name', '')
+            provider_uid = str(fb_data.get('id', ''))
+        else:
+            return Response({
+                "status": "error",
+                "message": _("Please provide access_token from Facebook Login.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Facebook không có email public
+        if not email or not email.strip():
+            return Response({
+                "status": "error",
+                "message": _("Unable to retrieve email from this account, please register with email.")
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        email = email.strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user:
+            # Không cho phép đăng nhập vào tài khoản đã bị khóa (is_active=False)
+            if not user.is_active:
+                return Response({
+                    "status": "error",
+                    "code": "ACCOUNT_INACTIVE",
+                    "message": _("Your account has been blocked or is not activated. Please contact administrator.")
+                }, status=status.HTTP_403_FORBIDDEN)
+
+            # Gộp tài khoản nếu tồn tại với email/password
+            update_fields = []
+            if user.auth_provider == AuthProvider.EMAIL or not user.provider_uid:
+                user.auth_provider = AuthProvider.FACEBOOK
+                user.provider_uid = provider_uid
+                update_fields.extend(['auth_provider', 'provider_uid'])
+            elif user.auth_provider == AuthProvider.FACEBOOK and not user.provider_uid:
+                user.provider_uid = provider_uid
+                update_fields.append('provider_uid')
+
+            if update_fields:
+                user.save(update_fields=update_fields)
+
+            if hasattr(user, 'foreigner_profile') and not user.foreigner_profile.full_name and name:
+                user.foreigner_profile.full_name = name
+                user.foreigner_profile.save(update_fields=['full_name'])
+        else:
+            # Tạo User mới với auth_provider='facebook', role='foreigner'
+            username_base = name.replace(' ', '_').lower() if name else email.split('@')[0]
+            candidate_username = re.sub(r'[^a-zA-Z0-9_]', '', username_base) or 'fb_user'
+            counter = 1
+            while User.objects.filter(username__iexact=candidate_username).exists():
+                candidate_username = f"{username_base}_{counter}"
+                counter += 1
+
+            user = User.objects.create(
+                username=candidate_username,
+                email=email,
+                auth_provider=AuthProvider.FACEBOOK,
+                provider_uid=provider_uid,
+                role=UserRole.FOREIGNER,
+                password=None,
+                password_hash=None,
+                is_active=True,
+                preferred_language='en'
+            )
+            user.set_unusable_password()
+            user.save()
+
+            ForeignerProfile.objects.create(
+                user=user,
+                full_name=name or candidate_username
+            )
+
+        tokens = get_tokens_for_user(user)
+        return Response({
+            "status": "success",
+            "message": _("Facebook login successful!"),
+            "access_token": tokens['access'],
+            "refresh_token": tokens['refresh'],
+            "tokens": tokens,
+            "data": {
+                "user": UserSerializer(user).data,
+                "tokens": tokens
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class UserProfileView(APIView):
+    """
+    Truy xuất và cập nhật thông tin hồ sơ của người dùng hiện tại.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({
+            "status": "success",
+            "data": UserSerializer(request.user).data
+        }, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        serializer = UserProfileUpdateSerializer(request.user, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        user = serializer.save()
+        return Response({
+            "status": "success",
+            "message": _("Profile updated successfully!"),
+            "data": UserSerializer(user).data
+        }, status=status.HTTP_200_OK)
+
+
+ResendVerificationView = ResendVerificationEmailView
+
+
+# =============================================================================
+# FOREIGNER PROFILE CRUD (Chức năng #2 - GET & PATCH /api/profile/)
+# =============================================================================
+
+class ForeignerProfileDetailView(APIView):
+    """
+    API quản lý hồ sơ cá nhân Foreigner.
+
+    GET  /api/profile/ — Trả về hồ sơ hiện tại của user đang đăng nhập.
+    PATCH /api/profile/ — Cập nhật một phần hồ sơ (partial update).
+
+    Ràng buộc bảo mật & Tối thiểu hoá dữ liệu cá nhân:
+    - Endpoint KHÔNG nhận user_id từ client; luôn lấy theo JWT hiện tại
+      → không thể truy cập/sửa hồ sơ của người khác dù cố thay đổi request.
+    - Đã loại bỏ hoàn toàn passport_no và personal_data_consent theo nguyên tắc tối thiểu hoá dữ liệu cá nhân.
+    - visa_expiry_date nếu có → phải >= hôm nay.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def _get_or_create_profile(self, user):
+        """Lấy hoặc tạo ForeignerProfile cho user. Không bao giờ raise 404."""
+        profile, _ = ForeignerProfile.objects.get_or_create(user=user)
+        return profile
+
+    def get(self, request):
+        """
+        GET /api/profile/
+        Trả về hồ sơ hiện tại, kể cả khi rỗng (chưa từng cập nhật).
+        Response 200: { status, data: { full_name, nationality,
+                        visa_expiry_date, preferred_language } }
+        """
+        profile = self._get_or_create_profile(request.user)
+        serializer = ForeignerProfileSerializer(profile)
+        return Response({
+            "status": "success",
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        """
+        PATCH /api/profile/
+        Cập nhật hồ sơ. Chỉ các trường được gửi mới bị thay đổi (partial=True).
+        Response 200: { status, message, data: { ... } }
+        Response 400: { status, errors: { field: [msg] } }
+        """
+        profile = self._get_or_create_profile(request.user)
+        serializer = ForeignerProfileUpdateSerializer(
+            profile,
+            data=request.data,
+            partial=True
+        )
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer.save()
+
+        # Đọc lại hồ sơ đã lưu bằng serializer READ (không có extra_kwargs write-only)
+        read_serializer = ForeignerProfileSerializer(profile)
+        return Response({
+            "status": "success",
+            "message": _("Profile updated successfully!"),
+            "data": read_serializer.data
+        }, status=status.HTTP_200_OK)
