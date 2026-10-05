@@ -9,6 +9,8 @@ import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ProviderRegisterPage from './pages/ProviderRegisterPage';
+import ProviderDashboard from './pages/provider/ProviderDashboard';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ResendVerificationPage from './pages/ResendVerificationPage';
 import ProfilePage from './pages/ProfilePage';
@@ -33,6 +35,9 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register-provider" element={<ProviderRegisterPage />} />
+          <Route path="/provider/dashboard" element={<ProviderDashboard />} />
+          <Route path="/admin/dashboard" element={<div className="p-8 text-center text-2xl font-bold">Admin Dashboard (Coming Soon)</div>} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/resend-verification" element={<ResendVerificationPage />} />
           

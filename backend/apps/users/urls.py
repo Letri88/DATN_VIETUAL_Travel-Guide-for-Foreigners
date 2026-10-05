@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    ProviderRegisterView, ProviderProfileView, ProviderCategoryView,
     ForeignerRegisterView,
     VerifyEmailView,
     ResendVerificationView,
@@ -13,6 +14,9 @@ from .views import (
 app_name = 'users'
 
 urlpatterns = [
+    path('auth/register/provider/', ProviderRegisterView.as_view(), name='provider_register'),
+    path('provider/profile/', ProviderProfileView.as_view(), name='provider_profile'),
+    path('provider/categories/', ProviderCategoryView.as_view(), name='provider_categories'),
     # Auth endpoints
     path('register/', ForeignerRegisterView.as_view(), name='register'),
     path('verify-email/', VerifyEmailView.as_view(), name='verify_email'),

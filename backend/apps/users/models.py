@@ -123,6 +123,9 @@ class ProviderProfile(models.Model):
         null=True,
         verbose_name="Đường dẫn giấy phép kinh doanh / tài liệu xác thực"
     )
+    bank_code = models.CharField(max_length=50, blank=True, null=True, verbose_name="Mã ngân hàng (Napas)")
+    bank_account_no = models.CharField(max_length=50, blank=True, null=True, verbose_name="Số tài khoản")
+    bank_account_holder = models.CharField(max_length=255, blank=True, null=True, verbose_name="Tên chủ tài khoản")
 
     class Meta:
         verbose_name = "Hồ sơ nhà cung cấp"

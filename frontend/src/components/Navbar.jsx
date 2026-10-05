@@ -78,7 +78,7 @@ export default function Navbar({ onOpenEmergency }) {
           {isAuthenticated ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
               <Link
-                to="/profile"
+                to={user?.role === 'provider' ? '/provider/dashboard' : '/profile'}
                 className="btn btn-outline"
                 style={{
                   padding: '0.45rem 0.9rem',
@@ -89,7 +89,7 @@ export default function Navbar({ onOpenEmergency }) {
                   fontWeight: 700,
                   fontSize: '0.9rem',
                 }}
-                title={t('nav.profile')}
+                title={user?.role === 'provider' ? 'Quản lý doanh nghiệp' : t('nav.profile')}
               >
                 <UserIcon size={16} />
                 <span>{t('nav.greeting')}, {user?.username || user?.email?.split('@')[0]}!</span>

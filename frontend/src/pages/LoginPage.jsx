@@ -14,6 +14,16 @@ export default function LoginPage() {
 
   const redirectPath = location.state?.from?.pathname || '/';
 
+  const performRedirect = (user) => {
+    if (user.role === 'provider') {
+      navigate('/provider/dashboard', { replace: true });
+    } else if (user.role === 'admin' || user.role === 'superadmin') {
+      navigate('/admin/dashboard', { replace: true });
+    } else {
+      performRedirect(res.user);
+    }
+  };
+
   // Ref cho div Google render nút vào
   const googleBtnRef = useRef(null);
 
@@ -28,7 +38,7 @@ export default function LoginPage() {
       const res = await authAPI.loginGoogle({ token: response.credential });
       if (res.user) {
         login(res.user, res.tokens);
-        navigate(redirectPath, { replace: true });
+        performRedirect(res.user);
         toast.success('Đăng nhập Google thành công!');
       }
     } catch (err) {
@@ -92,7 +102,7 @@ export default function LoginPage() {
       if (res.user) {
         login(res.user, res.tokens);
         toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username || res.user.email}!`);
-        navigate(redirectPath, { replace: true });
+        performRedirect(res.user);
       }
     } catch (err) {
       const res = err.response?.data;
@@ -131,7 +141,7 @@ export default function LoginPage() {
             if (res.user) {
               login(res.user, res.tokens);
               toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
-              navigate(redirectPath, { replace: true });
+              performRedirect(res.user);
             }
           } else {
             toast.error('Facebook login was cancelled.');
@@ -148,7 +158,7 @@ export default function LoginPage() {
         if (res.user) {
           login(res.user, res.tokens);
           toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
-          navigate(redirectPath, { replace: true });
+          performRedirect(res.user);
         }
       }
     } catch (err) {
@@ -283,11 +293,17 @@ export default function LoginPage() {
           </button>
         </div>
 
-        <div className="auth-footer">
+                <div className="auth-footer">
           <p>
             {t('auth.no_account')}{' '}
             <Link to="/register" className="auth-link">
               {t('auth.btn_register')}
+            </Link>
+          </p>
+          <p style={{ marginTop: '0.5rem' }}>
+            Bạn là Nhà cung cấp?{' '}
+            <Link to="/register-provider" className="auth-link" style={{ color: '#0891b2' }}>
+              Đăng ký Provider
             </Link>
           </p>
         </div>

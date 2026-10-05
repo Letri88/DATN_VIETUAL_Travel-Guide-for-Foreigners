@@ -14,6 +14,9 @@ from apps.users.views import (
     GoogleLoginView,
     FacebookLoginView,
     ForeignerProfileDetailView,
+    ProviderRegisterView,
+    ProviderProfileView,
+    ProviderCategoryView,
 )
 
 urlpatterns = [
@@ -30,6 +33,9 @@ urlpatterns = [
     path('api/auth/verify-email/', VerifyEmailView.as_view(), name='auth_verify_email'),
     path('api/auth/resend-verification/', ResendVerificationView.as_view(), name='auth_resend_verification'),
     path('api/auth/login/', UnifiedLoginView.as_view(), name='auth_login'),
+    path('api/auth/register/provider/', ProviderRegisterView.as_view(), name='provider_register'),
+    path('api/provider/profile/', ProviderProfileView.as_view(), name='provider_profile'),
+    path('api/provider/categories/', ProviderCategoryView.as_view(), name='provider_categories'),
     
     # OAuth Endpoints (POST /api/auth/google/ & POST /api/auth/facebook/)
     path('api/auth/google/', GoogleLoginView.as_view(), name='auth_google'),

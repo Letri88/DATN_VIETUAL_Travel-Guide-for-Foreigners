@@ -21,8 +21,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
-from .models import User, UserRole, AuthProvider, ForeignerProfile, EmailVerificationToken
+from .models import User, UserRole, AuthProvider, ForeignerProfile, EmailVerificationToken, ProviderProfile, ProviderServiceCategory, VerificationStatusEnum
 from .serializers import (
+    ProviderRegisterSerializer, ProviderProfileSerializer, ProviderProfileUpdateSerializer, ProviderCategoryAddSerializer,
+    ProviderCategorySerializer,
     UserSerializer,
     UserProfileUpdateSerializer,
     ForeignerRegisterSerializer,
@@ -665,3 +667,165 @@ class ForeignerProfileDetailView(APIView):
             "message": _("Profile updated successfully!"),
             "data": read_serializer.data
         }, status=status.HTTP_200_OK)
+
+class ProviderRegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ProviderRegisterSerializer(data=request.data)
+        if serializer.is_valid():
+            email = serializer.validated_data['email']
+            password = serializer.validated_data['password']
+            business_name = serializer.validated_data['business_name']
+            verification_document = serializer.validated_data['verification_document']
+            bank_code = serializer.validated_data['bank_code']
+            bank_account_no = serializer.validated_data['bank_account_no']
+            bank_account_holder = serializer.validated_data['bank_account_holder']
+            categories = serializer.validated_data['categories']
+
+            try:
+                with transaction.atomic():
+                    # Check if email is used by Foreigner
+                    if User.objects.filter(email=email, role=UserRole.FOREIGNER).exists():
+                        return Response(
+                            {"error": "Email is already registered as a Foreigner."},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+
+                    user = User.objects.create_user(
+                        username=email.split('@')[0] + "_provider",
+                        email=email,
+                        password=password,
+                        role=UserRole.PROVIDER,
+                        is_active=True
+                    )
+
+                    profile = ProviderProfile.objects.create(
+                        user=user,
+                        business_name=business_name,
+                        verification_document=verification_document,
+                        bank_code=bank_code,
+                        bank_account_no=bank_account_no,
+                        bank_account_holder=bank_account_holder
+                    )
+
+                    category_responses = []
+                    for cat in categories:
+                        psc = ProviderServiceCategory.objects.create(
+                            provider=profile,
+                            category=cat,
+                            status=VerificationStatusEnum.PENDING
+                        )
+                        category_responses.append({
+                            "category": psc.category,
+                            "status": psc.status
+                        })
+
+                return Response({
+                    "user_id": user.id,
+                    "email": user.email,
+                    "categories": category_responses
+                }, status=status.HTTP_201_CREATED)
+
+            except Exception as e:
+                return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class ProviderProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != UserRole.PROVIDER:
+            return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            profile = request.user.provider_profile
+            serializer = ProviderProfileSerializer(profile)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except ProviderProfile.DoesNotExist:
+            return Response({"error": "Profile not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request):
+        if request.user.role != UserRole.PROVIDER:
+            return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
+            
+        try:
+            profile = request.user.provider_profile
+            serializer = ProviderProfileUpdateSerializer(profile, data=request.data, partial=True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(ProviderProfileSerializer(profile).data, status=status.HTTP_200_OK)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except ProviderProfile.DoesNotExist:
+            return Response({"error": "Profile not found"}, status=status.HTTP_404_NOT_FOUND)
+
+class ProviderCategoryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != UserRole.PROVIDER:
+            return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            profile = request.user.provider_profile
+            # Only get the latest status for each category if there are multiple attempts
+            # Or just return all of them. Usually, one category should appear once.
+            categories = ProviderServiceCategory.objects.filter(provider=profile).order_by('-requested_at')
+            
+            # Remove duplicates by category name, keeping only the latest (since we ordered by -requested_at)
+            seen = set()
+            latest_categories = []
+            for cat in categories:
+                if cat.category not in seen:
+                    seen.add(cat.category)
+                    latest_categories.append(cat)
+                    
+            serializer = ProviderCategorySerializer(latest_categories, many=True)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except ProviderProfile.DoesNotExist:
+            return Response({"error": "Profile not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    def post(self, request):
+        if request.user.role != UserRole.PROVIDER:
+            return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
+            
+        serializer = ProviderCategoryAddSerializer(data=request.data)
+        if serializer.is_valid():
+            new_categories = serializer.validated_data['categories']
+            profile = request.user.provider_profile
+            
+            created_categories = []
+            errors = []
+            
+            with transaction.atomic():
+                for cat in new_categories:
+                    # Check existing categories
+                    existing = ProviderServiceCategory.objects.filter(
+                        provider=profile, 
+                        category=cat
+                    ).order_by('-requested_at').first()
+                    
+                    if existing and existing.status in [VerificationStatusEnum.PENDING, VerificationStatusEnum.APPROVED]:
+                        errors.append(f"Category {cat} is already {existing.status}.")
+                        continue
+                        
+                    # Create new pending category
+                    psc = ProviderServiceCategory.objects.create(
+                        provider=profile,
+                        category=cat,
+                        status=VerificationStatusEnum.PENDING
+                    )
+                    created_categories.append({
+                        "category": psc.category,
+                        "status": psc.status
+                    })
+                    
+            if errors and not created_categories:
+                return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+                
+            return Response({
+                "added": created_categories,
+                "errors": errors
+            }, status=status.HTTP_201_CREATED)
+            
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

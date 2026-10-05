@@ -29,6 +29,11 @@ export const authAPI = {
   },
 
   // Đăng ký Foreigner (gửi email kích hoạt)
+  
+  async registerProvider(data) {
+    const response = await apiClient.post('/api/auth/register/provider/', data);
+    return response.data;
+  },
   async register(userData) {
     const response = await apiClient.post('/api/auth/register/', userData);
     return response.data;
