@@ -15,12 +15,12 @@ export default function LoginPage() {
   const redirectPath = location.state?.from?.pathname || '/';
 
   const performRedirect = (user) => {
-    if (user.role === 'provider') {
-      navigate('/provider/dashboard', { replace: true });
-    } else if (user.role === 'admin' || user.role === 'superadmin') {
+    if (user?.role === 'admin' || user?.role === 'superadmin') {
       navigate('/admin/dashboard', { replace: true });
+    } else if (user?.role === 'provider') {
+      navigate('/provider/dashboard', { replace: true });
     } else {
-      performRedirect(res.user);
+      navigate(redirectPath, { replace: true });
     }
   };
 

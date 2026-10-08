@@ -162,7 +162,8 @@ class ProviderServiceCategory(models.Model):
     class Meta:
         verbose_name = "Danh mục dịch vụ của Provider"
         verbose_name_plural = "Các danh mục dịch vụ của Provider"
-        unique_together = ('provider', 'category')
+        # Cho phep luu lich su cac lan nop duyet cu va moi
+        # unique_together = ('provider', 'category')
 
     def __str__(self):
         return f"{self.provider.business_name} - {self.get_category_display()} ({self.get_status_display()})"

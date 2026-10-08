@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -11,6 +11,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProviderRegisterPage from './pages/ProviderRegisterPage';
 import ProviderDashboard from './pages/provider/ProviderDashboard';
+import AdminDashboard from './pages/admin/AdminDashboard';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ResendVerificationPage from './pages/ResendVerificationPage';
 import ProfilePage from './pages/ProfilePage';
@@ -22,7 +23,25 @@ import EmergencyPage from './pages/EmergencyPage';
 
 export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
+  const location = useLocation();
 
+  // Kiểm tra nếu route thuộc phạm vi Admin
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
+  // Giao diện Admin tách biệt hoàn toàn khỏi Foreigner/Provider (không Navbar, Footer, Chatbot, Emergency...)
+  if (isAdminRoute) {
+    return (
+      <div className="admin-root-container">
+        <Toaster richColors position="top-right" duration={3500} closeButton />
+        <Routes>
+          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/*" element={<AdminDashboard />} />
+        </Routes>
+      </div>
+    );
+  }
+
+  // Giao diện người dùng thông thường (Foreigner & Provider)
   return (
     <div className="app-container">
       {/* Global Toast Notifications */}
@@ -37,7 +56,6 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/register-provider" element={<ProviderRegisterPage />} />
           <Route path="/provider/dashboard" element={<ProviderDashboard />} />
-          <Route path="/admin/dashboard" element={<div className="p-8 text-center text-2xl font-bold">Admin Dashboard (Coming Soon)</div>} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/resend-verification" element={<ResendVerificationPage />} />
           
@@ -67,10 +85,10 @@ export default function App() {
 
       <Footer />
 
-      {/* Emergency Quick Hub Modal */}
-            {/* Global AI Assistant Floating Widget */}
+      {/* Global AI Assistant Floating Widget for Foreigner */}
       <FloatingChatWidget />
 
+      {/* Emergency Quick Hub Modal */}
       <EmergencyModal
         isOpen={isEmergencyOpen}
         onClose={() => setIsEmergencyOpen(false)}

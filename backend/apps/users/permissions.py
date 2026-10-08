@@ -58,32 +58,45 @@ class IsApprovedForCategory(permissions.BasePermission):
     Object/Action-level permission: 
     Kiểm tra xem Provider hiện tại có được duyệt cho danh mục (category/service_type) của dịch vụ đang thao tác hay không.
     Admin được bypass tự động.
+
+    LƯU Ý KIẾN TRÚC QUAN TRỌNG:
+    Không tồn tại khái niệm "Provider được duyệt" ở mức tổng thể, chỉ có "category cụ thể của Provider này đã được duyệt".
+    Mọi logic kiểm tra quyền sau này phải luôn gắn với 1 category cụ thể, không được rút gọn thành kiểm tra chung chung.
     """
     message = "Tài khoản của bạn chưa được duyệt cho loại hình dịch vụ này."
     
     def has_permission(self, request, view):
-        # Admin bypass
         if request.user and request.user.is_authenticated and request.user.role == UserRole.ADMIN:
             return True
             
-        # Thường dùng cho object_permission, nhưng nếu API tạo mới (POST) thì cần check ở level request
         if request.method == 'POST':
             if not hasattr(request.user, 'provider_profile'):
+                self.message = "Chỉ tài khoản Nhà cung cấp (Provider) mới có quyền tạo dịch vụ."
                 return False
                 
-            # Cần lấy category từ request data
             service_type = request.data.get('service_type') or request.data.get('category')
-            # Nếu view truyền context khác, có thể tuỳ biến lấy category
-            
             if service_type:
-                is_approved = ProviderServiceCategory.objects.filter(
+                service_type = str(service_type).lower()
+                latest = ProviderServiceCategory.objects.filter(
                     provider=request.user.provider_profile,
-                    category=service_type,
-                    status='approved'
-                ).exists()
-                if not is_approved:
-                    self.message = f"Danh mục dịch vụ '{service_type}' của bạn chưa được duyệt."
+                    category=service_type
+                ).order_by('-requested_at').first()
+
+                if not latest:
+                    self.message = f"Bạn chưa từng đăng ký danh mục '{service_type}'. Vui lòng gửi yêu cầu bổ sung danh mục tại /api/provider/categories/ trước khi đăng dịch vụ."
                     return False
+
+                if latest.status == 'pending':
+                    self.message = f"Danh mục '{service_type}' của bạn đang chờ Admin phê duyệt. Vui lòng kiên nhẫn chờ xét duyệt trước khi đăng dịch vụ."
+                    return False
+
+                if latest.status == 'rejected':
+                    reason = f" (Lý do: {latest.rejection_reason})" if latest.rejection_reason else ""
+                    self.message = f"Yêu cầu cho danh mục '{service_type}' đã bị từ chối{reason}. Bạn có thể gửi lại yêu cầu bổ sung tại /api/provider/categories/."
+                    return False
+
+                if latest.status == 'approved':
+                    return True
         return True
 
     def has_object_permission(self, request, view, obj):
@@ -96,10 +109,11 @@ class IsApprovedForCategory(permissions.BasePermission):
         if not hasattr(request.user, 'provider_profile'):
             return False
 
-        # Lấy category của service hiện tại
         service_type = None
         if hasattr(obj, 'service_type'):
             service_type = obj.service_type
+        elif hasattr(obj, 'category'):
+            service_type = obj.category
         elif hasattr(obj, 'service') and hasattr(obj.service, 'service_type'):
             service_type = obj.service.service_type
         elif hasattr(obj, 'tour_departure') and hasattr(obj.tour_departure, 'tour_detail'):
@@ -108,6 +122,7 @@ class IsApprovedForCategory(permissions.BasePermission):
         if not service_type:
             return False
             
+        service_type = str(service_type).lower()
         is_approved = ProviderServiceCategory.objects.filter(
             provider=request.user.provider_profile,
             category=service_type,

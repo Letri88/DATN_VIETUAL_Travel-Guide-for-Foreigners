@@ -49,6 +49,9 @@ urlpatterns = [
     # AI Chatbot Endpoints (POST /api/chat/ & GET /api/chat/history/)
     path('api/chat/', include('apps.chatbot.urls')),
 
+    # Admin Panel Endpoints
+    path('api/admin/', include('apps.admin_panel.urls')),
+
     # Business App Endpoints
     path('api/v1/core/', include('apps.core.urls')),
     path('api/v1/users/', include('apps.users.urls')),
