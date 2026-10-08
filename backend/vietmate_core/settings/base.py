@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     # Custom Business Apps
     'apps.core',
     'apps.users',
+    'apps.admin_panel',
     'apps.common',
     'apps.services',
     'apps.interactions',

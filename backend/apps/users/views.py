@@ -324,17 +324,31 @@ class UnifiedLoginView(APIView):
 
         tokens = get_tokens_for_user(user)
 
-        return Response({
+        categories_data = None
+        if user.role == UserRole.PROVIDER and hasattr(user, 'provider_profile'):
+            categories_data = ProviderCategorySerializer(
+                user.provider_profile.service_categories.all().order_by('-requested_at'),
+                many=True
+            ).data
+
+        resp_data = {
             "status": "success",
             "message": _("Login successful!"),
+            "role": user.role,
             "access_token": tokens['access'],
             "refresh_token": tokens['refresh'],
             "tokens": tokens,
             "data": {
                 "user": UserSerializer(user).data,
+                "role": user.role,
                 "tokens": tokens
             }
-        }, status=status.HTTP_200_OK)
+        }
+        if categories_data is not None:
+            resp_data["categories"] = categories_data
+            resp_data["data"]["categories"] = categories_data
+
+        return Response(resp_data, status=status.HTTP_200_OK)
 
 
 class GoogleLoginView(APIView):
@@ -669,68 +683,86 @@ class ForeignerProfileDetailView(APIView):
         }, status=status.HTTP_200_OK)
 
 class ProviderRegisterView(APIView):
+    """
+    POST /api/auth/register/provider/
+    
+    Đăng ký tài khoản Nhà cung cấp (Provider):
+    - Khai báo thông tin kinh doanh, nộp giấy tờ xác minh, thông tin tài khoản ngân hàng.
+    - Chọn một hoặc nhiều loại hình dịch vụ muốn đăng ký cung cấp (tối thiểu 1).
+    - Mỗi loại hình được tạo thành 1 bản ghi ProviderServiceCategory riêng với status='pending'.
+    
+    LƯU Ý KIẾN TRÚC QUAN TRỌNG:
+    Không tồn tại khái niệm "Provider được duyệt" ở mức tổng thể, chỉ có "category cụ thể của Provider này đã được duyệt".
+    Mọi logic kiểm tra quyền sau này phải luôn gắn với 1 category cụ thể, không được rút gọn thành kiểm tra chung chung.
+    """
     permission_classes = [AllowAny]
 
     def post(self, request):
         serializer = ProviderRegisterSerializer(data=request.data)
-        if serializer.is_valid():
-            email = serializer.validated_data['email']
-            password = serializer.validated_data['password']
-            business_name = serializer.validated_data['business_name']
-            verification_document = serializer.validated_data['verification_document']
-            bank_code = serializer.validated_data['bank_code']
-            bank_account_no = serializer.validated_data['bank_account_no']
-            bank_account_holder = serializer.validated_data['bank_account_holder']
-            categories = serializer.validated_data['categories']
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            try:
-                with transaction.atomic():
-                    # Check if email is used by Foreigner
-                    if User.objects.filter(email=email, role=UserRole.FOREIGNER).exists():
-                        return Response(
-                            {"error": "Email is already registered as a Foreigner."},
-                            status=status.HTTP_400_BAD_REQUEST
-                        )
+        email = serializer.validated_data['email']
+        password = serializer.validated_data['password']
+        business_name = serializer.validated_data['business_name']
+        verification_document = serializer.validated_data['verification_document']
+        bank_code = serializer.validated_data['bank_code']
+        bank_account_no = serializer.validated_data['bank_account_no']
+        bank_account_holder = serializer.validated_data['bank_account_holder']
+        categories = serializer.validated_data['categories']
 
-                    user = User.objects.create_user(
-                        username=email.split('@')[0] + "_provider",
-                        email=email,
-                        password=password,
-                        role=UserRole.PROVIDER,
-                        is_active=True
+        try:
+            with transaction.atomic():
+                if User.objects.filter(email__iexact=email).exists():
+                    return Response(
+                        {"error": "Email is already registered."},
+                        status=status.HTTP_400_BAD_REQUEST
                     )
 
-                    profile = ProviderProfile.objects.create(
-                        user=user,
-                        business_name=business_name,
-                        verification_document=verification_document,
-                        bank_code=bank_code,
-                        bank_account_no=bank_account_no,
-                        bank_account_holder=bank_account_holder
+                base_username = email.split('@')[0]
+                username = f"{base_username}_provider"
+                counter = 1
+                while User.objects.filter(username__iexact=username).exists():
+                    username = f"{base_username}_provider_{counter}"
+                    counter += 1
+
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                    role=UserRole.PROVIDER,
+                    is_active=True
+                )
+
+                profile = ProviderProfile.objects.create(
+                    user=user,
+                    business_name=business_name,
+                    verification_document=verification_document,
+                    bank_code=bank_code,
+                    bank_account_no=bank_account_no,
+                    bank_account_holder=bank_account_holder
+                )
+
+                category_responses = []
+                for cat in categories:
+                    psc = ProviderServiceCategory.objects.create(
+                        provider=profile,
+                        category=cat,
+                        status=VerificationStatusEnum.PENDING
                     )
+                    category_responses.append({
+                        "category": psc.category,
+                        "status": psc.status
+                    })
 
-                    category_responses = []
-                    for cat in categories:
-                        psc = ProviderServiceCategory.objects.create(
-                            provider=profile,
-                            category=cat,
-                            status=VerificationStatusEnum.PENDING
-                        )
-                        category_responses.append({
-                            "category": psc.category,
-                            "status": psc.status
-                        })
+            return Response({
+                "user_id": user.id,
+                "email": user.email,
+                "categories": category_responses
+            }, status=status.HTTP_201_CREATED)
 
-                return Response({
-                    "user_id": user.id,
-                    "email": user.email,
-                    "categories": category_responses
-                }, status=status.HTTP_201_CREATED)
-
-            except Exception as e:
-                return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class ProviderProfileView(APIView):
     permission_classes = [IsAuthenticated]
@@ -786,46 +818,56 @@ class ProviderCategoryView(APIView):
             return Response({"error": "Profile not found"}, status=status.HTTP_404_NOT_FOUND)
 
     def post(self, request):
+        """
+        POST /api/provider/categories/
+        Bổ sung category mới hoặc nộp lại category đã bị reject trước đó.
+        Chặn 400 nếu category gửi lên đang pending hoặc đã approved.
+        """
         if request.user.role != UserRole.PROVIDER:
             return Response({"error": "Unauthorized"}, status=status.HTTP_403_FORBIDDEN)
             
-        serializer = ProviderCategoryAddSerializer(data=request.data)
-        if serializer.is_valid():
-            new_categories = serializer.validated_data['categories']
+        try:
             profile = request.user.provider_profile
-            
-            created_categories = []
-            errors = []
-            
-            with transaction.atomic():
-                for cat in new_categories:
-                    # Check existing categories
-                    existing = ProviderServiceCategory.objects.filter(
-                        provider=profile, 
-                        category=cat
-                    ).order_by('-requested_at').first()
-                    
-                    if existing and existing.status in [VerificationStatusEnum.PENDING, VerificationStatusEnum.APPROVED]:
-                        errors.append(f"Category {cat} is already {existing.status}.")
-                        continue
-                        
-                    # Create new pending category
-                    psc = ProviderServiceCategory.objects.create(
-                        provider=profile,
-                        category=cat,
-                        status=VerificationStatusEnum.PENDING
-                    )
-                    created_categories.append({
-                        "category": psc.category,
-                        "status": psc.status
-                    })
-                    
-            if errors and not created_categories:
-                return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
-                
-            return Response({
-                "added": created_categories,
-                "errors": errors
-            }, status=status.HTTP_201_CREATED)
-            
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except ProviderProfile.DoesNotExist:
+            return Response({"error": "Profile not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ProviderCategoryAddSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        new_categories = serializer.validated_data['categories']
+
+        # Kiem tra validation: khong cho phep gui trung category dang pending hoac da approved
+        for cat in new_categories:
+            existing = ProviderServiceCategory.objects.filter(
+                provider=profile, 
+                category=cat
+            ).order_by('-requested_at').first()
+
+            if existing:
+                if existing.status == VerificationStatusEnum.PENDING:
+                    return Response({
+                        "error": f"Danh mục '{cat}' đang ở trạng thái chờ duyệt (pending). Không thể gửi yêu cầu trùng lặp."
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                elif existing.status == VerificationStatusEnum.APPROVED:
+                    return Response({
+                        "error": f"Danh mục '{cat}' đã được phê duyệt (approved) trước đó."
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+        created_categories = []
+        with transaction.atomic():
+            for cat in new_categories:
+                psc = ProviderServiceCategory.objects.create(
+                    provider=profile,
+                    category=cat,
+                    status=VerificationStatusEnum.PENDING
+                )
+                created_categories.append({
+                    "category": psc.category,
+                    "status": psc.status
+                })
+
+        return Response({
+            "added": created_categories,
+            "categories": created_categories
+        }, status=status.HTTP_201_CREATED)
