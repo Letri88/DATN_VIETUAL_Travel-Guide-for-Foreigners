@@ -69,12 +69,48 @@ class IsApprovedForCategory(permissions.BasePermission):
         if request.user and request.user.is_authenticated and request.user.role == UserRole.ADMIN:
             return True
             
-        if request.method == 'POST':
+        if request.method in ['POST', 'PUT', 'PATCH']:
             if not hasattr(request.user, 'provider_profile'):
                 self.message = "Chỉ tài khoản Nhà cung cấp (Provider) mới có quyền tạo dịch vụ."
                 return False
                 
-            service_type = request.data.get('service_type') or request.data.get('category')
+            service_type = request.data.get('service_type')
+
+            # Nếu PUT/PATCH trên dịch vụ cụ thể mà không truyền service_type trong body
+            if not service_type and hasattr(view, 'kwargs') and view.kwargs.get('pk'):
+                try:
+                    from apps.services.models import Service
+                    svc = Service.objects.filter(pk=view.kwargs.get('pk')).first()
+                    if svc:
+                        service_type = svc.service_type
+                except Exception:
+                    pass
+
+            # Nếu service_type chưa xác định, kiểm tra trường category
+            cat_input = request.data.get('category')
+            if not service_type and cat_input is not None:
+                # Nếu category là số ID của Category trong database (ví dụ 1, 2, 3...)
+                if isinstance(cat_input, int) or (isinstance(cat_input, str) and str(cat_input).strip().isdigit()):
+                    try:
+                        from apps.common.models import Category
+                        cat_obj = Category.objects.filter(pk=int(cat_input)).first()
+                        if cat_obj:
+                            name_lower = cat_obj.name.lower()
+                            if 'tour' in name_lower:
+                                service_type = 'tour'
+                            elif any(k in name_lower for k in ['nhà', 'căn hộ', 'phòng']):
+                                service_type = 'house'
+                            elif 'xe' in name_lower:
+                                service_type = 'vehicle'
+                            elif 'sim' in name_lower or 'viễn thông' in name_lower:
+                                service_type = 'sim'
+                            elif any(k in name_lower for k in ['việc', 'tuyển']):
+                                service_type = 'job'
+                    except Exception:
+                        pass
+                else:
+                    service_type = str(cat_input).lower()
+
             if service_type:
                 service_type = str(service_type).lower()
                 latest = ProviderServiceCategory.objects.filter(

@@ -137,3 +137,8 @@ export const authAPI = {
     return !!localStorage.getItem('vietual_access_token');
   },
 };
+
+export const getProviderProfile = async () => {
+  const response = await apiClient.get('/api/provider/profile/');
+  return response.data;
+};

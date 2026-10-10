@@ -1,161 +1,2018 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import apiClient from '../../api/client';
-import { Building, CheckCircle2, Clock, XCircle, LayoutDashboard, Settings, LogOut } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Plus, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
+  MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
+  UploadCloud, Image as ImageIcon, Star
+} from 'lucide-react';
+import { toast } from 'sonner';
+import TourRouteMap from '../../components/TourRouteMap';
+import LocationPickerInput from '../../components/LocationPickerInput';
+import ServicePreviewModal from '../../components/ServicePreviewModal';
+import { 
+  getProviderServices, 
+  createProviderService, 
+  updateProviderService, 
+  deleteProviderService,
+  getProviderServiceMeta,
+  uploadServiceMedia,
+  getProviderProfile
+} from '../../api/services';
 
-export default function ProviderDashboard() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+// Helper trích xuất thông báo lỗi an toàn (chuỗi thuần túy) từ response backend DRF
+const extractErrorMessage = (error) => {
+  if (!error) return 'Đã có lỗi xảy ra. Vui lòng thử lại sau.';
+  if (typeof error === 'string') return error;
 
-  useEffect(() => {
-    if (!user) {
-      navigate('/login');
-      return;
-    }
-    if (user.role !== 'provider') {
-      navigate('/');
-      return;
-    }
+  const data = error.response?.data;
+  if (!data) return error.message || 'Không thể kết nối đến máy chủ.';
+  if (typeof data === 'string') return data;
+  if (data.detail && typeof data.detail === 'string') return data.detail;
+  if (data.error && typeof data.error === 'string') return data.error;
 
-    const fetchCategories = async () => {
-      try {
-        const res = await apiClient.get('/api/provider/categories/');
-        setCategories(res.data);
-      } catch (err) {
-        console.error('Failed to fetch categories', err);
-      } finally {
-        setLoading(false);
+  const extractFirstString = (val) => {
+    if (typeof val === 'string') return val;
+    if (Array.isArray(val) && val.length > 0) return extractFirstString(val[0]);
+    if (typeof val === 'object' && val !== null) {
+      for (const k of Object.keys(val)) {
+        const sub = extractFirstString(val[k]);
+        if (sub) return `${k}: ${sub}`;
       }
-    };
-    
-    fetchCategories();
-  }, [user, navigate]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+    }
+    return null;
   };
 
-  const getStatusConfig = (status) => {
-    switch(status) {
-      case 'PENDING':
-        return { icon: <Clock size={20} />, color: '#f59e0b', bg: '#fef3c7', border: '#fde68a', text: 'Đang xét duyệt' };
-      case 'APPROVED':
-        return { icon: <CheckCircle2 size={20} />, color: '#10b981', bg: '#d1fae5', border: '#a7f3d0', text: 'Đã duyệt' };
-      case 'REJECTED':
-        return { icon: <XCircle size={20} />, color: '#ef4444', bg: '#fee2e2', border: '#fecaca', text: 'Từ chối' };
+  const firstMsg = extractFirstString(data);
+  if (firstMsg) {
+    const fieldDict = {
+      price: 'Giá dịch vụ',
+      title: 'Tiêu đề dịch vụ',
+      description: 'Mô tả dịch vụ',
+      category: 'Danh mục dịch vụ',
+      region: 'Khu vực hoạt động',
+      service_type: 'Loại hình dịch vụ',
+      file_url: 'Đường dẫn ảnh',
+      media_files: 'Hình ảnh đính kèm',
+      non_field_errors: 'Lỗi xác thực',
+      detail: 'Chi tiết'
+    };
+    for (const [enKey, viLabel] of Object.entries(fieldDict)) {
+      if (firstMsg.startsWith(`${enKey}:`)) {
+        return firstMsg.replace(`${enKey}:`, `${viLabel}:`);
+      }
+    }
+    return firstMsg;
+  }
+
+  return 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường thông tin.';
+};
+
+export default function ProviderDashboard() {
+  const [profile, setProfile] = useState(null);
+  const [services, setServices] = useState([]);
+  const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
+  const [loading, setLoading] = useState(true);
+  
+  // Filters
+  const [filterType, setFilterType] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  
+  // Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  
+  // Preview Modal State
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+  // Map Modal State
+  const [mapModalService, setMapModalService] = useState(null);
+
+  // Multi-image upload state
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState('');
+  const fileInputRef = useRef(null);
+
+  // Form State
+  const initialFormState = {
+    category: '',
+    region: '',
+    service_type: '',
+    title: '',
+    description: '',
+    price: '',
+    images: [],
+    // Tour specific
+    itinerary: [
+      { day: 1, title: '', description: '', location_name: '', lat: null, lng: null }
+    ],
+    max_seats_per_departure: 20,
+    departures: [
+      { departure_date: '', seats_available: 20 }
+    ],
+    // Listing general
+    detailed_address: '',
+    // House specific
+    area_sqm: '',
+    min_lease_months: 1,
+    property_type: 'Căn hộ chung cư cao cấp (Condo)',
+    bedrooms: '1 phòng ngủ',
+    furnishing: 'Đầy đủ nội thất cao cấp (Fully Furnished)',
+    // Vehicle specific (Thuê xe chi tiết)
+    min_rental_days: 1,
+    vehicle_type: 'Xe máy tay ga (Scooter)',
+    vehicle_model: '',
+    vehicle_engine: '125cc',
+    vehicle_transmission: 'Tự động (Automatic)',
+    vehicle_seats: '2 chỗ',
+    vehicle_fuel: 'Xăng (Gasoline)',
+    included_helmets: true,
+    included_phone_mount: true,
+    delivery_available: true,
+    // SIM specific
+    sim_type: 'eSIM (Kích hoạt qua mã QR online)',
+    carrier: 'Viettel',
+    data_allowance: '5GB / ngày',
+    validity_days: '15 ngày',
+    // Job specific
+    job_position: '',
+    job_type: 'Toàn thời gian (Full-time)',
+    language_required: 'Tiếng Anh trôi chảy (Fluent English)',
+    extra_attributes: {}
+  };
+
+  const [formData, setFormData] = useState(initialFormState);
+
+  // Fetch initial data
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const [profileData, metaData, servicesData] = await Promise.all([
+        getProviderProfile(),
+        getProviderServiceMeta(),
+        getProviderServices({ 
+          service_type: filterType || undefined, 
+          status: filterStatus || undefined 
+        })
+      ]);
+      setProfile(profileData);
+      setMeta(metaData);
+      setServices(servicesData);
+    } catch (err) {
+      console.error('Lỗi khi tải dữ liệu Provider:', err);
+      toast.error(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [filterType, filterStatus]);
+
+  // Các danh mục/loại hình được Admin duyệt cho Provider (ví dụ: ['tour'])
+  const approvedCategoriesList = profile?.categories?.filter(c => c.status === 'approved') || [];
+  const approvedCategoryKeys = approvedCategoriesList.map(c => c.category);
+
+  // Lọc danh mục phù hợp theo service_type (Tour du lịch, Nhà ở, Thuê xe...)
+  const getCategoriesForType = (serviceType) => {
+    if (!meta.categories || meta.categories.length === 0) return [];
+    if (!serviceType) return meta.categories;
+
+    const type = serviceType.toLowerCase();
+    const filtered = meta.categories.filter(cat => {
+      const name = cat.name.toLowerCase();
+      if (type === 'tour') return name.includes('tour') || cat.service_type === 'bookable';
+      if (type === 'house') return name.includes('nhà') || name.includes('căn hộ');
+      if (type === 'vehicle') return name.includes('xe');
+      if (type === 'sim') return name.includes('sim') || name.includes('viễn thông');
+      if (type === 'job') return name.includes('việc') || name.includes('tuyển');
+      return true;
+    });
+
+    return filtered.length > 0 ? filtered : meta.categories;
+  };
+
+  const availableCategories = getCategoriesForType(formData.service_type);
+
+  // Xử lý Upload nhiều file ảnh trực tiếp
+  const handleFilesUpload = async (fileList) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    const validFiles = [];
+
+    for (const file of files) {
+      if (!validTypes.includes(file.type)) {
+        toast.error(`Tệp "${file.name}" không hợp lệ. Vui lòng chọn ảnh: JPG, PNG, WEBP hoặc GIF.`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`Ảnh "${file.name}" vượt quá kích thước 10MB.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length === 0) return;
+
+    try {
+      setUploadingImages(true);
+      setUploadProgressText(`Đang tải lên ${validFiles.length} hình ảnh...`);
+      
+      const res = await uploadServiceMedia(validFiles);
+      const newImages = [];
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+
+      if (res && Array.isArray(res.files) && res.files.length > 0) {
+        res.files.forEach(f => {
+          const fullUrl = f.file_url.startsWith('http') ? f.file_url : `${apiBase}${f.file_url}`;
+          newImages.push({
+            file_url: fullUrl,
+            thumbnail_url: fullUrl,
+            name: f.original_name || f.filename
+          });
+        });
+      } else if (res && res.file_url) {
+        const fullUrl = res.file_url.startsWith('http') ? res.file_url : `${apiBase}${res.file_url}`;
+        newImages.push({
+          file_url: fullUrl,
+          thumbnail_url: fullUrl
+        });
+      }
+
+      if (newImages.length > 0) {
+        setFormData(prev => ({
+          ...prev,
+          images: [...(prev.images || []), ...newImages]
+        }));
+        toast.success(`Đã tải lên thành công ${newImages.length} hình ảnh minh họa!`);
+      }
+    } catch (err) {
+      console.error('Lỗi khi tải ảnh:', err);
+      toast.error(extractErrorMessage(err) || 'Không thể tải ảnh lên. Vui lòng thử lại.');
+    } finally {
+      setUploadingImages(false);
+      setUploadProgressText('');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleFileInputChange = (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleFilesUpload(e.target.files);
+    }
+  };
+
+  // Drag and Drop handlers
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFilesUpload(e.dataTransfer.files);
+    }
+  };
+
+  // Đặt ảnh làm ảnh bìa chính (di chuyển về vị trí đầu tiên index 0)
+  const handleSetCoverImage = (index) => {
+    if (index === 0) return;
+    setFormData(prev => {
+      const list = [...(prev.images || [])];
+      const [chosen] = list.splice(index, 1);
+      list.unshift(chosen);
+      return { ...prev, images: list };
+    });
+    toast.success('Đã chọn làm ảnh bìa đại diện của dịch vụ!');
+  };
+
+  // Xóa ảnh khỏi danh sách
+  const handleRemoveImage = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      images: (prev.images || []).filter((_, i) => i !== index)
+    }));
+  };
+
+  // Mở modal tạo dịch vụ mới
+  const openCreateModal = () => {
+    setEditingService(null);
+    // Tự động chọn loại hình nếu Provider chỉ được duyệt 1 loại
+    const defaultType = approvedCategoryKeys.length === 1 ? approvedCategoryKeys[0] : '';
+    const cats = getCategoriesForType(defaultType);
+    const defaultCat = cats.length > 0 ? String(cats[0].id) : '';
+    const defaultRegion = meta.regions.length > 0 ? String(meta.regions[0].id) : '';
+
+    setFormData({
+      ...initialFormState,
+      service_type: defaultType,
+      category: defaultCat,
+      region: defaultRegion
+    });
+    setIsModalOpen(true);
+  };
+
+  // Mở modal chỉnh sửa dịch vụ
+  const openEditModal = (service) => {
+    setEditingService(service);
+    
+    const existingImages = Array.isArray(service.media_files)
+      ? service.media_files.map(m => ({
+          file_url: m.file_url,
+          thumbnail_url: m.thumbnail_url || m.file_url,
+          id: m.id
+        }))
+      : [];
+
+    setFormData({
+      category: String(service.category || ''),
+      region: String(service.region || ''),
+      service_type: service.service_type || '',
+      title: service.title || '',
+      description: service.description || '',
+      price: service.price || '',
+      images: existingImages,
+      // Tour
+      itinerary: service.tour_detail?.itinerary?.length > 0
+        ? service.tour_detail.itinerary
+        : [{ day: 1, title: '', description: '', location_name: '', lat: null, lng: null }],
+      max_seats_per_departure: service.tour_detail?.max_seats_per_departure || 20,
+      departures: service.tour_detail?.departures?.length > 0
+        ? service.tour_detail.departures
+        : [{ departure_date: '', seats_available: 20 }],
+      // Listing general
+      detailed_address: service.listing_detail?.extra_attributes?.detailed_address || '',
+      // House
+      area_sqm: service.listing_detail?.area_sqm || '',
+      min_lease_months: service.listing_detail?.min_lease_months || 1,
+      property_type: service.listing_detail?.extra_attributes?.property_type || 'Căn hộ chung cư cao cấp (Condo)',
+      bedrooms: service.listing_detail?.extra_attributes?.bedrooms || '1 phòng ngủ',
+      furnishing: service.listing_detail?.extra_attributes?.furnishing || 'Đầy đủ nội thất cao cấp (Fully Furnished)',
+      // Vehicle details
+      min_rental_days: service.listing_detail?.extra_attributes?.min_rental_days || 1,
+      vehicle_type: service.listing_detail?.extra_attributes?.vehicle_type || 'Xe máy tay ga (Scooter)',
+      vehicle_model: service.listing_detail?.extra_attributes?.vehicle_model || '',
+      vehicle_engine: service.listing_detail?.extra_attributes?.vehicle_engine || '125cc',
+      vehicle_transmission: service.listing_detail?.extra_attributes?.vehicle_transmission || 'Tự động (Automatic)',
+      vehicle_seats: service.listing_detail?.extra_attributes?.vehicle_seats || '2 chỗ',
+      vehicle_fuel: service.listing_detail?.extra_attributes?.vehicle_fuel || 'Xăng (Gasoline)',
+      included_helmets: service.listing_detail?.extra_attributes?.included_helmets !== undefined ? !!service.listing_detail.extra_attributes.included_helmets : true,
+      included_phone_mount: service.listing_detail?.extra_attributes?.included_phone_mount !== undefined ? !!service.listing_detail.extra_attributes.included_phone_mount : true,
+      delivery_available: service.listing_detail?.extra_attributes?.delivery_available !== undefined ? !!service.listing_detail.extra_attributes.delivery_available : true,
+      // SIM
+      sim_type: service.listing_detail?.extra_attributes?.sim_type || 'eSIM (Kích hoạt qua mã QR online)',
+      carrier: service.listing_detail?.extra_attributes?.carrier || 'Viettel',
+      data_allowance: service.listing_detail?.extra_attributes?.data_allowance || '5GB / ngày',
+      validity_days: service.listing_detail?.extra_attributes?.validity_days || '15 ngày',
+      // Job
+      job_position: service.listing_detail?.extra_attributes?.job_position || service.title || '',
+      job_type: service.listing_detail?.extra_attributes?.job_type || 'Toàn thời gian (Full-time)',
+      language_required: service.listing_detail?.extra_attributes?.language_required || 'Tiếng Anh trôi chảy (Fluent English)',
+      extra_attributes: service.listing_detail?.extra_attributes || {}
+    });
+
+    setIsModalOpen(true);
+  };
+
+  // Xóa dịch vụ
+  const handleDeleteService = async (serviceId) => {
+    if (!window.confirm('Bạn có chắc chắn muốn xóa dịch vụ này không?')) return;
+    try {
+      await deleteProviderService(serviceId);
+      toast.success('Đã xóa dịch vụ thành công!');
+      fetchData();
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  // Xử lý gửi Form Đăng/Sửa dịch vụ
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+
+    try {
+      const payload = {
+        category: parseInt(formData.category),
+        region: parseInt(formData.region),
+        title: formData.title.trim(),
+        description: formData.description.trim(),
+        price: parseFloat(formData.price) || 0
+      };
+
+      payload.service_type = editingService ? editingService.service_type : formData.service_type;
+
+      // Xử lý danh sách ảnh minh họa (ServiceMedia)
+      if (formData.images && formData.images.length > 0) {
+        payload.media_files = formData.images.map((img, idx) => ({
+          media_type: 'image',
+          file_url: typeof img === 'string' ? img : img.file_url,
+          thumbnail_url: typeof img === 'string' ? img : (img.thumbnail_url || img.file_url),
+          order_index: idx
+        }));
+      } else {
+        payload.media_files = [];
+      }
+
+      // Thêm dữ liệu đa hình theo loại hình dịch vụ
+      const activeType = editingService ? editingService.service_type : formData.service_type;
+      if (activeType === 'tour') {
+        payload.tour_detail = {
+          itinerary: formData.itinerary.filter(it => it.title || it.description),
+          max_seats_per_departure: parseInt(formData.max_seats_per_departure) || 20,
+          departures: formData.departures.filter(d => d.departure_date)
+        };
+      } else if (activeType === 'vehicle') {
+        // THUÊ XE: Không có diện tích, lưu thông số xe chi tiết & địa chỉ giao nhận
+        payload.listing_detail = {
+          area_sqm: null,
+          min_lease_months: null,
+          extra_attributes: {
+            ...(formData.extra_attributes || {}),
+            detailed_address: (formData.detailed_address || '').trim(),
+            min_rental_days: parseInt(formData.min_rental_days) || 1,
+            rental_unit: 'day',
+            vehicle_type: formData.vehicle_type || 'Xe máy tay ga (Scooter)',
+            vehicle_model: (formData.vehicle_model || '').trim(),
+            vehicle_engine: formData.vehicle_engine || '125cc',
+            vehicle_transmission: formData.vehicle_transmission || 'Tự động (Automatic)',
+            vehicle_seats: formData.vehicle_seats || '2 chỗ',
+            vehicle_fuel: formData.vehicle_fuel || 'Xăng (Gasoline)',
+            included_helmets: !!formData.included_helmets,
+            included_phone_mount: !!formData.included_phone_mount,
+            delivery_available: !!formData.delivery_available
+          }
+        };
+      } else if (activeType === 'house') {
+        // BẤT ĐỘNG SẢN: Lưu diện tích, hạn thuê tháng, địa chỉ chi tiết & phòng
+        payload.listing_detail = {
+          area_sqm: formData.area_sqm ? parseFloat(formData.area_sqm) : null,
+          min_lease_months: parseInt(formData.min_lease_months) || 1,
+          extra_attributes: {
+            ...(formData.extra_attributes || {}),
+            detailed_address: (formData.detailed_address || '').trim(),
+            property_type: formData.property_type || 'Căn hộ chung cư',
+            bedrooms: formData.bedrooms || '1 phòng ngủ',
+            furnishing: formData.furnishing || 'Đầy đủ nội thất'
+          }
+        };
+      } else if (activeType === 'sim') {
+        // SIM: Loại bỏ diện tích/tháng, lưu gói cước data & nhà mạng
+        payload.listing_detail = {
+          area_sqm: null,
+          min_lease_months: null,
+          extra_attributes: {
+            ...(formData.extra_attributes || {}),
+            sim_type: formData.sim_type || 'eSIM',
+            carrier: formData.carrier || 'Viettel',
+            data_allowance: formData.data_allowance || '5GB / ngày',
+            validity_days: formData.validity_days || '15 ngày'
+          }
+        };
+      } else if (activeType === 'job') {
+        // VIỆC LÀM: Loại bỏ diện tích/tháng, lưu vị trí & yêu cầu ngôn ngữ
+        payload.listing_detail = {
+          area_sqm: null,
+          min_lease_months: null,
+          extra_attributes: {
+            ...(formData.extra_attributes || {}),
+            job_position: (formData.job_position || formData.title || '').trim(),
+            job_type: formData.job_type || 'Toàn thời gian (Full-time)',
+            language_required: formData.language_required || 'Tiếng Anh',
+            detailed_address: (formData.detailed_address || '').trim()
+          }
+        };
+      }
+
+      if (editingService) {
+        await updateProviderService(editingService.id, payload);
+        toast.success('Cập nhật dịch vụ thành công! Đã gửi hồ sơ duyệt lại tới quản trị viên.');
+      } else {
+        await createProviderService(payload);
+        toast.success('Đăng tải dịch vụ mới thành công! Dịch vụ đang chờ quản trị viên phê duyệt.');
+      }
+
+      setIsModalOpen(false);
+      fetchData();
+    } catch (err) {
+      console.error('Lỗi khi lưu dịch vụ:', err);
+      toast.error(extractErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Helper hiển thị badge trạng thái
+  const renderStatusBadge = (status) => {
+    switch (status) {
+      case 'approved':
+        return (
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <CheckCircle className="w-3.5 h-3.5" /> Đã duyệt & Hiển thị
+          </span>
+        );
+      case 'pending_review':
+        return (
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+            <Clock className="w-3.5 h-3.5" /> Chờ Admin duyệt
+          </span>
+        );
+      case 'rejected':
+        return (
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+            <AlertCircle className="w-3.5 h-3.5" /> Bị từ chối
+          </span>
+        );
+      case 'inactive':
+        return (
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+            Tạm dừng
+          </span>
+        );
       default:
-        return { icon: <Clock size={20} />, color: '#6b7280', bg: '#f3f4f6', border: '#e5e7eb', text: status };
+        return null;
     }
   };
 
   if (loading) {
-    return <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-secondary)', color: 'var(--primary)' }}>Đang tải Dashboard...</div>;
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <RefreshCw className="animate-spin text-blue-600" size={36} />
+        <span style={{ marginLeft: '12px', fontSize: '16px', color: '#64748b' }}>Đang tải bảng điều khiển...</span>
+      </div>
+    );
   }
 
-  const isAllPendingOrRejected = categories.length > 0 && categories.every(c => c.status !== 'APPROVED');
-
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-secondary)', display: 'flex', flexDirection: 'row', fontFamily: 'inherit' }}>
-      {/* Sidebar */}
-      <aside style={{ width: '260px', backgroundColor: 'var(--bg-primary)', borderRight: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '24px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '12px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Building size={20} />
-          </div>
+    <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '32px 20px', fontFamily: 'system-ui, sans-serif' }}>
+      
+      {/* Hidden File Input for Multiple Image Upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileInputChange}
+        style={{ display: 'none' }}
+        multiple
+        accept="image/jpeg,image/png,image/webp,image/gif"
+      />
+
+      {/* Header Profile Summary */}
+      <div style={{ 
+        backgroundColor: '#ffffff', 
+        borderRadius: '16px', 
+        padding: '24px 32px', 
+        marginBottom: '32px',
+        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+        border: '1px solid #f1f5f9'
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>Vietual</h2>
-            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Provider Portal</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <h1 style={{ fontSize: '24px', fontWeight: '700', color: '#0f172a', margin: 0 }}>
+                {profile?.business_name || 'Bảng điều khiển Nhà cung cấp'}
+              </h1>
+              {approvedCategoriesList.length > 0 ? (
+                <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  ✓ Đã xác minh & Cấp quyền hoạt động
+                </span>
+              ) : (profile?.categories?.some(c => c.status === 'pending') ? (
+                <span style={{ backgroundColor: '#fef3c7', color: '#b45309', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  ⏳ Chờ xét duyệt hồ sơ danh mục
+                </span>
+              ) : (
+                <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  ❌ Chưa được cấp quyền hoạt động
+                </span>
+              ))}
+            </div>
+            <p style={{ color: '#64748b', marginTop: '6px', fontSize: '14px' }}>
+              Quản lý đăng tải, chỉnh sửa và theo dõi tình trạng phê duyệt các dịch vụ của bạn trên Vietual.
+            </p>
           </div>
-        </div>
-        
-        <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-          <div style={{ padding: '12px 16px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', borderRadius: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
-            <LayoutDashboard size={18} />
-            Tổng quan
-          </div>
-          <div style={{ padding: '12px 16px', color: 'var(--text-secondary)', borderRadius: '12px', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
-            <Settings size={18} />
-            Hồ sơ doanh nghiệp
-          </div>
-          
-          <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
-            <button onClick={handleLogout} style={{ width: '100%', padding: '12px 16px', color: '#ef4444', backgroundColor: 'transparent', border: 'none', borderRadius: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', textAlign: 'left' }}>
-              <LogOut size={18} />
-              Đăng xuất
+
+          <div>
+            <button
+              onClick={openCreateModal}
+              disabled={approvedCategoryKeys.length === 0}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '12px 24px',
+                backgroundColor: approvedCategoryKeys.length === 0 ? '#94a3b8' : '#2563eb',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '10px',
+                fontWeight: '600',
+                cursor: approvedCategoryKeys.length === 0 ? 'not-allowed' : 'pointer',
+                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)'
+              }}
+            >
+              <Plus size={20} /> Đăng tải Dịch vụ mới
             </button>
           </div>
         </div>
-      </aside>
 
-      {/* Main Content */}
-      <main style={{ flex: 1, padding: '32px', overflowY: 'auto' }}>
-        <div style={{ maxWidth: '1000px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '32px' }}>
-          
-          <header>
-            <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 8px 0' }}>Xin chào, {user?.username || user?.email}!</h1>
-            <p style={{ color: 'var(--text-secondary)', margin: 0 }}>Chào mừng bạn đến với trung tâm quản lý Nhà cung cấp.</p>
-          </header>
-
-          {isAllPendingOrRejected && (
-            <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '16px', padding: '24px', display: 'flex', gap: '16px' }}>
-              <div style={{ color: '#f59e0b', marginTop: '2px' }}><Clock size={24} /></div>
-              <div>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#92400e', margin: '0 0 8px 0' }}>Hồ sơ đang trong quá trình xét duyệt</h3>
-                <p style={{ color: '#b45309', margin: 0, lineHeight: 1.5 }}>Hiện tại các dịch vụ bạn đăng ký chưa được duyệt. Bạn chưa thể đăng tải hoặc quản lý sản phẩm trên hệ thống. Vui lòng kiên nhẫn chờ đợi, Admin sẽ phản hồi trong thời gian sớm nhất.</p>
-              </div>
-            </div>
+        {/* Danh mục được cấp quyền */}
+        <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f8fafc', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>Loại hình được phép đăng tải:</span>
+          {approvedCategoriesList.length > 0 ? (
+            approvedCategoriesList.map(cat => {
+              const metaType = meta.service_types.find(st => st.value === cat.category);
+              return (
+                <span key={cat.id} style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', border: '1px solid #bfdbfe' }}>
+                  ✓ {metaType ? metaType.label : (cat.category_display || cat.category.toUpperCase())}
+                </span>
+              );
+            })
+          ) : (
+            <span style={{ color: '#dc2626', fontSize: '13px' }}>
+              Bạn chưa có loại hình dịch vụ nào được phê duyệt. Vui lòng chờ quản trị viên xét duyệt.
+            </span>
           )}
+        </div>
+      </div>
 
-          <section>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '16px' }}>Trạng thái các danh mục dịch vụ của bạn</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
-              {categories.map(cat => {
-                const config = getStatusConfig(cat.status);
-                return (
-                  <div key={cat.id} style={{ padding: '20px', borderRadius: '16px', border: `1px solid ${config.border}`, backgroundColor: 'var(--bg-primary)', boxShadow: '0 2px 4px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{cat.category}</div>
-                      <div style={{ padding: '8px', borderRadius: '50%', backgroundColor: config.bg, color: config.color }}>
-                        {config.icon}
-                      </div>
+      {/* Bộ lọc và Danh sách dịch vụ */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
+        <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', margin: 0 }}>
+          Danh sách Dịch vụ của bạn ({services.length})
+        </h2>
+
+        {/* Filters */}
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <select
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+          >
+            <option value="">Tất cả loại hình</option>
+            {meta.service_types.map(t => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
+
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="approved">Đã duyệt & Hiển thị</option>
+            <option value="pending_review">Chờ kiểm duyệt</option>
+            <option value="rejected">Bị từ chối</option>
+            <option value="inactive">Tạm dừng</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Services Grid */}
+      {services.length === 0 ? (
+        <div style={{ 
+          backgroundColor: '#fff', 
+          borderRadius: '16px', 
+          padding: '60px 20px', 
+          textAlign: 'center',
+          border: '1px dashed #cbd5e1'
+        }}>
+          <FileText size={48} style={{ color: '#94a3b8', margin: '0 auto 16px' }} />
+          <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+            Chưa có dịch vụ nào phù hợp
+          </h3>
+          <p style={{ color: '#64748b', fontSize: '13px', maxWidth: '420px', margin: '0 auto 20px' }}>
+            Bắt đầu mở rộng kinh doanh bằng cách bấm nút Đăng tải Dịch vụ mới để tiếp cận hàng ngàn khách du lịch và người nước ngoài.
+          </p>
+          {approvedCategoryKeys.length > 0 && (
+            <button
+              onClick={openCreateModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 20px',
+                backgroundColor: '#2563eb',
+                color: '#fff',
+                borderRadius: '8px',
+                fontWeight: '600',
+                border: 'none',
+                cursor: 'pointer'
+              }}
+            >
+              <Plus size={18} /> Đăng tải ngay
+            </button>
+          )}
+        </div>
+      ) : (
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', 
+          gap: '24px' 
+        }}>
+          {services.map((svc) => {
+            const hasMultipleImages = Array.isArray(svc.media_files) && svc.media_files.length > 1;
+            const coverImg = (Array.isArray(svc.media_files) && svc.media_files.length > 0 && svc.media_files[0]?.file_url)
+              ? svc.media_files[0].file_url 
+              : 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80';
+
+            return (
+              <div 
+                key={svc.id}
+                style={{
+                  backgroundColor: '#ffffff',
+                  borderRadius: '14px',
+                  overflow: 'hidden',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+                  border: svc.status === 'rejected' ? '1.5px solid #fecaca' : '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  transition: 'transform 0.2s, box-shadow 0.2s'
+                }}
+              >
+                {/* Cover Image & Badges */}
+                <div style={{ position: 'relative', height: '190px', backgroundColor: '#f1f5f9' }}>
+                  <img
+                    src={coverImg}
+                    alt={svc.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80'; }}
+                  />
+                  <div style={{ position: 'absolute', top: '12px', left: '12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ 
+                      backgroundColor: 'rgba(15, 23, 42, 0.75)', 
+                      backdropFilter: 'blur(4px)',
+                      color: '#ffffff', 
+                      fontSize: '11px', 
+                      fontWeight: '600', 
+                      padding: '4px 8px', 
+                      borderRadius: '6px' 
+                    }}>
+                      {svc.category_name}
+                    </span>
+                  </div>
+
+                  {/* Số lượng hình ảnh badge */}
+                  {Array.isArray(svc.media_files) && svc.media_files.length > 0 && (
+                    <div style={{ 
+                      position: 'absolute', 
+                      bottom: '10px', 
+                      right: '10px', 
+                      backgroundColor: 'rgba(0, 0, 0, 0.72)', 
+                      backdropFilter: 'blur(4px)',
+                      color: '#fff', 
+                      fontSize: '11px', 
+                      fontWeight: '600', 
+                      padding: '3px 8px', 
+                      borderRadius: '6px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}>
+                      <ImageIcon size={13} /> {svc.media_files.length} ảnh
                     </div>
-                    <div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, backgroundColor: config.bg, color: config.color }}>
-                        <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: config.color }}></div>
-                        {config.text}
-                      </div>
-                      {cat.rejection_reason && (
-                        <p style={{ marginTop: '12px', fontSize: '0.875rem', color: '#dc2626', backgroundColor: '#fef2f2', padding: '8px', borderRadius: '8px', border: '1px solid #fee2e2' }}>
-                          <strong>Lý do từ chối:</strong> {cat.rejection_reason}
-                        </p>
+                  )}
+
+                  <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
+                    {renderStatusBadge(svc.status)}
+                  </div>
+                </div>
+
+                {/* Card Content */}
+                <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748b', fontSize: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                    <MapPin size={14} className="text-red-500" />
+                    <span>{svc.service_type === 'vehicle' && svc.listing_detail?.extra_attributes?.detailed_address 
+                      ? svc.listing_detail.extra_attributes.detailed_address 
+                      : svc.region_name}</span>
+                    <span>•</span>
+                    <span style={{ textTransform: 'uppercase', fontWeight: '600', color: '#2563eb' }}>{svc.service_type}</span>
+                    {svc.service_type === 'vehicle' && svc.listing_detail?.extra_attributes?.min_rental_days && (
+                      <span style={{ backgroundColor: '#fff7ed', color: '#c2410c', padding: '1px 6px', borderRadius: '4px', fontSize: '11px', fontWeight: '600' }}>
+                        Thuê từ {svc.listing_detail.extra_attributes.min_rental_days} ngày
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a', margin: '0 0 8px 0', lineHeight: 1.4 }}>
+                    {svc.title}
+                  </h3>
+
+                  <p style={{ 
+                    color: '#64748b', 
+                    fontSize: '13px', 
+                    margin: '0 0 16px 0', 
+                    lineHeight: 1.5,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden'
+                  }}>
+                    {svc.description || 'Chưa có mô tả chi tiết.'}
+                  </p>
+
+                  {/* Dải ảnh minh họa nhỏ bổ sung */}
+                  {hasMultipleImages && (
+                    <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', alignItems: 'center' }}>
+                      {svc.media_files.slice(0, 4).map((m, idx) => (
+                        <img 
+                          key={idx} 
+                          src={m.file_url} 
+                          alt="preview" 
+                          style={{ 
+                            width: '32px', 
+                            height: '32px', 
+                            borderRadius: '6px', 
+                            objectFit: 'cover', 
+                            border: idx === 0 ? '2px solid #2563eb' : '1px solid #e2e8f0' 
+                          }} 
+                        />
+                      ))}
+                      {svc.media_files.length > 4 && (
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+                          +{svc.media_files.length - 4}
+                        </span>
                       )}
                     </div>
+                  )}
+
+                  {/* THÔNG BÁO LÝ DO TỪ CHỐI NẾU BỊ TỪ CHỐI */}
+                  {svc.status === 'rejected' && (
+                    <div style={{
+                      backgroundColor: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      borderRadius: '8px',
+                      padding: '12px 14px',
+                      marginBottom: '16px',
+                      fontSize: '12px',
+                      color: '#b91c1c'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', marginBottom: '4px' }}>
+                        <AlertCircle size={16} className="text-red-600" />
+                        <span>Lý do từ chối phê duyệt từ Admin:</span>
+                      </div>
+                      <div style={{ lineHeight: '1.4', color: '#991b1b' }}>
+                        {svc.rejection_reason || 'Nội dung chưa đáp ứng tiêu chuẩn của nền tảng. Vui lòng cập nhật lại thông tin.'}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Price & Action Buttons */}
+                  <div style={{ 
+                    marginTop: 'auto', 
+                    paddingTop: '16px', 
+                    borderTop: '1px solid #f1f5f9', 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center' 
+                  }}>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>Mức giá niêm yết</span>
+                      <span style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                        {parseFloat(svc.price).toLocaleString('vi-VN')} đ{svc.service_type === 'vehicle' ? ' / ngày' : (svc.service_type === 'house' ? ' / tháng' : (svc.service_type === 'job' ? ' / tháng' : ''))}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {svc.status === 'rejected' ? (
+                        <button
+                          onClick={() => openEditModal(svc)}
+                          title="Sửa lại và gửi duyệt lại"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 12px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            backgroundColor: '#dc2626',
+                            color: '#ffffff',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: '600'
+                          }}
+                        >
+                          <RefreshCw size={12} /> Sửa lại & Gửi duyệt lại
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => openEditModal(svc)}
+                          title="Chỉnh sửa dịch vụ"
+                          style={{
+                            padding: '7px',
+                            borderRadius: '6px',
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: '#f8fafc',
+                            color: '#334155',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Edit size={16} />
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => handleDeleteService(svc.id)}
+                        title="Xóa dịch vụ"
+                        style={{
+                          padding: '7px',
+                          borderRadius: '6px',
+                          border: '1px solid #fecaca',
+                          backgroundColor: '#fef2f2',
+                          color: '#dc2626',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </div>
-                )
-              })}
-              {categories.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', padding: '32px', textAlign: 'center', backgroundColor: 'var(--bg-secondary)', border: '1px dashed var(--border-color)', borderRadius: '16px', color: 'var(--text-secondary)' }}>
-                  Bạn chưa đăng ký danh mục dịch vụ nào.
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* MODAL TẠO MỚI / CHỈNH SỬA DỊCH VỤ */}
+      {isModalOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.6)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 1000,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '780px',
+            maxHeight: '90vh',
+            overflowY: 'auto',
+            padding: '28px',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)'
+          }}>
+            {/* Modal Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid #e2e8f0' }}>
+              <div>
+                <h2 style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a', margin: 0 }}>
+                  {editingService ? (editingService.status === 'rejected' ? 'Sửa lại và gửi duyệt lại' : 'Chỉnh sửa Dịch vụ') : 'Đăng tải Dịch vụ mới'}
+                </h2>
+                <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
+                  {editingService 
+                    ? 'Lưu ý: Mọi chỉnh sửa sẽ chuyển dịch vụ về trạng thái Chờ kiểm duyệt để Admin thẩm định lại.'
+                    : 'Điền đầy đủ thông tin để gửi dịch vụ đến ban quản trị kiểm duyệt.'}
+                </p>
+              </div>
+              <button 
+                onClick={() => setIsModalOpen(false)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#94a3b8' }}
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              
+              {/* Row 1: Service Type (Loại hình dịch vụ) & Category (Danh mục phân loại) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                    Loại hình dịch vụ <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  {editingService ? (
+                    <input 
+                      type="text" 
+                      disabled 
+                      value={meta.service_types.find(st => st.value === editingService.service_type)?.label || editingService.service_type.toUpperCase()} 
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: '#f1f5f9', color: '#64748b', fontSize: '14px' }}
+                    />
+                  ) : (
+                    <select
+                      required
+                      value={formData.service_type}
+                      onChange={(e) => {
+                        const newType = e.target.value;
+                        const cats = getCategoriesForType(newType);
+                        setFormData({ 
+                          ...formData, 
+                          service_type: newType, 
+                          category: cats.length > 0 ? String(cats[0].id) : '' 
+                        });
+                      }}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
+                    >
+                      <option value="">-- Chọn loại hình --</option>
+                      {meta.service_types.map(t => {
+                        const canCreate = approvedCategoryKeys.includes(t.value);
+                        return (
+                          <option key={t.value} value={t.value} disabled={!canCreate}>
+                            {t.label} {!canCreate ? '(Chưa được duyệt)' : ' (Được phép)'}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                    Danh mục phân loại <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    required
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
+                  >
+                    <option value="">-- Chọn danh mục --</option>
+                    {availableCategories.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 2: Region & Price */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                    Khu vực hoạt động <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    required
+                    value={formData.region}
+                    onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
+                  >
+                    <option value="">-- Chọn khu vực --</option>
+                    {meta.regions.map(r => (
+                      <option key={r.id} value={r.id}>{r.name} ({r.province})</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                    {(() => {
+                      const t = editingService ? editingService.service_type : formData.service_type;
+                      if (t === 'vehicle') return 'Mức giá thuê (VNĐ / ngày)';
+                      if (t === 'house') return 'Mức giá thuê (VNĐ / tháng)';
+                      if (t === 'job') return 'Mức lương / Thu nhập (VNĐ / tháng)';
+                      return 'Mức giá niêm yết (VNĐ)';
+                    })()} <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    placeholder="Ví dụ: 500000"
+                    value={formData.price}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Title */}
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                  Tiêu đề dịch vụ <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ví dụ: Tour Trải Nghiệm Ẩm Thực Đường Phố Phố Cổ Hà Nội"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                />
+              </div>
+
+              {/* Row 4: Description */}
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                  Mô tả chi tiết dịch vụ
+                </label>
+                <textarea
+                  rows="3"
+                  placeholder="Mô tả cụ thể về tổng quan dịch vụ, chính sách, cam kết hoặc điểm nổi bật..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', fontFamily: 'inherit' }}
+                />
+              </div>
+
+              {/* SECTION: TẢI NHIỀU ẢNH MINH HỌA TRỰC TIẾP */}
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '16px',
+                backgroundColor: '#fafbfc'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div>
+                    <label style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ImageIcon size={18} className="text-blue-600" />
+                      Hình ảnh minh họa dịch vụ (Tải tệp trực tiếp)
+                    </label>
+                    <p style={{ fontSize: '12px', color: '#64748b', margin: '2px 0 0' }}>
+                      Chọn hoặc kéo-thả nhiều ảnh từ máy tính. Ảnh đầu tiên được dùng làm <strong>Ảnh bìa đại diện</strong>.
+                    </p>
+                  </div>
+
+                  {formData.images?.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingImages}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        backgroundColor: '#eff6ff',
+                        color: '#2563eb',
+                        border: '1px solid #bfdbfe',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        cursor: uploadingImages ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      <Plus size={14} /> Thêm ảnh
+                    </button>
+                  )}
+                </div>
+
+                {/* Dropzone Kéo thả hoặc chọn tệp */}
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onClick={() => !uploadingImages && fileInputRef.current?.click()}
+                  style={{
+                    border: isDragging ? '2px dashed #2563eb' : '2px dashed #cbd5e1',
+                    borderRadius: '10px',
+                    padding: formData.images?.length > 0 ? '16px' : '28px 16px',
+                    textAlign: 'center',
+                    backgroundColor: isDragging ? '#eff6ff' : '#ffffff',
+                    cursor: uploadingImages ? 'wait' : 'pointer',
+                    transition: 'all 0.2s',
+                    marginBottom: formData.images?.length > 0 ? '14px' : '0'
+                  }}
+                >
+                  {uploadingImages ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                      <RefreshCw className="animate-spin text-blue-600" size={28} />
+                      <span style={{ fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
+                        {uploadProgressText || 'Đang tải ảnh lên hệ thống...'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+                      <UploadCloud size={formData.images?.length > 0 ? 24 : 36} style={{ color: isDragging ? '#2563eb' : '#64748b' }} />
+                      <span style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
+                        {formData.images?.length > 0 ? 'Bấm hoặc kéo-thả để chọn thêm ảnh' : 'Kéo thả nhiều ảnh vào đây hoặc bấm để chọn từ máy tính'}
+                      </span>
+                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        Hỗ trợ JPG, PNG, WEBP, GIF (Tối đa 10MB/ảnh - Cho phép chọn nhiều ảnh cùng lúc)
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Gallery hiển thị danh sách ảnh đã chọn */}
+                {formData.images && formData.images.length > 0 && (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>
+                        Đã chọn {formData.images.length} ảnh:
+                      </span>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
+                        Bấm "Đặt làm bìa" để thay đổi ảnh đại diện
+                      </span>
+                    </div>
+
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
+                      gap: '12px'
+                    }}>
+                      {formData.images.map((img, idx) => {
+                        const imgUrl = typeof img === 'string' ? img : img.file_url;
+                        const isCover = idx === 0;
+
+                        return (
+                          <div
+                            key={idx}
+                            style={{
+                              position: 'relative',
+                              borderRadius: '8px',
+                              overflow: 'hidden',
+                              border: isCover ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                              backgroundColor: '#fff',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+                            }}
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`Service img ${idx + 1}`}
+                              style={{ width: '100%', height: '90px', objectFit: 'cover', display: 'block' }}
+                              onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80'; }}
+                            />
+
+                            {/* Badge Ảnh bìa */}
+                            {isCover ? (
+                              <div style={{
+                                position: 'absolute',
+                                top: '5px',
+                                left: '5px',
+                                backgroundColor: '#2563eb',
+                                color: '#ffffff',
+                                fontSize: '10px',
+                                fontWeight: '700',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '3px'
+                              }}>
+                                <Star size={10} fill="#fff" /> Ảnh bìa
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSetCoverImage(idx)}
+                                title="Đặt làm ảnh bìa chính"
+                                style={{
+                                  position: 'absolute',
+                                  top: '5px',
+                                  left: '5px',
+                                  backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                                  color: '#ffffff',
+                                  fontSize: '10px',
+                                  fontWeight: '500',
+                                  padding: '2px 5px',
+                                  borderRadius: '4px',
+                                  border: 'none',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                Đặt làm bìa
+                              </button>
+                            )}
+
+                            {/* Nút xóa ảnh */}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveImage(idx)}
+                              title="Xóa ảnh này"
+                              style={{
+                                position: 'absolute',
+                                top: '5px',
+                                right: '5px',
+                                backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                                color: '#ffffff',
+                                borderRadius: '50%',
+                                width: '20px',
+                                height: '20px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: 'none',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* FORM ĐA HÌNH CHO TOUR: LỊCH TRÌNH VÀ LỊCH KHỞI HÀNH */}
+              {(formData.service_type === 'tour' || editingService?.service_type === 'tour') && (
+                <div style={{ border: '1px solid #bfdbfe', borderRadius: '12px', padding: '18px', backgroundColor: '#f0f7ff', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  <div>
+                    <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#1e40af', margin: '0 0 4px 0' }}>
+                      Cấu hình Tour du lịch (Lịch khởi hành & Lịch trình hoạt động)
+                    </h4>
+                    <p style={{ fontSize: '12px', color: '#475569', margin: 0 }}>
+                      Cung cấp lịch khởi hành để khách du lịch đặt chỗ và lộ trình chi tiết từng ngày để khách nắm rõ chuyến đi.
+                    </p>
+                  </div>
+                  
+                  {/* Số chỗ tối đa */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+                      Số chỗ tối đa mỗi chuyến <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={formData.max_seats_per_departure}
+                      onChange={(e) => setFormData({ ...formData, max_seats_per_departure: e.target.value })}
+                      style={{ width: '100%', maxWidth: '240px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+
+                  {/* 1. LỊCH KHỞI HÀNH (DEPARTURES - NGÀY ĐI CỤ THỂ) */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <div>
+                        <span style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
+                          📅 Lịch khởi hành cụ thể (Ngày đi & Số chỗ mở bán)
+                        </span>
+                        <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0' }}>
+                          Khách du lịch sẽ chọn ngày khởi hành từ danh sách này khi bấm đặt tour.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormData({
+                          ...formData,
+                          departures: [...formData.departures, { departure_date: '', seats_available: formData.max_seats_per_departure || 20 }]
+                        })}
+                        style={{ fontSize: '12px', color: '#2563eb', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontWeight: '600' }}
+                      >
+                        + Thêm ngày khởi hành
+                      </button>
+                    </div>
+
+                    {formData.departures.map((dep, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569', minWidth: '70px' }}>
+                          Chuyến {idx + 1}:
+                        </span>
+                        <input
+                          type="date"
+                          value={dep.departure_date}
+                          onChange={(e) => {
+                            const newDeps = [...formData.departures];
+                            newDeps[idx].departure_date = e.target.value;
+                            setFormData({ ...formData, departures: newDeps });
+                          }}
+                          style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>Chỗ mở bán:</span>
+                          <input
+                            type="number"
+                            min="1"
+                            value={dep.seats_available}
+                            onChange={(e) => {
+                              const newDeps = [...formData.departures];
+                              newDeps[idx].seats_available = parseInt(e.target.value) || 20;
+                              setFormData({ ...formData, departures: newDeps });
+                            }}
+                            style={{ width: '70px', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                          />
+                        </div>
+                        {formData.departures.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setFormData({
+                              ...formData,
+                              departures: formData.departures.filter((_, i) => i !== idx)
+                            })}
+                            style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', padding: '4px' }}
+                            title="Xóa chuyến này"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 2. LỊCH TRÌNH HOẠT ĐỘNG THEO NGÀY (ITINERARY - GHIM BẢN ĐỒ LỘ TRÌNH) */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <div>
+                        <span style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
+                          🗺️ Lộ trình hoạt động theo ngày & Ghim bản đồ số (Visual Route Map)
+                        </span>
+                        <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0' }}>
+                          Chọn địa danh hoặc ghim vị trí cho từng ngày để hệ thống tự động vẽ bản đồ lộ trình nối các điểm cho du khách nước ngoài.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ 
+                          ...formData, 
+                          itinerary: [
+                            ...formData.itinerary, 
+                            { day: formData.itinerary.length + 1, title: '', description: '', location_name: '', lat: null, lng: null }
+                          ] 
+                        })}
+                        style={{ fontSize: '12px', color: '#2563eb', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontWeight: '600' }}
+                      >
+                        + Thêm ngày lịch trình
+                      </button>
+                    </div>
+
+                    {formData.itinerary.map((item, idx) => (
+                      <div 
+                        key={idx} 
+                        style={{ 
+                          display: 'flex', 
+                          flexDirection: 'column', 
+                          gap: '8px', 
+                          marginBottom: '12px', 
+                          padding: '12px', 
+                          backgroundColor: '#f8fafc', 
+                          borderRadius: '8px', 
+                          border: '1px solid #e2e8f0' 
+                        }}
+                      >
+                        {/* Hàng 1: Tiêu đề chặng & Nút xóa */}
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span style={{ fontSize: '12px', fontWeight: '700', minWidth: '60px', color: '#1e40af' }}>
+                            Ngày {item.day || idx + 1}:
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Tiêu đề chặng (VD: Đón khách sân bay & Check-in Phố Cổ)"
+                            value={item.title}
+                            onChange={(e) => {
+                              const newIt = [...formData.itinerary];
+                              newIt[idx].title = e.target.value;
+                              setFormData({ ...formData, itinerary: newIt });
+                            }}
+                            style={{ flex: 1, padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                          />
+                          {formData.itinerary.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData({
+                                ...formData,
+                                itinerary: formData.itinerary.filter((_, i) => i !== idx)
+                              })}
+                              style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', padding: '4px' }}
+                              title="Xóa ngày này"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Hàng 2: Ghim địa danh / Tọa độ bản đồ */}
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                          <span style={{ fontSize: '11px', fontWeight: '600', minWidth: '60px', color: '#475569', paddingTop: '6px' }}>
+                            📍 Điểm ghim:
+                          </span>
+                          <div style={{ flex: 1 }}>
+                            <LocationPickerInput
+                              value={item.location_name}
+                              lat={item.lat}
+                              lng={item.lng}
+                              onChange={({ location_name, lat, lng }) => {
+                                const newIt = [...formData.itinerary];
+                                newIt[idx].location_name = location_name;
+                                newIt[idx].lat = lat;
+                                newIt[idx].lng = lng;
+                                setFormData({ ...formData, itinerary: newIt });
+                              }}
+                              placeholder="Tìm hoặc chọn địa danh nổi tiếng (VD: Vịnh Hạ Long, Cảng Tuần Châu, Đảo Ti Tốp...)"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Hàng 3: Mô tả hoạt động */}
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span style={{ fontSize: '11px', fontWeight: '600', minWidth: '60px', color: '#475569' }}>
+                            📝 Hoạt động:
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Chi tiết hoạt động trong ngày (VD: 8h đón tại KS, 10h lên du thuyền...)"
+                            value={item.description}
+                            onChange={(e) => {
+                              const newIt = [...formData.itinerary];
+                              newIt[idx].description = e.target.value;
+                              setFormData({ ...formData, itinerary: newIt });
+                            }}
+                            style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+
+                    {/* LIVE PREVIEW BẢN ĐỒ LỘ TRÌNH NGAY TRONG FORM */}
+                    <div style={{ marginTop: '14px' }}>
+                      <TourRouteMap 
+                        itinerary={formData.itinerary} 
+                        height="200px" 
+                        title="Xem trước bản đồ lộ trình của Tour (Live Visual Route Preview)" 
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          </section>
 
-          {!isAllPendingOrRejected && categories.length > 0 && (
-            <section style={{ marginTop: '32px', paddingTop: '32px', borderTop: '1px solid var(--border-color)' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '16px' }}>Bắt đầu kinh doanh</h2>
-              <div style={{ backgroundColor: 'var(--bg-primary)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
-                <p style={{ color: 'var(--text-secondary)', margin: 0 }}>Bạn đã có danh mục được duyệt! Tính năng Đăng bài và Quản lý sản phẩm đang được xây dựng (Coming soon trong các cụm tính năng tới).</p>
+              {/* 1. THUÊ XE (VEHICLE): THÔNG SỐ XE CHI TIẾT & TIỆN ÍCH */}
+              {(editingService ? editingService.service_type : formData.service_type) === 'vehicle' && (
+                <div style={{ border: '1px solid #fed7aa', borderRadius: '12px', padding: '18px', backgroundColor: '#fffbeb', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#9a3412', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    🚗 Thông số kỹ thuật & Tiện ích xe chi tiết
+                  </h4>
+
+                  {/* Địa chỉ nhận / giao xe chi tiết */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                      Địa chỉ nhận xe / giao xe chi tiết <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ví dụ: Số 12 Tràng Thi, Hàng Trống, Hoàn Kiếm, Hà Nội (hoặc Ga Hà Nội / Sân bay Nội Bài)"
+                      value={formData.detailed_address}
+                      onChange={(e) => setFormData({ ...formData, detailed_address: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+
+                  {/* Hàng 1: Dòng xe / Model & Động cơ/Phân khối */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Dòng xe / Model cụ thể <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: Honda Air Blade 125, Vision 2023, Toyota Vios..."
+                        value={formData.vehicle_model}
+                        onChange={(e) => setFormData({ ...formData, vehicle_model: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Phân khối / Động cơ
+                      </label>
+                      <select
+                        value={formData.vehicle_engine}
+                        onChange={(e) => setFormData({ ...formData, vehicle_engine: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="110cc">110cc (Xe nhỏ tiết kiệm xăng)</option>
+                        <option value="125cc">125cc (Phổ biến, mạnh mẽ)</option>
+                        <option value="150cc - 160cc">150cc - 160cc (Đường trường)</option>
+                        <option value="1.5L - 2.0L (Ô tô)">1.5L - 2.0L (Ô tô 4-7 chỗ)</option>
+                        <option value="Động cơ điện (Electric)">Động cơ điện (Pin sạc nhanh)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Hàng 2: Hộp số, Số chỗ & Nhiên liệu */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Hộp số truyền động
+                      </label>
+                      <select
+                        value={formData.vehicle_transmission}
+                        onChange={(e) => setFormData({ ...formData, vehicle_transmission: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Tự động (Automatic / Tay ga)">Tự động (Automatic / Tay ga)</option>
+                        <option value="Số sàn (Manual)">Số sàn (Manual)</option>
+                        <option value="Số côn tay (Clutch)">Số côn tay (Clutch)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Số chỗ ngồi
+                      </label>
+                      <select
+                        value={formData.vehicle_seats}
+                        onChange={(e) => setFormData({ ...formData, vehicle_seats: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="2 chỗ (Xe máy)">2 chỗ (Xe máy)</option>
+                        <option value="4 - 5 chỗ (Ô tô sedan/hatchback)">4 - 5 chỗ (Ô tô sedan/hatchback)</option>
+                        <option value="7 chỗ (Ô tô SUV/MPV)">7 chỗ (Ô tô SUV/MPV)</option>
+                        <option value="16 chỗ (Xe du lịch)">16 chỗ (Xe du lịch)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Nhiên liệu
+                      </label>
+                      <select
+                        value={formData.vehicle_fuel}
+                        onChange={(e) => setFormData({ ...formData, vehicle_fuel: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Xăng (Gasoline)">Xăng (Gasoline)</option>
+                        <option value="Điện (Electric)">Điện (Electric)</option>
+                        <option value="Dầu Diesel">Dầu Diesel</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Hàng 3: Thời gian thuê tối thiểu */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                      Thời gian thuê tối thiểu (ngày) <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={formData.min_rental_days}
+                      onChange={(e) => setFormData({ ...formData, min_rental_days: e.target.value })}
+                      style={{ width: '100%', maxWidth: '240px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+
+                  {/* Hàng 4: Tiện ích trang bị đi kèm */}
+                  <div style={{ paddingTop: '8px', borderTop: '1px dashed #fed7aa', display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#334155', cursor: 'pointer', fontWeight: '600' }}>
+                      <input
+                        type="checkbox"
+                        checked={formData.included_helmets}
+                        onChange={(e) => setFormData({ ...formData, included_helmets: e.target.checked })}
+                      />
+                      Kèm 02 mũ bảo hiểm đạt chuẩn
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#334155', cursor: 'pointer', fontWeight: '600' }}>
+                      <input
+                        type="checkbox"
+                        checked={formData.included_phone_mount}
+                        onChange={(e) => setFormData({ ...formData, included_phone_mount: e.target.checked })}
+                      />
+                      Có giá đỡ điện thoại / Cổng sạc USB
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#334155', cursor: 'pointer', fontWeight: '600' }}>
+                      <input
+                        type="checkbox"
+                        checked={formData.delivery_available}
+                        onChange={(e) => setFormData({ ...formData, delivery_available: e.target.checked })}
+                      />
+                      Hỗ trợ giao xe tận nơi (khách sạn, sân bay)
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. BẤT ĐỘNG SẢN / NHÀ Ở (HOUSE): ĐỊA CHỈ CHI TIẾT & THÔNG SỐ CĂN HỘ */}
+              {(editingService ? editingService.service_type : formData.service_type) === 'house' && (
+                <div style={{ border: '1px solid #bbf7d0', borderRadius: '12px', padding: '18px', backgroundColor: '#f0fdf4', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#166534', margin: 0 }}>
+                    🏡 Chi tiết Bất động sản / Nhà ở & Căn hộ cho thuê
+                  </h4>
+
+                  {/* Địa chỉ căn hộ chi tiết */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                      Địa chỉ nhà / căn hộ chi tiết <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="VD: Số 15 ngõ 12 Đặng Thai Mai, Phường Quảng An, Quận Tây Hồ, Hà Nội"
+                      value={formData.detailed_address}
+                      onChange={(e) => setFormData({ ...formData, detailed_address: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Loại hình chỗ ở
+                      </label>
+                      <select
+                        value={formData.property_type}
+                        onChange={(e) => setFormData({ ...formData, property_type: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Căn hộ dịch vụ (Serviced Apartment)">Căn hộ dịch vụ (Serviced Apartment)</option>
+                        <option value="Chung cư cao cấp (Condominium)">Chung cư cao cấp (Condominium)</option>
+                        <option value="Phòng Studio khép kín">Phòng Studio khép kín</option>
+                        <option value="Biệt thự / Villa nghỉ dưỡng">Biệt thự / Villa nghỉ dưỡng</option>
+                        <option value="Nhà nguyên căn (Townhouse)">Nhà nguyên căn (Townhouse)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Số phòng ngủ
+                      </label>
+                      <select
+                        value={formData.bedrooms}
+                        onChange={(e) => setFormData({ ...formData, bedrooms: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Studio (0 phòng ngủ riêng)">Studio (0 phòng ngủ riêng)</option>
+                        <option value="1 phòng ngủ">1 phòng ngủ</option>
+                        <option value="2 phòng ngủ">2 phòng ngủ</option>
+                        <option value="3 phòng ngủ">3 phòng ngủ</option>
+                        <option value="4+ phòng ngủ">4+ phòng ngủ</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Diện tích (m²)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="VD: 55"
+                        value={formData.area_sqm}
+                        onChange={(e) => setFormData({ ...formData, area_sqm: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Tình trạng nội thất
+                      </label>
+                      <select
+                        value={formData.furnishing}
+                        onChange={(e) => setFormData({ ...formData, furnishing: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Đầy đủ nội thất cao cấp (Fully Furnished)">Đầy đủ nội thất (Full đồ)</option>
+                        <option value="Nội thất cơ bản (Partially Furnished)">Nội thất cơ bản</option>
+                        <option value="Nhà trống (Unfurnished)">Nhà trống</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Hạn thuê tối thiểu (tháng)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={formData.min_lease_months}
+                        onChange={(e) => setFormData({ ...formData, min_lease_months: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. SIM & VIỄN THÔNG (SIM): THÔNG SỐ GÓI CƯỚC */}
+              {(editingService ? editingService.service_type : formData.service_type) === 'sim' && (
+                <div style={{ border: '1px solid #99f6e4', borderRadius: '12px', padding: '18px', backgroundColor: '#f0fdfa', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#0f766e', margin: 0 }}>
+                    📶 Thông số Gói cước SIM & eSIM Du lịch
+                  </h4>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Loại SIM
+                      </label>
+                      <select
+                        value={formData.sim_type}
+                        onChange={(e) => setFormData({ ...formData, sim_type: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="eSIM (Kích hoạt qua mã QR online)">eSIM (Gửi mã QR qua Email/WhatsApp)</option>
+                        <option value="SIM vật lý (Giao tại khách sạn / sân bay)">SIM vật lý (Giao nhận tận nơi)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Nhà mạng phủ sóng
+                      </label>
+                      <select
+                        value={formData.carrier}
+                        onChange={(e) => setFormData({ ...formData, carrier: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Viettel">Viettel (Sóng khỏe nhất toàn quốc)</option>
+                        <option value="Vinaphone">Vinaphone (Tốc độ cao thành phố lớn)</option>
+                        <option value="Mobifone">Mobifone</option>
+                        <option value="Wintel">Wintel (Data không giới hạn)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Dung lượng Data tốc độ cao
+                      </label>
+                      <select
+                        value={formData.data_allowance}
+                        onChange={(e) => setFormData({ ...formData, data_allowance: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="3GB / ngày (Hết tốc độ cao về cơ bản)">3GB / ngày</option>
+                        <option value="5GB / ngày (Khuyên dùng)">5GB / ngày (Khuyên dùng)</option>
+                        <option value="10GB / ngày (Dung lượng lớn)">10GB / ngày</option>
+                        <option value="Không giới hạn Data (Unlimited)">Không giới hạn Data (Unlimited)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Thời hạn sử dụng gói cước
+                      </label>
+                      <select
+                        value={formData.validity_days}
+                        onChange={(e) => setFormData({ ...formData, validity_days: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="5 ngày">5 ngày (Du lịch ngắn ngày)</option>
+                        <option value="7 ngày">7 ngày (1 tuần)</option>
+                        <option value="15 ngày">15 ngày (2 tuần)</option>
+                        <option value="30 ngày">30 ngày (1 tháng)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 4. VIỆC LÀM & TUYỂN DỤNG (JOB): THÔNG TIN VỊ TRÍ & MỨC LƯƠNG */}
+              {(editingService ? editingService.service_type : formData.service_type) === 'job' && (
+                <div style={{ border: '1px solid #e9d5ff', borderRadius: '12px', padding: '18px', backgroundColor: '#faf5ff', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#7e22ce', margin: 0 }}>
+                    💼 Thông tin Tuyển dụng & Yêu cầu Ứng viên
+                  </h4>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Vị trí công việc cụ thể <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: Giáo viên Tiếng Anh bản ngữ, Lễ tân khách sạn..."
+                        value={formData.job_position}
+                        onChange={(e) => setFormData({ ...formData, job_position: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Hình thức làm việc
+                      </label>
+                      <select
+                        value={formData.job_type}
+                        onChange={(e) => setFormData({ ...formData, job_type: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Toàn thời gian (Full-time)">Toàn thời gian (Full-time)</option>
+                        <option value="Bán thời gian (Part-time)">Bán thời gian (Part-time)</option>
+                        <option value="Làm việc từ xa (Remote)">Làm việc từ xa (Remote)</option>
+                        <option value="Hợp đồng theo dự án (Freelance / Contract)">Hợp đồng theo dự án (Freelance)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Yêu cầu ngôn ngữ
+                      </label>
+                      <select
+                        value={formData.language_required}
+                        onChange={(e) => setFormData({ ...formData, language_required: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      >
+                        <option value="Tiếng Anh trôi chảy (Fluent English)">Tiếng Anh trôi chảy (Fluent English)</option>
+                        <option value="Tiếng Hàn / Nhật (Korean / Japanese)">Tiếng Hàn / Nhật (Korean / Japanese)</option>
+                        <option value="Tiếng Trung (Chinese)">Tiếng Trung (Chinese)</option>
+                        <option value="Không bắt buộc biết tiếng Việt">Không bắt buộc biết tiếng Việt</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Địa điểm làm việc cụ thể
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="VD: Quận 1, TP.HCM hoặc Online"
+                        value={formData.detailed_address}
+                        onChange={(e) => setFormData({ ...formData, detailed_address: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px', marginTop: '12px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#fff',
+                    color: '#475569',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Hủy bỏ
+                </button>
+
+                {/* Nút Xem trước giao diện người dùng (Preview Mode) */}
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen(true)}
+                  title="Xem trước bài đăng trên giao diện máy tính và điện thoại"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px 18px',
+                    borderRadius: '8px',
+                    border: '1px solid #bfdbfe',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <Eye size={16} /> Xem trước (Preview)
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={submitting || uploadingImages}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 24px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: (submitting || uploadingImages) ? '#93c5fd' : (editingService?.status === 'rejected' ? '#dc2626' : '#2563eb'),
+                    color: '#fff',
+                    fontWeight: '600',
+                    cursor: (submitting || uploadingImages) ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {submitting ? 'Đang lưu...' : (editingService ? (editingService.status === 'rejected' ? 'Lưu & Gửi duyệt lại' : 'Lưu chỉnh sửa') : 'Đăng tải dịch vụ')}
+                </button>
               </div>
-            </section>
-          )}
-
+            </form>
+          </div>
         </div>
-      </main>
+      )}
+          {/* MODAL XEM TRƯỚC GIAO DIỆN NGƯỜI DÙNG (PREVIEW MODE) */}
+      <ServicePreviewModal
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        formData={formData}
+        meta={meta}
+        providerProfile={profile}
+        onSubmit={(e) => {
+          setIsPreviewOpen(false);
+          handleSubmit(e);
+        }}
+        submitting={submitting}
+      />
     </div>
   );
 }

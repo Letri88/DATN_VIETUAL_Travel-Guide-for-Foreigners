@@ -281,9 +281,11 @@ class ProviderCategorySerializer(serializers.ModelSerializer):
     """
     Serializer thong tin 1 danh muc dich vu cua Provider kem trang thai duyet va ly do tu choi.
     """
+    category_display = serializers.CharField(source='get_category_display', read_only=True)
+
     class Meta:
         model = ProviderServiceCategory
-        fields = ['id', 'category', 'status', 'rejection_reason', 'requested_at']
+        fields = ['id', 'category', 'category_display', 'status', 'rejection_reason', 'requested_at']
 
 
 class ProviderRegisterSerializer(serializers.Serializer):

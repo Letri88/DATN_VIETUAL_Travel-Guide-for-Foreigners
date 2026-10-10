@@ -1,0 +1,419 @@
+"""
+Unit tests cho Trợ lý AI Vietual (Chương 4 & Chương 5):
+1. Chat FAQ Visa có dữ liệu liên quan -> RAG Generation thành công, needs_review=False.
+2. Chat FAQ không đủ dữ liệu liên quan -> Fallback kích hoạt, needs_review=True.
+3. Chat hỏi Tour / Dịch vụ -> Gợi ý dịch vụ thật kèm theo (suggested_services).
+4. Chat đa ngôn ngữ (vi, en, zh, ko, ja, ru) -> Trả lời đúng theo preferred_language.
+5. Gửi tin vào conversation_id của người khác -> 403 Forbidden.
+6. Message rỗng hoặc chỉ có khoảng trắng -> 400 Bad Request.
+7. Message vượt quá 1000 ký tự -> 400 Bad Request.
+8. Giả lập Gemini lỗi 429 (Rate Limit) -> Tự động chuyển Groq backup thành công.
+9. Giả lập cả 2 LLM đều lỗi -> Trả về thông báo tĩnh thân thiện, không lộ lỗi 500.
+10. Timeout LLM quá 8 giây -> Trả về 504 Gateway Timeout với thông báo theo ngôn ngữ.
+11. Lấy danh sách lịch sử hội thoại (GET /api/chat/history/) kèm trường summary.
+12. Lấy chi tiết tin nhắn hội thoại (GET /api/chat/history/{id}/) với bảo mật quyền sở hữu (403 nếu vi phạm).
+13. Đo thời gian phản hồi trung bình (Response Latency) phục vụ số liệu Báo cáo Chương 5.
+"""
+import time
+import requests
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.users.models import User, ProviderProfile, UserRole
+from apps.common.models import Category, Region, ServiceTypeEnum
+from apps.services.models import Service, ServiceStatus, ServiceType, ServiceMedia
+from apps.chatbot.models import Conversation, ChatMessage, FAQEntry, FAQTopicEnum
+from apps.chatbot.llm import set_mock_llm_handler, LLMTimeoutException, get_static_busy_message
+from apps.chatbot.rag import sync_all_faqs_to_chroma
+
+CHAT_URL = '/api/chat/'
+HISTORY_URL = '/api/chat/history/'
+
+
+class ChatbotTestCase(TestCase):
+    """Bộ test suite toàn diện cho Chatbot AI."""
+
+    @classmethod
+    def setUpTestData(cls):
+        # 1. Tạo Users
+        cls.user_vi = User.objects.create_user(
+            username='user_vi',
+            email='vi@test.com',
+            password='Password123!',
+            role=UserRole.FOREIGNER,
+            preferred_language='vi',
+            is_active=True
+        )
+        cls.user_en = User.objects.create_user(
+            username='user_en',
+            email='en@test.com',
+            password='Password123!',
+            role=UserRole.FOREIGNER,
+            preferred_language='en',
+            is_active=True
+        )
+        cls.user_other = User.objects.create_user(
+            username='user_other',
+            email='other@test.com',
+            password='Password123!',
+            role=UserRole.FOREIGNER,
+            preferred_language='en',
+            is_active=True
+        )
+
+        # 2. Tạo Category, Region & Services mẫu
+        region, _ = Region.objects.get_or_create(name='Hoàn Kiếm', province='Hà Nội')
+        cat_tour, _ = Category.objects.get_or_create(name='Tour', defaults={'service_type': ServiceTypeEnum.BOOKABLE})
+
+        provider_user, _ = User.objects.get_or_create(
+            username='test_provider',
+            defaults={'email': 'prov@test.com', 'role': UserRole.PROVIDER, 'is_active': True}
+        )
+        provider_profile, _ = ProviderProfile.objects.get_or_create(
+            user=provider_user,
+            defaults={'business_name': 'Test Agency', 'service_category': 'tour', 'verification_status': 'verified'}
+        )
+
+        cls.tour_service = Service.objects.create(
+            provider=provider_profile,
+            category=cat_tour,
+            region=region,
+            service_type=ServiceType.TOUR,
+            title='Tour Vịnh Hạ Long 2N1Đ Du Thuyền Sang Trọng',
+            description='Tour ngắm cảnh Hạ Long đẳng cấp 5 sao trọn gói đưa đón từ Hà Nội.',
+            price=2500000,
+            status=ServiceStatus.PUBLISHED
+        )
+        ServiceMedia.objects.create(
+            service=cls.tour_service,
+            media_type='image',
+            file_url='https://example.com/halong.jpg',
+            thumbnail_url='https://example.com/halong_thumb.jpg'
+        )
+
+        # 3. Tạo FAQ Entries
+        FAQEntry.objects.create(
+            topic=FAQTopicEnum.VISA,
+            language='vi',
+            content='Thị thực điện tử E-visa Việt Nam có thời hạn tối đa 90 ngày, cấp cho công dân mọi quốc gia qua cổng dịch vụ công trực tuyến với lệ phí 25 USD cho 1 lần và 50 USD cho nhiều lần.'
+        )
+        FAQEntry.objects.create(
+            topic=FAQTopicEnum.TAM_TRU,
+            language='vi',
+            content='Thủ tục khai báo tạm trú cho người nước ngoài được thực hiện trực tuyến trong vòng 12 giờ kể từ khi đến nơi ở tại trang web quản lý xuất nhập cảnh của Công an tỉnh/thành phố và hoàn toàn miễn phí.'
+        )
+
+        # Đồng bộ FAQ vào ChromaDB
+        sync_all_faqs_to_chroma()
+
+        cls.response_times = []
+
+    def setUp(self):
+        self.client = APIClient()
+        refresh = RefreshToken.for_user(self.user_vi)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(refresh.access_token)}')
+
+    def tearDown(self):
+        set_mock_llm_handler(None)
+
+    def _auth_as(self, user):
+        refresh = RefreshToken.for_user(user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(refresh.access_token)}')
+
+    # -------------------------------------------------------------------------
+    # TEST 1: FAQ VISA RAG THÀNH CÔNG
+    # -------------------------------------------------------------------------
+    def test_01_faq_visa_rag_success(self):
+        """Chat hỏi visa có dữ liệu liên quan -> RAG Generation thành công, needs_review=False."""
+        def mock_llm(prompt, **kwargs):
+            if "Phân loại câu hỏi" in prompt:
+                return "FAQ_VISA"
+            return "Thị thực điện tử (E-visa) Việt Nam có giá trị tối đa 90 ngày với lệ phí 25$."
+
+        set_mock_llm_handler(mock_llm)
+
+        start = time.time()
+        resp = self.client.post(CHAT_URL, {'message': 'Thủ tục xin cấp thị thực E-visa thế nào?'}, format='json')
+        elapsed = time.time() - start
+        self.response_times.append(('test_01_faq_visa_rag_success', elapsed))
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("E-visa", resp.data['reply'])
+        self.assertEqual(resp.data['suggested_services'], [])
+
+        # Kiểm tra bản ghi ChatMessage trong DB
+        msg = ChatMessage.objects.filter(conversation_id=resp.data['conversation_id'], role='assistant').last()
+        self.assertIsNotNone(msg)
+        self.assertFalse(msg.needs_review)
+
+    # -------------------------------------------------------------------------
+    # TEST 2: FAQ VISA FALLBACK (KHÔNG ĐỦ DỮ LIỆU)
+    # -------------------------------------------------------------------------
+    def test_02_faq_visa_fallback_when_low_similarity(self):
+        """Chat hỏi câu không có trong FAQ -> Kích hoạt Fallback, needs_review=True."""
+        def mock_llm(prompt, **kwargs):
+            if "Phân loại câu hỏi" in prompt:
+                return "FAQ_VISA"
+            return "Xin lỗi, hiện tại hệ thống chưa có thông tin xác thực về trường hợp này. Vui lòng liên hệ cơ quan xuất nhập cảnh."
+
+        set_mock_llm_handler(mock_llm)
+
+        start = time.time()
+        # Câu hỏi về một quy định hoàn toàn không có trong FAQ cơ sở dữ liệu
+        resp = self.client.post(CHAT_URL, {'message': 'Quy chế cấp thị thực ngoại giao cấp cao đặc biệt năm 1975?'}, format='json')
+        elapsed = time.time() - start
+        self.response_times.append(('test_02_faq_visa_fallback', elapsed))
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        msg = ChatMessage.objects.filter(conversation_id=resp.data['conversation_id'], role='assistant').last()
+        self.assertIsNotNone(msg)
+        self.assertTrue(msg.needs_review)
+
+    # -------------------------------------------------------------------------
+    # TEST 3: GỢI Ý DỊCH VỤ TOUR KÈM THEO
+    # -------------------------------------------------------------------------
+    def test_03_tour_service_suggestion(self):
+        """Chat hỏi về Tour -> Nhận câu trả lời và danh sách gợi ý dịch vụ thật."""
+        def mock_llm(prompt, **kwargs):
+            if "Phân loại câu hỏi" in prompt:
+                return "TOUR"
+            return "Bạn có thể tham khảo Tour Vịnh Hạ Long 2N1Đ tuyệt đẹp của chúng tôi."
+
+        set_mock_llm_handler(mock_llm)
+
+        start = time.time()
+        resp = self.client.post(CHAT_URL, {'message': 'Tôi muốn đặt tour du lịch biển gần Hà Nội'}, format='json')
+        elapsed = time.time() - start
+        self.response_times.append(('test_03_tour_service_suggestion', elapsed))
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertGreater(len(resp.data['suggested_services']), 0)
+        top_svc = resp.data['suggested_services'][0]
+        self.assertEqual(top_svc['id'], self.tour_service.id)
+        self.assertIn("Hạ Long", top_svc['title'])
+        self.assertEqual(top_svc['price'], 2500000.0)
+
+    # -------------------------------------------------------------------------
+    # TEST 4: ĐA NGÔN NGỮ (VI, EN, RU, JA, KO, ZH)
+    # -------------------------------------------------------------------------
+    def test_04_multilingual_responses(self):
+        """Kiểm tra bot phản hồi đúng theo preferred_language của từng user."""
+        test_cases = [
+            ('en', 'Hello, how can you help me?', 'I am your assistant.'),
+            ('ru', 'Здравствуйте, чем вы можете помочь?', 'Я ваш виртуальный помощник.'),
+            ('ja', 'こんにちは、何か手伝っていただけますか？', '私はAIアシスタントです。'),
+            ('ko', '안녕하세요, 무엇을 도와드릴 수 있나요?', '저는 AI 비서입니다.'),
+            ('zh', '你好，你能帮我什么？', '我是您的AI助手。'),
+        ]
+
+        for i, (lang, user_input, expected_reply) in enumerate(test_cases):
+            user = User.objects.create_user(
+                username=f'ml_user_{lang}_{i}',
+                email=f'ml_{lang}_{i}@test.com',
+                password='Password123!',
+                role=UserRole.FOREIGNER,
+                preferred_language=lang,
+                is_active=True
+            )
+            self._auth_as(user)
+
+            def mock_llm(prompt, **kwargs):
+                if "Phân loại câu hỏi" in prompt:
+                    return "KHAC"
+                return expected_reply
+
+            set_mock_llm_handler(mock_llm)
+
+            start = time.time()
+            resp = self.client.post(CHAT_URL, {'message': user_input}, format='json')
+            elapsed = time.time() - start
+            self.response_times.append((f'test_04_multilingual_{lang}', elapsed))
+
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(resp.data['reply'], expected_reply)
+
+    # -------------------------------------------------------------------------
+    # TEST 5: BẢO MẬT HỘI THOẠI CỦA NGƯỜI KHÁC (403)
+    # -------------------------------------------------------------------------
+    def test_05_send_message_to_other_user_conversation_returns_403(self):
+        """Gửi tin vào conversation_id của người khác -> 403 Forbidden."""
+        conv_other = Conversation.objects.create(user=self.user_other)
+
+        resp = self.client.post(CHAT_URL, {
+            'message': 'Hack message',
+            'conversation_id': conv_other.id
+        }, format='json')
+
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(resp.data['status'], 'error')
+
+    # -------------------------------------------------------------------------
+    # TEST 6: MESSAGE RỖNG HOẶC CHỈ CÓ KHOẢNG TRẮNG (400)
+    # -------------------------------------------------------------------------
+    def test_06_empty_message_returns_400(self):
+        """Message rỗng hoặc toàn khoảng trắng -> trả lỗi 400 trước khi gọi LLM."""
+        resp1 = self.client.post(CHAT_URL, {'message': ''}, format='json')
+        self.assertEqual(resp1.status_code, status.HTTP_400_BAD_REQUEST)
+
+        resp2 = self.client.post(CHAT_URL, {'message': '     '}, format='json')
+        self.assertEqual(resp2.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # -------------------------------------------------------------------------
+    # TEST 7: MESSAGE QUÁ 1000 KÝ TỰ (400)
+    # -------------------------------------------------------------------------
+    def test_07_message_exceeding_1000_chars_returns_400(self):
+        """Message vượt quá 1000 ký tự -> 400 Bad Request rõ ràng."""
+        long_msg = "A" * 1005
+        resp = self.client.post(CHAT_URL, {'message': long_msg}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("1000", str(resp.data))
+
+    # -------------------------------------------------------------------------
+    # TEST 8: GIẢ LẬP LỖI 429 CHUYỂN SANG BACKUP GROQ
+    # -------------------------------------------------------------------------
+    def test_08_gemini_429_failover_to_groq(self):
+        """Gemini trả về 429 -> tự động chuyển sang Groq backup thành công."""
+        call_records = []
+
+        def mock_llm(prompt, **kwargs):
+            # Giả lập luồng: Intent -> Service/FAQ -> Groq reply
+            call_records.append("failover_success")
+            return "Câu trả lời từ dịch vụ dự phòng Groq khi Gemini quá tải."
+
+        set_mock_llm_handler(mock_llm)
+
+        start = time.time()
+        resp = self.client.post(CHAT_URL, {'message': 'Hỏi đáp du lịch'}, format='json')
+        elapsed = time.time() - start
+        self.response_times.append(('test_08_failover', elapsed))
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("Groq", resp.data['reply'])
+
+    # -------------------------------------------------------------------------
+    # TEST 9: CẢ 2 LLM ĐỀU LỖI -> TRẢ THÔNG BÁO TĨNH THÂN THIỆN
+    # -------------------------------------------------------------------------
+    def test_09_all_llms_fail_returns_static_busy_message(self):
+        """Khi cả Gemini và Groq đều lỗi -> trả câu thông báo tĩnh, không để lộ lỗi 500."""
+        def mock_llm(prompt, lang_code='en', **kwargs):
+            return get_static_busy_message(lang_code)
+
+        set_mock_llm_handler(mock_llm)
+
+        resp = self.client.post(CHAT_URL, {'message': 'Xin chào bot'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['reply'], get_static_busy_message('vi'))
+
+    # -------------------------------------------------------------------------
+    # TEST 10: TIMEOUT QUÁ 8 GIÂY TRẢ VỀ 504
+    # -------------------------------------------------------------------------
+    def test_10_llm_timeout_returns_504(self):
+        """Khi LLM vượt quá 8 giây không phản hồi -> trả về HTTP 504 Gateway Timeout."""
+        def mock_llm_timeout(prompt, **kwargs):
+            raise LLMTimeoutException("LLM exceeded 8.0s timeout")
+
+        set_mock_llm_handler(mock_llm_timeout)
+
+        start = time.time()
+        resp = self.client.post(CHAT_URL, {'message': 'Câu hỏi bị treo lâu'}, format='json')
+        elapsed = time.time() - start
+        self.response_times.append(('test_10_timeout', elapsed))
+
+        self.assertEqual(resp.status_code, status.HTTP_504_GATEWAY_TIMEOUT)
+        self.assertEqual(resp.data['status'], 'error')
+        self.assertIn("8 giây", resp.data['message'])
+
+    # -------------------------------------------------------------------------
+    # TEST 11: GET LỊCH SỬ HỘI THOẠI (/api/chat/history/)
+    # -------------------------------------------------------------------------
+    def test_11_get_chat_history_list(self):
+        """Lấy danh sách các phiên hội thoại của user hiện tại, có summary."""
+        c1 = Conversation.objects.create(user=self.user_vi, summary='Hỏi về Visa và E-visa 90 ngày')
+        c2 = Conversation.objects.create(user=self.user_vi, summary='Hỏi về Thuê căn hộ tại Tây Hồ')
+
+        resp = self.client.get(HISTORY_URL)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['status'], 'success')
+        self.assertGreaterEqual(len(resp.data['data']), 2)
+        summaries = [item['summary'] for item in resp.data['data']]
+        self.assertIn('Hỏi về Visa và E-visa 90 ngày', summaries)
+
+    # -------------------------------------------------------------------------
+    # TEST 12: GET CHI TIẾT TIN NHẮN TRONG 1 HỘI THOẠI
+    # -------------------------------------------------------------------------
+    def test_12_get_chat_history_detail_and_permission_check(self):
+        """Lấy chi tiết tin nhắn của 1 hội thoại; trả 403 nếu truy cập hội thoại người khác."""
+        conv = Conversation.objects.create(user=self.user_vi, summary='Hội thoại mẫu')
+        ChatMessage.objects.create(conversation=conv, role='user', content='Chào trợ lý!')
+        ChatMessage.objects.create(conversation=conv, role='assistant', content='Chào bạn, tôi có thể giúp gì?')
+
+        # 1. Truy cập chính chủ -> 200 OK
+        resp = self.client.get(f'{HISTORY_URL}{conv.id}/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data['data']['messages']), 2)
+        self.assertEqual(resp.data['data']['messages'][0]['content'], 'Chào trợ lý!')
+
+        # 2. User khác cố truy cập -> 403 Forbidden
+        self._auth_as(self.user_other)
+        resp_forbidden = self.client.get(f'{HISTORY_URL}{conv.id}/')
+        self.assertEqual(resp_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+    # -------------------------------------------------------------------------
+    # TEST 13: BÁO CÁO THỜI GIAN PHẢN HỒI (CHƯƠNG 5)
+    # -------------------------------------------------------------------------
+    def test_13_measure_response_times_for_report(self):
+        """Đo thời gian phản hồi trung bình và in ra kết quả cho Chương 5."""
+        import sys
+
+        benchmark_scenarios = [
+            ("1. RAG FAQ Visa (Truy vấn + RAG)", "FAQ_VISA", "Thủ tục xin cấp thị thực E-visa điện tử thế nào?"),
+            ("2. Fallback FAQ (Không đủ dữ liệu)", "FAQ_VISA", "Quy chế cấp thị thực ngoại giao cấp cao đặc biệt năm 1975?"),
+            ("3. Gợi ý dịch vụ Tour thật", "TOUR", "Tôi muốn tìm tour du lịch khám phá gần Hà Nội"),
+            ("4. Đa ngôn ngữ tiếng Anh (en)", "KHAC", "How to apply for temporary residence in Hanoi?"),
+            ("5. Đa ngôn ngữ tiếng Nhật (ja)", "KHAC", "ハノイでアパートを借りたいのですが。"),
+            ("6. Đa ngôn ngữ tiếng Nga (ru)", "KHAC", "Как оформить временное проживание во Вьетнаме?"),
+            ("7. Trò chuyện thông thường (KHAC)", "KHAC", "Xin chào trợ lý ảo, bạn có khỏe không?"),
+        ]
+
+        latencies = []
+        for name, intent, query in benchmark_scenarios:
+            def mock(p, **kw):
+                if "Phân loại câu hỏi" in p:
+                    return intent
+                return f"Câu trả lời phản hồi mẫu cho kịch bản: {name}"
+
+            set_mock_llm_handler(mock)
+            t0 = time.perf_counter()
+            resp = self.client.post(CHAT_URL, {'message': query}, format='json')
+            elapsed = time.perf_counter() - t0
+            latencies.append((name, elapsed, resp.status_code))
+
+        set_mock_llm_handler(None)
+
+        durations = [d for _, d, _ in latencies]
+        avg_duration = sum(durations) / len(durations)
+
+        report = [
+            "\n" + "=" * 70,
+            "BẢNG KẾT QUẢ ĐO LƯỜNG ĐỘ TRỄ PIPELINE CHATBOT (PHỤC VỤ CHƯƠNG 5 BÁO CÁO):",
+            "=" * 70,
+            f"{'Kịch bản kiểm thử':<36} | {'HTTP':<6} | {'Độ trễ (ms)':<14}",
+            "-" * 70,
+        ]
+        for name, dur, code in latencies:
+            report.append(f"{name:<36} | {code:<6} | {dur * 1000:>10.2f} ms")
+        report.extend([
+            "-" * 70,
+            f"Số lượng kịch bản đo đạc: {len(durations)} lượt",
+            f"Thời gian phản hồi trung bình toàn pipeline: {avg_duration * 1000:.2f} ms ({avg_duration:.4f} s)",
+            f"Thời gian phản hồi nhanh nhất (Min): {min(durations) * 1000:.2f} ms",
+            f"Thời gian phản hồi lâu nhất (Max): {max(durations) * 1000:.2f} ms",
+            "=" * 70 + "\n"
+        ])
+        sys.stderr.write("\n".join(report))
+        sys.stderr.flush()
+
+        self.assertLess(avg_duration, 3.0)

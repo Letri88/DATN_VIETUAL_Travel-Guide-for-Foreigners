@@ -5,6 +5,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import EmergencyModal from './components/EmergencyModal';
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary';
 
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -28,71 +29,75 @@ export default function App() {
   // Kiểm tra nếu route thuộc phạm vi Admin
   const isAdminRoute = location.pathname.startsWith('/admin');
 
-  // Giao diện Admin tách biệt hoàn toàn khỏi Foreigner/Provider (không Navbar, Footer, Chatbot, Emergency...)
+  // Giao diện Admin tách biệt hoàn toàn khỏi Foreigner/Provider
   if (isAdminRoute) {
     return (
-      <div className="admin-root-container">
-        <Toaster richColors position="top-right" duration={3500} closeButton />
-        <Routes>
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          <Route path="/admin/*" element={<AdminDashboard />} />
-        </Routes>
-      </div>
+      <ErrorBoundary>
+        <div className="admin-root-container">
+          <Toaster richColors position="top-right" duration={3500} closeButton />
+          <Routes>
+            <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/*" element={<AdminDashboard />} />
+          </Routes>
+        </div>
+      </ErrorBoundary>
     );
   }
 
   // Giao diện người dùng thông thường (Foreigner & Provider)
   return (
-    <div className="app-container">
-      {/* Global Toast Notifications */}
-      <Toaster richColors position="top-right" duration={3500} closeButton />
+    <ErrorBoundary>
+      <div className="app-container">
+        {/* Global Toast Notifications */}
+        <Toaster richColors position="top-right" duration={3500} closeButton />
 
-      <Navbar onOpenEmergency={() => setIsEmergencyOpen(true)} />
+        <Navbar onOpenEmergency={() => setIsEmergencyOpen(true)} />
 
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/register-provider" element={<ProviderRegisterPage />} />
-          <Route path="/provider/dashboard" element={<ProviderDashboard />} />
-          <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/resend-verification" element={<ResendVerificationPage />} />
-          
-          {/* Protected Profile Route */}
-          <Route
-            path="/profile"
-            element={
-              <ProtectedRoute>
-                <ProfilePage />
-              </ProtectedRoute>
-            }
-          />
-          
-          {/* AI Chat Route */}
-          <Route path="/chat" element={<ChatPage />} />
-          
-          {/* Handbook & Category Routes */}
-          <Route path="/categories" element={<CategoryPage />} />
-          <Route path="/categories/:slug" element={<CategoryPage />} />
-          <Route path="/articles/:slug" element={<ArticleDetailPage />} />
-          <Route path="/emergency" element={<EmergencyPage />} />
-          
-          {/* Fallback to Home */}
-          <Route path="*" element={<HomePage />} />
-        </Routes>
-      </main>
+        <main className="main-content">
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/register-provider" element={<ProviderRegisterPage />} />
+            <Route path="/provider/dashboard" element={<ProviderDashboard />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/resend-verification" element={<ResendVerificationPage />} />
+            
+            {/* Protected Profile Route */}
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            
+            {/* AI Chat Route */}
+            <Route path="/chat" element={<ChatPage />} />
+            
+            {/* Handbook & Category Routes */}
+            <Route path="/categories" element={<CategoryPage />} />
+            <Route path="/categories/:slug" element={<CategoryPage />} />
+            <Route path="/articles/:slug" element={<ArticleDetailPage />} />
+            <Route path="/emergency" element={<EmergencyPage />} />
+            
+            {/* Fallback to Home */}
+            <Route path="*" element={<HomePage />} />
+          </Routes>
+        </main>
 
-      <Footer />
+        <Footer />
 
-      {/* Global AI Assistant Floating Widget for Foreigner */}
-      <FloatingChatWidget />
+        {/* Global AI Assistant Floating Widget for Foreigner */}
+        <FloatingChatWidget />
 
-      {/* Emergency Quick Hub Modal */}
-      <EmergencyModal
-        isOpen={isEmergencyOpen}
-        onClose={() => setIsEmergencyOpen(false)}
-      />
-    </div>
+        {/* Emergency Quick Hub Modal */}
+        <EmergencyModal
+          isOpen={isEmergencyOpen}
+          onClose={() => setIsEmergencyOpen(false)}
+        />
+      </div>
+    </ErrorBoundary>
   );
 }

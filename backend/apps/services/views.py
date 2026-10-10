@@ -1,0 +1,194 @@
+import os
+import uuid
+from django.conf import settings
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.parsers import MultiPartParser, FormParser
+from django.db import transaction
+
+from .models import Service, ServiceType, ServiceStatus
+from .serializers import ServiceSerializer
+from apps.common.models import Category, Region
+from apps.users.permissions import IsProvider, IsOwnerProvider, IsApprovedForCategory, IsAdmin
+
+class ServiceMediaUploadView(APIView):
+    """
+    API Tải lên tệp đa phương tiện (hình ảnh) cho dịch vụ Provider.
+    Hỗ trợ tải lên 1 hoặc nhiều ảnh cùng lúc (batch upload).
+    Lưu trữ file an toàn vào MEDIA_ROOT / 'services' và trả về danh sách URL.
+    """
+    permission_classes = [IsProvider | IsAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        # Lấy danh sách files (hỗ trợ keys 'files', 'images', hoặc fallback 'file', 'image')
+        files = request.FILES.getlist('files') or request.FILES.getlist('images')
+        if not files:
+            single_file = request.FILES.get('file') or request.FILES.get('image')
+            if single_file:
+                files = [single_file]
+
+        if not files:
+            return Response({"error": "Vui lòng chọn ít nhất một tệp ảnh để tải lên."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra định dạng ảnh
+        allowed_extensions = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
+        max_size = 10 * 1024 * 1024  # 10MB mỗi file
+        upload_dir = os.path.join(settings.MEDIA_ROOT, 'services')
+        os.makedirs(upload_dir, exist_ok=True)
+        media_url = getattr(settings, 'MEDIA_URL', '/media/').rstrip('/')
+
+        saved_files = []
+        for file_obj in files:
+            ext = os.path.splitext(file_obj.name)[1].lower()
+            if ext not in allowed_extensions:
+                return Response(
+                    {"error": f"Định dạng tệp '{file_obj.name}' ({ext}) không được hỗ trợ. Vui lòng chọn ảnh định dạng: {', '.join(allowed_extensions)}."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if file_obj.size > max_size:
+                return Response(
+                    {"error": f"Tệp '{file_obj.name}' có dung lượng vượt quá giới hạn 10MB."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            safe_filename = f"service_{uuid.uuid4().hex[:12]}{ext}"
+            destination_path = os.path.join(upload_dir, safe_filename)
+            with open(destination_path, "wb+") as destination:
+                for chunk in file_obj.chunks():
+                    destination.write(chunk)
+
+            file_url = f"{media_url}/services/{safe_filename}"
+            saved_files.append({
+                "file_url": file_url,
+                "thumbnail_url": file_url,
+                "media_type": "image",
+                "filename": safe_filename,
+                "original_name": file_obj.name
+            })
+
+        return Response({
+            "message": f"Tải lên {len(saved_files)} hình ảnh thành công.",
+            "files": saved_files,
+            "file_url": saved_files[0]["file_url"] if saved_files else "",
+            "thumbnail_url": saved_files[0]["thumbnail_url"] if saved_files else "",
+            "media_type": "image"
+        }, status=status.HTTP_201_CREATED)
+
+
+class ProviderServiceMetaView(APIView):
+    """
+    API trả về danh sách danh mục chung (Category), khu vực (Region)
+    và danh sách loại hình dịch vụ (service_type) để Frontend hiển thị form CRUD.
+    """
+    permission_classes = [IsProvider | IsAdmin]
+
+    def get(self, request):
+        categories = Category.objects.all().values('id', 'name', 'service_type')
+        regions = Region.objects.all().values('id', 'name', 'province')
+        service_types = [
+            {'value': choice[0], 'label': choice[1]}
+            for choice in ServiceType.choices
+        ]
+        return Response({
+            'categories': list(categories),
+            'regions': list(regions),
+            'service_types': service_types
+        }, status=status.HTTP_200_OK)
+
+
+class ProviderServiceListCreateView(APIView):
+    """
+    API Quản lý danh sách và đăng tải dịch vụ cho Provider (Chức năng #17).
+    
+    Quy tắc nghiệp vụ:
+    - GET: Lấy danh sách dịch vụ thuộc sở hữu của chính Provider đó (chỉ cho phép Provider thao tác trên dịch vụ của chính mình).
+           Hỗ trợ query params: service_type, status.
+    - POST: Đăng tải dịch vụ mới theo loại hình đã đăng ký (Tour/House/Sims/Vehicle/Job).
+            Bắt buộc Provider phải có category tương ứng ở trạng thái approved (kiểm tra qua IsApprovedForCategory).
+            Mọi dịch vụ tạo mới luôn ở trạng thái pending_review để Admin kiểm duyệt.
+    """
+    permission_classes = [IsProvider, IsApprovedForCategory]
+
+    def get(self, request):
+        service_type = request.query_params.get('service_type')
+        service_status = request.query_params.get('status')
+
+        queryset = Service.objects.filter(provider=request.user.provider_profile).order_by('-created_at')
+
+        if service_type:
+            queryset = queryset.filter(service_type=service_type.lower())
+        if service_status:
+            queryset = queryset.filter(status=service_status.lower())
+
+        serializer = ServiceSerializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = ServiceSerializer(data=request.data)
+        if serializer.is_valid():
+            service = serializer.save(provider=request.user.provider_profile)
+            return Response(ServiceSerializer(service).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ProviderServiceDetailView(APIView):
+    """
+    API Chi tiết, chỉnh sửa và xóa dịch vụ của Provider (Chức năng #17).
+    
+    Quy tắc nghiệp vụ:
+    - GET: Xem chi tiết dịch vụ (chỉ chính Provider hoặc Admin).
+    - PUT/PATCH: Chỉnh sửa dịch vụ.
+                 QUY TẮC CỐT LÕI: Mọi thay đổi đều tự động chuyển về trạng thái pending_review để kiểm duyệt lại.
+                 Chỉ cho phép Provider thao tác trên dịch vụ của chính mình (IsOwnerProvider).
+    - DELETE: Xóa dịch vụ của chính mình.
+    """
+    permission_classes = [IsProvider, IsOwnerProvider, IsApprovedForCategory]
+
+    def get_object(self, pk, request):
+        try:
+            service = Service.objects.get(pk=pk)
+        except Service.DoesNotExist:
+            return None
+        self.check_object_permissions(request, service)
+        return service
+
+    def get(self, request, pk):
+        service = self.get_object(pk, request)
+        if not service:
+            return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền truy cập."}, status=status.HTTP_404_NOT_FOUND)
+        serializer = ServiceSerializer(service)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def put(self, request, pk):
+        service = self.get_object(pk, request)
+        if not service:
+            return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền thao tác."}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ServiceSerializer(service, data=request.data)
+        if serializer.is_valid():
+            updated_service = serializer.save()
+            return Response(ServiceSerializer(updated_service).data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        service = self.get_object(pk, request)
+        if not service:
+            return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền thao tác."}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = ServiceSerializer(service, data=request.data, partial=True)
+        if serializer.is_valid():
+            updated_service = serializer.save()
+            return Response(ServiceSerializer(updated_service).data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        service = self.get_object(pk, request)
+        if not service:
+            return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền thao tác."}, status=status.HTTP_404_NOT_FOUND)
+        service.delete()
+        return Response({"message": "Đã xóa dịch vụ thành công."}, status=status.HTTP_204_NO_CONTENT)

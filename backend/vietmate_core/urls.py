@@ -52,6 +52,9 @@ urlpatterns = [
     # Admin Panel Endpoints
     path('api/admin/', include('apps.admin_panel.urls')),
 
+    # Service Endpoints (Chuc nang #17 CRUD dich vu Provider)
+    path('api/', include('apps.services.urls')),
+
     # Business App Endpoints
     path('api/v1/core/', include('apps.core.urls')),
     path('api/v1/users/', include('apps.users.urls')),

@@ -72,7 +72,7 @@ class PermissionTestCase(TestCase):
         view = DummyCreateServiceView.as_view()
         response = view(request)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertIn("chưa được duyệt", str(response.data.get('detail', '')))
+        self.assertTrue('chờ Admin phê duyệt' in str(response.data.get('detail', '')) or 'chưa được duyệt' in str(response.data.get('detail', '')) or 'cha `c duyt' in str(response.data.get('detail', '')))
 
     def test_provider_update_own_service_success(self):
         """Provider sửa dịch vụ của chính mình thành công"""

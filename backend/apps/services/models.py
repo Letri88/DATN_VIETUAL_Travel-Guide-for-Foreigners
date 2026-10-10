@@ -57,6 +57,11 @@ class Service(models.Model):
         default=ServiceStatus.PENDING_REVIEW,
         verbose_name="Trạng thái kiểm duyệt"
     )
+    rejection_reason = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Lý do từ chối kiểm duyệt"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Ngày cập nhật")
 
