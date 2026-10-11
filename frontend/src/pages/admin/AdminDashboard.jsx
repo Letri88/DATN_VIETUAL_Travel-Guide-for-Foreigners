@@ -3,34 +3,62 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../api/client';
 import { 
+  getModerationServices, 
+  getModerationServiceDetail, 
+  approveService, 
+  rejectService 
+} from '../../api/adminServices';
+import AdminServiceReviewModal from '../../components/AdminServiceReviewModal';
+import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
-  CreditCard, FileText, Check, AlertCircle, ArrowLeft
+  CreditCard, FileText, Check, AlertCircle, ArrowLeft,
+  Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
+  Layers, CheckCheck, ListFilter
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const CATEGORY_LABELS = {
-  tour: { name: 'Tour du lịch', color: '#0284c7', bg: '#e0f2fe' },
-  house: { name: 'Bất động sản & Nhà ở', color: '#7c3aed', bg: '#f3e8ff' },
-  vehicle: { name: 'Phương tiện di chuyển', color: '#ea580c', bg: '#ffedd5' },
-  sim: { name: 'SIM & Viễn thông', color: '#059669', bg: '#d1fae5' },
-  job: { name: 'Việc làm & Tuyển dụng', color: '#d97706', bg: '#fef3c7' }
+  tour: { name: 'Tour du lịch', color: '#0284c7', bg: '#e0f2fe', icon: Compass },
+  house: { name: 'Bất động sản & Nhà ở', color: '#7c3aed', bg: '#f3e8ff', icon: Home },
+  vehicle: { name: 'Phương tiện di chuyển', color: '#ea580c', bg: '#ffedd5', icon: Car },
+  sim: { name: 'SIM & Viễn thông', color: '#059669', bg: '#d1fae5', icon: Smartphone },
+  job: { name: 'Việc làm & Tuyển dụng', color: '#d97706', bg: '#fef3c7', icon: Briefcase }
 };
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  
+
+  // Navigation Tab: 'verifications' (Hồ sơ Provider) hoặc 'moderation' (Kiểm duyệt Dịch vụ)
+  const [activeTab, setActiveTab] = useState('moderation');
+
+  // ==========================================
+  // TAB 1: XÁC MINH HỒ SƠ PROVIDER (STATE)
+  // ==========================================
   const [verifications, setVerifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingVerifications, setLoadingVerifications] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedProviderId, setSelectedProviderId] = useState(null);
-  
-  // Modal / Prompt for Rejection
   const [rejectingCategory, setRejectingCategory] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+
+  // ==========================================
+  // TAB 2: KIỂM DUYỆT DỊCH VỤ (CHỨC NĂNG #23) (STATE)
+  // ==========================================
+  const [services, setServices] = useState([]);
+  const [serviceCounts, setServiceCounts] = useState({ all: 0, pending_review: 0, published: 0, rejected: 0 });
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [serviceStatusFilter, setServiceStatusFilter] = useState('pending_review');
+  const [serviceTypeFilter, setServiceTypeFilter] = useState('');
+  const [serviceSearch, setServiceSearch] = useState('');
+  
+  // Review Modal State
+  const [reviewingService, setReviewingService] = useState(null);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -42,12 +70,20 @@ export default function AdminDashboard() {
       navigate('/');
       return;
     }
-    fetchVerifications();
-  }, [user, navigate, selectedCategory]);
+    
+    if (activeTab === 'verifications') {
+      fetchVerifications();
+    } else {
+      fetchServices();
+    }
+  }, [user, navigate, activeTab, selectedCategory, serviceStatusFilter, serviceTypeFilter]);
 
+  // ==========================================
+  // HANDLERS: TAB 1 (HỒ SƠ PROVIDER)
+  // ==========================================
   const fetchVerifications = async () => {
     try {
-      setLoading(true);
+      setLoadingVerifications(true);
       const url = selectedCategory 
         ? `/api/admin/provider-verifications/?category=${selectedCategory}`
         : '/api/admin/provider-verifications/';
@@ -57,7 +93,7 @@ export default function AdminDashboard() {
       console.error('Fetch error:', err);
       toast.error('Không thể tải danh sách yêu cầu xác minh.');
     } finally {
-      setLoading(false);
+      setLoadingVerifications(false);
     }
   };
 
@@ -73,7 +109,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleApprove = async (providerId, category) => {
+  const handleApproveProvider = async (providerId, category) => {
     if (actionLoading) return;
     try {
       setActionLoading(true);
@@ -87,7 +123,7 @@ export default function AdminDashboard() {
       }
     } catch (err) {
       if (err.response?.status === 409) {
-        const msg = err.response.data?.message || 'Yêu cầu này đã được xử lý bởi Admin khác hoặc trạng thái đã thay đổi.';
+        const msg = err.response.data?.message || 'Yêu cầu này đã được xử lý bởi Admin khác.';
         toast.error(`Xung đột (409): ${msg}`);
         fetchVerifications();
         if (selectedProviderId) handleSelectProvider(selectedProviderId);
@@ -99,18 +135,12 @@ export default function AdminDashboard() {
     }
   };
 
-  const openRejectModal = (cat) => {
-    setRejectingCategory(cat);
-    setRejectionReason('');
-  };
-
-  const handleConfirmReject = async () => {
+  const handleConfirmRejectProvider = async () => {
     if (!rejectionReason.trim()) {
-      toast.error('Vui lòng nhập lý do từ chối. Provider cần lý do cụ thể để bổ sung hồ sơ.');
+      toast.error('Vui lòng nhập lý do từ chối để Provider biết bổ sung hồ sơ.');
       return;
     }
     if (actionLoading) return;
-    
     try {
       setActionLoading(true);
       await apiClient.patch(`/api/admin/provider-verifications/${selectedProviderId}/${rejectingCategory.category}/`, {
@@ -131,8 +161,73 @@ export default function AdminDashboard() {
         fetchVerifications();
         if (selectedProviderId) handleSelectProvider(selectedProviderId);
       } else {
-        toast.error(err.response?.data?.message || err.response?.data?.rejection_reason?.[0] || 'Từ chối thất bại.');
+        toast.error(err.response?.data?.message || 'Từ chối thất bại.');
       }
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // ==========================================
+  // HANDLERS: TAB 2 (KIỂM DUYỆT DỊCH VỤ - CHỨC NĂNG #23)
+  // ==========================================
+  const fetchServices = async () => {
+    try {
+      setLoadingServices(true);
+      const params = {};
+      if (serviceStatusFilter) params.status = serviceStatusFilter;
+      if (serviceTypeFilter) params.service_type = serviceTypeFilter;
+      if (serviceSearch.trim()) params.search = serviceSearch.trim();
+
+      const res = await getModerationServices(params);
+      setServices(res.results || []);
+      if (res.counts) {
+        setServiceCounts(res.counts);
+      }
+    } catch (err) {
+      console.error('Fetch moderation services error:', err);
+      toast.error('Không thể tải danh sách dịch vụ kiểm duyệt.');
+    } finally {
+      setLoadingServices(false);
+    }
+  };
+
+  const handleOpenReview = async (serviceItem) => {
+    try {
+      setLoadingDetail(true);
+      const detail = await getModerationServiceDetail(serviceItem.id);
+      setReviewingService(detail);
+      setIsReviewModalOpen(true);
+    } catch (err) {
+      toast.error('Không thể tải chi tiết dịch vụ.');
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const handleApproveServiceAction = async (serviceId) => {
+    try {
+      setActionLoading(true);
+      const res = await approveService(serviceId);
+      toast.success(res.message || 'Đã phê duyệt dịch vụ thành công!');
+      setIsReviewModalOpen(false);
+      await fetchServices();
+    } catch (err) {
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Phê duyệt thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectServiceAction = async (serviceId, reason) => {
+    try {
+      setActionLoading(true);
+      const res = await rejectService(serviceId, reason);
+      toast.success(res.message || 'Đã từ chối dịch vụ thành công.');
+      setIsReviewModalOpen(false);
+      await fetchServices();
+    } catch (err) {
+      toast.error(err.response?.data?.error || err.response?.data?.rejection_reason?.[0] || 'Từ chối thất bại.');
     } finally {
       setActionLoading(false);
     }
@@ -143,15 +238,24 @@ export default function AdminDashboard() {
     navigate('/login');
   };
 
+  const formatPrice = (val, type) => {
+    if (!val) return '0 ₫';
+    let unit = '';
+    if (type === 'vehicle') unit = ' / ngày';
+    else if (type === 'house') unit = ' / tháng';
+    else if (type === 'job') unit = ' lương / tháng';
+    return Number(val).toLocaleString('vi-VN') + ' ₫' + unit;
+  };
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      {/* Top Header - Dedicated Admin Navbar */}
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f1f5f9', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      {/* TOP HEADER ADMIN */}
       <header style={{ 
         backgroundColor: '#0f172a', color: '#fff', padding: '0 24px', height: '64px', 
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         borderBottom: '1px solid #1e293b', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ 
               width: '36px', height: '36px', borderRadius: '10px', 
@@ -167,10 +271,80 @@ export default function AdminDashboard() {
               </span>
             </div>
           </div>
+
+          {/* MAIN NAVIGATION TABS */}
+          <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }}>
+            <button
+              onClick={() => setActiveTab('moderation')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'moderation' ? '#2563eb' : 'transparent',
+                color: activeTab === 'moderation' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <FileText size={16} />
+              Kiểm duyệt Dịch vụ
+              {serviceCounts.pending_review > 0 && (
+                <span style={{
+                  backgroundColor: '#ef4444',
+                  color: '#fff',
+                  borderRadius: '12px',
+                  padding: '2px 7px',
+                  fontSize: '11px',
+                  fontWeight: '800'
+                }}>
+                  {serviceCounts.pending_review}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('verifications')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'verifications' ? '#2563eb' : 'transparent',
+                color: activeTab === 'verifications' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <ShieldCheck size={16} />
+              Xác minh Nhà cung cấp
+              {verifications.length > 0 && (
+                <span style={{
+                  backgroundColor: '#f59e0b',
+                  color: '#fff',
+                  borderRadius: '12px',
+                  padding: '2px 7px',
+                  fontSize: '11px',
+                  fontWeight: '800'
+                }}>
+                  {verifications.length}
+                </span>
+              )}
+            </button>
+          </nav>
         </div>
 
+        {/* ADMIN USER & LOGOUT */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', color: '#94a3b8' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#94a3b8' }}>
             <span>Đăng nhập với tư cách:</span>
             <strong style={{ color: '#f8fafc' }}>{user?.email || 'admin@vietual.vn'}</strong>
             <span style={{ padding: '2px 8px', borderRadius: '9999px', backgroundColor: '#0369a1', color: '#e0f2fe', fontSize: '0.75rem', fontWeight: 600 }}>
@@ -186,376 +360,594 @@ export default function AdminDashboard() {
               borderRadius: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 500,
               transition: 'background 0.2s'
             }}
-            onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#334155'}
-            onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#1e293b'}
           >
             <LogOut size={16} /> Đăng xuất
           </button>
         </div>
       </header>
 
-      {/* Main Container - Split View */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* Left Sidebar: Verification Requests List */}
-        <aside style={{ 
-          width: '420px', backgroundColor: '#fff', borderRight: '1px solid #e2e8f0', 
-          display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)'
-        }}>
-          {/* List Header & Filters */}
-          <div style={{ padding: '20px', borderBottom: '1px solid #f1f5f9', backgroundColor: '#fafafa' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div>
-                <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>Hồ sơ chờ phê duyệt</h2>
-                <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                  {verifications.length} yêu cầu đang chờ xử lý
-                </p>
-              </div>
-              <button 
-                onClick={fetchVerifications}
-                title="Làm mới danh sách"
-                style={{ 
-                  background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '8px', 
-                  padding: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#475569' 
-                }}
-              >
-                <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              </button>
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 2: KIỂM DUYỆT NỘI DUNG DỊCH VỤ (CHỨC NĂNG #23) */}
+      {/* ========================================================================= */}
+      {activeTab === 'moderation' && (
+        <div style={{ flex: 1, padding: '24px 32px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* HEADER & METRIC CARDS */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#0f172a' }}>
+                Kiểm duyệt nội dung dịch vụ (Tours & Listings)
+              </h1>
+              <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
+                Thẩm định tính hợp lệ của bài đăng Tour, Xe, Nhà ở, SIM, Việc làm trước khi xuất bản công khai cho du khách nước ngoài.
+              </p>
             </div>
 
-            {/* Category Filter */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Filter size={16} style={{ color: '#64748b' }} />
-              <select 
-                value={selectedCategory} 
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                style={{ 
-                  flex: 1, padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', 
-                  fontSize: '0.85rem', color: '#334155', backgroundColor: '#fff', outline: 'none' 
+            <button
+              onClick={fetchServices}
+              title="Làm mới danh sách"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 16px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                color: '#334155',
+                fontSize: '0.85rem',
+                fontWeight: '600',
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+              }}
+            >
+              <RefreshCw size={16} className={loadingServices ? 'animate-spin' : ''} />
+              Làm mới
+            </button>
+          </div>
+
+          {/* STATUS PILLS & METRICS */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+            {[
+              { id: 'pending_review', label: 'Chờ duyệt', count: serviceCounts.pending_review, color: '#f59e0b', bg: '#fef3c7', border: '#fde68a' },
+              { id: 'published', label: 'Đã xuất bản', count: serviceCounts.published, color: '#16a34a', bg: '#dcfce7', border: '#bbf7d0' },
+              { id: 'rejected', label: 'Đã từ chối', count: serviceCounts.rejected, color: '#dc2626', bg: '#fee2e2', border: '#fecaca' },
+              { id: 'all', label: 'Tất cả dịch vụ', count: serviceCounts.all, color: '#0284c7', bg: '#e0f2fe', border: '#bae6fd' }
+            ].map(pill => (
+              <div
+                key={pill.id}
+                onClick={() => setServiceStatusFilter(pill.id)}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: serviceStatusFilter === pill.id ? `2px solid ${pill.color}` : '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  cursor: 'pointer',
+                  boxShadow: serviceStatusFilter === pill.id ? '0 4px 12px rgba(0,0,0,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  transition: 'all 0.15s'
                 }}
               >
-                <option value="">Tất cả danh mục dịch vụ</option>
-                <option value="tour">Tour du lịch (Tour)</option>
-                <option value="house">Bất động sản & Nhà ở (House)</option>
-                <option value="vehicle">Phương tiện di chuyển (Vehicle)</option>
-                <option value="sim">SIM & Viễn thông (SIM)</option>
-                <option value="job">Việc làm & Tuyển dụng (Job)</option>
+                <div>
+                  <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>
+                    {pill.label}
+                  </div>
+                  <div style={{ fontSize: '1.6rem', fontWeight: '800', color: pill.color, marginTop: '4px' }}>
+                    {pill.count}
+                  </div>
+                </div>
+                <div style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  backgroundColor: pill.bg,
+                  border: `1px solid ${pill.border}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: pill.color
+                }}>
+                  {pill.id === 'pending_review' ? <Clock size={20} /> : (pill.id === 'published' ? <CheckCircle2 size={20} /> : (pill.id === 'rejected' ? <XCircle size={20} /> : <Layers size={20} />))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* SEARCH & FILTERS TOOLBAR */}
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '12px',
+            padding: '16px 20px',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+          }}>
+            {/* Search Box */}
+            <div style={{ flex: 1, position: 'relative' }}>
+              <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+              <input
+                type="text"
+                placeholder="Tìm kiếm theo tiêu đề dịch vụ hoặc tên Nhà cung cấp (Provider)..."
+                value={serviceSearch}
+                onChange={(e) => setServiceSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchServices()}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px 9px 38px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.88rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            {/* Service Type Filter */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '220px' }}>
+              <ListFilter size={16} color="#64748b" />
+              <select
+                value={serviceTypeFilter}
+                onChange={(e) => setServiceTypeFilter(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.88rem',
+                  backgroundColor: '#fff',
+                  outline: 'none'
+                }}
+              >
+                <option value="">Tất cả loại hình (5 dịch vụ)</option>
+                <option value="tour">Tour du lịch</option>
+                <option value="vehicle">Thuê xe di chuyển</option>
+                <option value="house">Bất động sản & Nhà ở</option>
+                <option value="sim">SIM & Viễn thông</option>
+                <option value="job">Việc làm & Tuyển dụng</option>
               </select>
             </div>
           </div>
 
-          {/* List Items */}
-          <div style={{ flex: 1, overflowY: 'auto' }}>
-            {loading ? (
-              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
-                Đang tải danh sách chờ duyệt...
+          {/* SERVICE ITEMS TABLE / LIST */}
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '12px',
+            border: '1px solid #e2e8f0',
+            overflow: 'hidden',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
+          }}>
+            {loadingServices ? (
+              <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
+                <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 12px', display: 'block', color: '#2563eb' }} />
+                Đang tải danh sách bài đăng dịch vụ...
               </div>
-            ) : verifications.length === 0 ? (
-              <div style={{ padding: '60px 24px', textAlign: 'center', color: '#94a3b8' }}>
-                <CheckCircle2 size={48} style={{ color: '#10b981', margin: '0 auto 12px', opacity: 0.8 }} />
-                <h4 style={{ margin: 0, color: '#0f172a', fontSize: '1rem', fontWeight: 600 }}>Tất cả đã được xử lý!</h4>
-                <p style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>Hiện không có hồ sơ nào đang ở trạng thái pending.</p>
+            ) : services.length === 0 ? (
+              <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
+                <FileText size={48} style={{ color: '#cbd5e1', margin: '0 auto 12px', display: 'block' }} />
+                <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#334155' }}>Không tìm thấy dịch vụ nào</h3>
+                <p style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>Không có bài đăng nào khớp với bộ lọc hiện tại.</p>
               </div>
             ) : (
-              verifications.map((item) => {
-                const isSelected = selectedProviderId === item.provider?.id;
-                const catMeta = CATEGORY_LABELS[item.category] || { name: item.category, color: '#475569', bg: '#f1f5f9' };
-                
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => handleSelectProvider(item.provider?.id)}
-                    style={{
-                      padding: '16px 20px',
-                      borderBottom: '1px solid #f1f5f9',
-                      cursor: 'pointer',
-                      backgroundColor: isSelected ? '#eff6ff' : '#fff',
-                      borderLeft: isSelected ? '4px solid #0284c7' : '4px solid transparent',
-                      transition: 'all 0.15s ease'
-                    }}
-                    onMouseOver={(e) => { if (!isSelected) e.currentTarget.style.backgroundColor = '#f8fafc'; }}
-                    onMouseOut={(e) => { if (!isSelected) e.currentTarget.style.backgroundColor = '#fff'; }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                      <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.95rem' }}>
-                        {item.provider?.business_name || 'Doanh nghiệp'}
-                      </div>
-                      <span style={{ 
-                        fontSize: '0.75rem', fontWeight: 700, padding: '3px 8px', borderRadius: '6px',
-                        color: catMeta.color, backgroundColor: catMeta.bg
-                      }}>
-                        {item.category.toUpperCase()}
-                      </span>
-                    </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: '700', fontSize: '0.78rem', textTransform: 'uppercase' }}>
+                      <th style={{ padding: '14px 20px' }}>Dịch vụ & Ảnh</th>
+                      <th style={{ padding: '14px 16px' }}>Loại hình</th>
+                      <th style={{ padding: '14px 16px' }}>Nhà cung cấp</th>
+                      <th style={{ padding: '14px 16px' }}>Giá niêm yết</th>
+                      <th style={{ padding: '14px 16px' }}>Khu vực</th>
+                      <th style={{ padding: '14px 16px' }}>Trạng thái</th>
+                      <th style={{ padding: '14px 20px', textAlign: 'right' }}>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {services.map(svc => {
+                      const typeConf = CATEGORY_LABELS[svc.service_type] || {
+                        name: svc.service_type,
+                        color: '#475569',
+                        bg: '#f1f5f9'
+                      };
+                      const statusColor = svc.status === 'published' ? '#166534' : (svc.status === 'rejected' ? '#991b1b' : '#92400e');
+                      const statusBg = svc.status === 'published' ? '#dcfce7' : (svc.status === 'rejected' ? '#fee2e2' : '#fef3c7');
+                      const statusText = svc.status === 'published' ? 'Đã xuất bản' : (svc.status === 'rejected' ? 'Bị từ chối' : 'Chờ duyệt');
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', color: '#64748b' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={13} />
-                        {new Date(item.requested_at).toLocaleString('vi-VN')}
-                      </div>
-                      <span style={{ color: '#0284c7', fontWeight: 500 }}>Xem hồ sơ &rarr;</span>
-                    </div>
-                  </div>
-                );
-              })
+                      return (
+                        <tr key={svc.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}>
+                          {/* Title & Thumbnail */}
+                          <td style={{ padding: '14px 20px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <img
+                                src={svc.primary_image || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=150&q=80'}
+                                alt={svc.title}
+                                style={{ width: '52px', height: '52px', borderRadius: '8px', objectFit: 'cover', border: '1px solid #e2e8f0' }}
+                              />
+                              <div>
+                                <strong style={{ color: '#0f172a', fontSize: '0.92rem', display: 'block', maxWidth: '320px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {svc.title}
+                                </strong>
+                                <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                                  ID: #{svc.id} | Ngày gửi: {new Date(svc.created_at).toLocaleDateString('vi-VN')}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Service Type */}
+                          <td style={{ padding: '14px 16px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '4px 10px',
+                              borderRadius: '20px',
+                              backgroundColor: typeConf.bg,
+                              color: typeConf.color,
+                              fontSize: '0.78rem',
+                              fontWeight: '700'
+                            }}>
+                              {typeConf.name}
+                            </span>
+                          </td>
+
+                          {/* Provider */}
+                          <td style={{ padding: '14px 16px' }}>
+                            <strong style={{ color: '#0f172a', display: 'block' }}>{svc.provider_business_name}</strong>
+                            <span style={{ fontSize: '0.78rem', color: '#64748b' }}>{svc.provider_email}</span>
+                          </td>
+
+                          {/* Price */}
+                          <td style={{ padding: '14px 16px', fontWeight: '700', color: '#0284c7' }}>
+                            {formatPrice(svc.price, svc.service_type)}
+                          </td>
+
+                          {/* Region */}
+                          <td style={{ padding: '14px 16px', color: '#475569' }}>
+                            {svc.region_name}
+                          </td>
+
+                          {/* Status */}
+                          <td style={{ padding: '14px 16px' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              padding: '4px 10px',
+                              borderRadius: '20px',
+                              backgroundColor: statusBg,
+                              color: statusColor,
+                              fontSize: '0.78rem',
+                              fontWeight: '700'
+                            }}>
+                              ● {statusText}
+                            </span>
+                          </td>
+
+                          {/* Actions */}
+                          <td style={{ padding: '14px 20px', textAlign: 'right' }}>
+                            <button
+                              onClick={() => handleOpenReview(svc)}
+                              disabled={loadingDetail}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '8px 14px',
+                                borderRadius: '8px',
+                                border: '1px solid #bfdbfe',
+                                backgroundColor: '#eff6ff',
+                                color: '#1d4ed8',
+                                fontSize: '0.82rem',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                transition: 'all 0.15s'
+                              }}
+                            >
+                              <Eye size={15} /> Thẩm định nội dung
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
-        </aside>
+        </div>
+      )}
 
-        {/* Right Main Panel: Provider Full Details & Approval Actions */}
-        <main style={{ flex: 1, backgroundColor: '#f8fafc', overflowY: 'auto', padding: '32px 40px' }}>
-          {!selectedProvider ? (
-            <div style={{ 
-              height: '100%', minHeight: '400px', display: 'flex', flexDirection: 'column', 
-              alignItems: 'center', justifyContent: 'center', color: '#94a3b8' 
-            }}>
-              <ShieldCheck size={64} style={{ color: '#cbd5e1', marginBottom: '16px' }} />
-              <h3 style={{ margin: 0, color: '#475569', fontSize: '1.2rem', fontWeight: 600 }}>
-                Chọn một hồ sơ bên trái để xem chi tiết
-              </h3>
-              <p style={{ margin: '8px 0 0', fontSize: '0.9rem', maxWidth: '440px', textAlign: 'center' }}>
-                Hệ thống hỗ trợ duyệt độc lập theo từng danh mục dịch vụ. Bạn có thể xem toàn bộ lịch sử các lần nộp hồ sơ trước khi đưa ra quyết định.
-              </p>
-            </div>
-          ) : (
-            <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-              {/* Provider Info Card */}
-              <div style={{ 
-                backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', 
-                boxShadow: '0 1px 3px rgba(0,0,0,0.05)', padding: '24px', marginBottom: '28px' 
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #f1f5f9', paddingBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Building2 size={24} />
-                    </div>
-                    <div>
-                      <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, color: '#0f172a' }}>
-                        {selectedProvider.provider_info?.business_name}
-                      </h2>
-                      <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                        Provider ID: #{selectedProvider.provider_info?.id}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
-                  {/* Business License File */}
-                  <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#475569', fontWeight: 600, fontSize: '0.9rem', marginBottom: '10px' }}>
-                      <FileText size={18} style={{ color: '#0284c7' }} />
-                      Giấy phép kinh doanh / Giấy tờ xác minh
-                    </div>
-                    {selectedProvider.provider_info?.verification_document ? (
-                      <a 
-                        href={selectedProvider.provider_info.verification_document} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        style={{ 
-                          display: 'inline-flex', alignItems: 'center', gap: '6px', 
-                          padding: '8px 14px', backgroundColor: '#fff', border: '1px solid #cbd5e1', 
-                          borderRadius: '8px', color: '#0284c7', fontWeight: 600, textDecoration: 'none', fontSize: '0.85rem' 
-                        }}
-                      >
-                        <ExternalLink size={15} /> Mở file tài liệu đính kèm
-                      </a>
-                    ) : (
-                      <span style={{ color: '#ef4444', fontSize: '0.85rem' }}>Chưa có file tài liệu</span>
-                    )}
-                  </div>
-
-                  {/* Bank Information */}
-                  <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#475569', fontWeight: 600, fontSize: '0.9rem', marginBottom: '10px' }}>
-                      <CreditCard size={18} style={{ color: '#059669' }} />
-                      Thông tin tài khoản ngân hàng
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: '#334155', lineHeight: '1.6' }}>
-                      <div><strong>Ngân hàng:</strong> {selectedProvider.provider_info?.bank_code || 'Chưa cập nhật'}</div>
-                      <div><strong>Số tài khoản:</strong> {selectedProvider.provider_info?.bank_account_no || 'Chưa cập nhật'}</div>
-                      <div><strong>Chủ tài khoản:</strong> {selectedProvider.provider_info?.bank_account_holder || 'Chưa cập nhật'}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Category Status & Action Header */}
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 1: XÁC MINH HỒ SƠ PROVIDER (GIỮ NGUYÊN HOÀN TOÀN) */}
+      {/* ========================================================================= */}
+      {activeTab === 'verifications' && (
+        <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+          {/* Left Sidebar: Verification Requests List */}
+          <aside style={{ 
+            width: '420px', backgroundColor: '#fff', borderRight: '1px solid #e2e8f0', 
+            display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)'
+          }}>
+            {/* List Header & Filters */}
+            <div style={{ padding: '20px', borderBottom: '1px solid #f1f5f9', backgroundColor: '#fafafa' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
-                    Danh sách & Lịch sử duyệt từng danh mục dịch vụ
-                  </h3>
-                  <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-                    Việc duyệt được thực hiện độc lập theo từng category (không duyệt chung 1 lần cho cả Provider).
+                  <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>Hồ sơ chờ phê duyệt</h2>
+                  <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                    {verifications.length} yêu cầu đang chờ xử lý
                   </p>
                 </div>
+                <button 
+                  onClick={fetchVerifications}
+                  title="Làm mới danh sách"
+                  style={{ 
+                    background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '8px', 
+                    padding: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', color: '#475569' 
+                  }}
+                >
+                  <RefreshCw size={16} className={loadingVerifications ? 'animate-spin' : ''} />
+                </button>
               </div>
 
-              {/* Categories List */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {selectedProvider.categories?.map((cat) => {
-                  const catMeta = CATEGORY_LABELS[cat.category] || { name: cat.category, color: '#475569', bg: '#f1f5f9' };
-                  const isPending = cat.status?.toLowerCase() === 'pending';
-                  const isApproved = cat.status?.toLowerCase() === 'approved';
-                  const isRejected = cat.status?.toLowerCase() === 'rejected';
+              {/* Category Filter */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Filter size={16} style={{ color: '#64748b' }} />
+                <select 
+                  value={selectedCategory} 
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  style={{ 
+                    flex: 1, padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', 
+                    fontSize: '0.85rem', color: '#334155', backgroundColor: '#fff', outline: 'none' 
+                  }}
+                >
+                  <option value="">Tất cả danh mục dịch vụ</option>
+                  <option value="tour">Tour du lịch (Tour)</option>
+                  <option value="house">Bất động sản & Nhà ở (House)</option>
+                  <option value="vehicle">Phương tiện di chuyển (Vehicle)</option>
+                  <option value="sim">SIM & Viễn thông (SIM)</option>
+                  <option value="job">Việc làm & Tuyển dụng (Job)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* List Items */}
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              {loadingVerifications ? (
+                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
+                  Đang tải danh sách chờ duyệt...
+                </div>
+              ) : verifications.length === 0 ? (
+                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#64748b' }}>
+                  <CheckCircle2 size={40} style={{ color: '#10b981', margin: '0 auto 12px', display: 'block' }} />
+                  <p style={{ margin: 0, fontWeight: 500 }}>Không có yêu cầu xác minh nào đang chờ.</p>
+                </div>
+              ) : (
+                verifications.map((item) => {
+                  const cat = CATEGORY_LABELS[item.category] || { name: item.category, color: '#64748b', bg: '#f1f5f9' };
+                  const isSelected = selectedProviderId === item.provider?.id;
 
                   return (
-                    <div 
-                      key={cat.id} 
-                      style={{ 
-                        backgroundColor: '#fff', borderRadius: '12px', padding: '20px 24px', 
-                        border: `1px solid ${isPending ? '#fcd34d' : isApproved ? '#86efac' : '#fca5a5'}`,
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+                    <div
+                      key={item.id}
+                      onClick={() => handleSelectProvider(item.provider.id)}
+                      style={{
+                        padding: '16px 20px',
+                        borderBottom: '1px solid #f1f5f9',
+                        cursor: 'pointer',
+                        backgroundColor: isSelected ? '#f8fafc' : '#fff',
+                        borderLeft: isSelected ? '4px solid #2563eb' : '4px solid transparent',
+                        transition: 'all 0.15s'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
-                        {/* Category Left Meta */}
-                        <div style={{ flex: 1, minWidth: '240px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                            <span style={{ 
-                              padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700,
-                              color: catMeta.color, backgroundColor: catMeta.bg 
-                            }}>
-                              {cat.category.toUpperCase()}
-                            </span>
-                            <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>
-                              {catMeta.name}
-                            </h4>
-                            <span style={{ 
-                              fontSize: '0.75rem', fontWeight: 700, padding: '3px 10px', borderRadius: '9999px',
-                              backgroundColor: isPending ? '#fef3c7' : isApproved ? '#dcfce7' : '#fee2e2',
-                              color: isPending ? '#d97706' : isApproved ? '#16a34a' : '#dc2626'
-                            }}>
-                              {cat.status.toUpperCase()}
-                            </span>
-                          </div>
-
-                          <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                            Thời gian yêu cầu: {new Date(cat.requested_at).toLocaleString('vi-VN')}
-                          </div>
-
-                          {/* Rejection Reason notice if rejected */}
-                          {cat.rejection_reason && (
-                            <div style={{ 
-                              marginTop: '12px', padding: '10px 14px', borderRadius: '8px', 
-                              backgroundColor: '#fef2f2', border: '1px solid #fee2e2', color: '#991b1b', fontSize: '0.85rem' 
-                            }}>
-                              <strong>Lý do từ chối:</strong> {cat.rejection_reason}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Action Buttons for Pending Category */}
-                        {isPending && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <button
-                              onClick={() => handleApprove(selectedProvider.provider_info.id, cat.category)}
-                              disabled={actionLoading}
-                              style={{ 
-                                display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px', 
-                                backgroundColor: '#10b981', color: '#fff', border: 'none', borderRadius: '8px', 
-                                fontWeight: 600, fontSize: '0.9rem', cursor: actionLoading ? 'not-allowed' : 'pointer',
-                                transition: 'background 0.2s'
-                              }}
-                              onMouseOver={(e) => { if (!actionLoading) e.currentTarget.style.backgroundColor = '#059669'; }}
-                              onMouseOut={(e) => { if (!actionLoading) e.currentTarget.style.backgroundColor = '#10b981'; }}
-                            >
-                              <CheckCircle2 size={18} /> Phê duyệt
-                            </button>
-
-                            <button
-                              onClick={() => openRejectModal(cat)}
-                              disabled={actionLoading}
-                              style={{ 
-                                display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px', 
-                                backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', 
-                                borderRadius: '8px', fontWeight: 600, fontSize: '0.9rem', cursor: actionLoading ? 'not-allowed' : 'pointer',
-                                transition: 'background 0.2s'
-                              }}
-                              onMouseOver={(e) => { if (!actionLoading) e.currentTarget.style.backgroundColor = '#fecaca'; }}
-                              onMouseOut={(e) => { if (!actionLoading) e.currentTarget.style.backgroundColor = '#fee2e2'; }}
-                            >
-                              <XCircle size={18} /> Từ chối
-                            </button>
-                          </div>
-                        )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                        <span style={{
+                          padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600,
+                          backgroundColor: cat.bg, color: cat.color
+                        }}>
+                          {cat.name}
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Clock size={12} />
+                          {new Date(item.requested_at).toLocaleDateString('vi-VN')}
+                        </span>
+                      </div>
+                      <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.95rem' }}>
+                        {item.provider?.business_name}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '4px' }}>
+                        Tài khoản: {item.provider?.bank_account_no ? `${item.provider.bank_code} - ${item.provider.bank_account_no}` : 'Chưa cập nhật ngân hàng'}
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                })
+              )}
+            </div>
+          </aside>
 
-              {/* Rejection Modal / Prompt */}
-              {rejectingCategory && (
-                <div style={{ 
-                  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
-                  backgroundColor: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(2px)', 
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' 
-                }}>
-                  <div style={{ 
-                    backgroundColor: '#fff', borderRadius: '16px', maxWidth: '520px', width: '100%', 
-                    boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', padding: '28px', border: '1px solid #e2e8f0' 
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '10px', backgroundColor: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <AlertTriangle size={22} />
-                      </div>
-                      <div>
-                        <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: '#0f172a' }}>
-                          Từ chối danh mục: {rejectingCategory.category.toUpperCase()}
-                        </h3>
-                        <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-                          Provider: {selectedProvider.provider_info?.business_name}
-                        </p>
+          {/* Right Main Panel: Provider Detail */}
+          <main style={{ flex: 1, backgroundColor: '#f8fafc', overflowY: 'auto', padding: '32px' }}>
+            {!selectedProvider ? (
+              <div style={{ 
+                height: '100%', display: 'flex', flexDirection: 'column', 
+                alignItems: 'center', justifyContent: 'center', color: '#94a3b8' 
+              }}>
+                <Building2 size={48} style={{ marginBottom: '16px', opacity: 0.5 }} />
+                <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#475569' }}>Chưa chọn nhà cung cấp</h3>
+                <p style={{ margin: '8px 0 0', fontSize: '0.85rem' }}>Vui lòng chọn một yêu cầu xác minh ở cột bên trái để xem chi tiết.</p>
+              </div>
+            ) : (
+              <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                {/* Header Information */}
+                <div style={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+                    <div style={{ padding: '10px', backgroundColor: '#eff6ff', borderRadius: '10px', color: '#2563eb' }}>
+                      <Building2 size={24} />
+                    </div>
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>
+                        {selectedProvider.provider_info.business_name}
+                      </h2>
+                      <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                        Provider ID: #{selectedProvider.provider_info.id}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: '1px solid #f1f5f9', paddingTop: '16px' }}>
+                    <div>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Thông tin ngân hàng</label>
+                      <div style={{ marginTop: '4px', fontSize: '0.9rem', color: '#1e293b' }}>
+                        {selectedProvider.provider_info.bank_code ? (
+                          <>
+                            <strong>{selectedProvider.provider_info.bank_code}</strong>: {selectedProvider.provider_info.bank_account_no}
+                            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>Chủ TK: {selectedProvider.provider_info.bank_account_holder}</div>
+                          </>
+                        ) : 'Chưa liên kết ngân hàng'}
                       </div>
                     </div>
 
-                    <p style={{ fontSize: '0.9rem', color: '#475569', lineHeight: '1.5', marginBottom: '14px' }}>
-                      Vui lòng nhập lý do từ chối cụ thể để Provider biết rõ nguyên nhân và tiến hành bổ sung hồ sơ theo quy định:
-                    </p>
-
-                    <textarea
-                      rows={4}
-                      value={rejectionReason}
-                      onChange={(e) => setRejectionReason(e.target.value)}
-                      placeholder="Ví dụ: Giấy phép kinh doanh mờ không rõ số đăng ký; hoặc chưa đủ chứng chỉ hành nghề du lịch quốc tế..."
-                      style={{ 
-                        width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1', 
-                        fontSize: '0.9rem', outline: 'none', resize: 'vertical', boxSizing: 'border-box',
-                        fontFamily: 'inherit'
-                      }}
-                    />
-
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '20px' }}>
-                      <button
-                        onClick={() => setRejectingCategory(null)}
-                        disabled={actionLoading}
-                        style={{ 
-                          padding: '10px 18px', backgroundColor: '#f1f5f9', color: '#475569', 
-                          border: '1px solid #cbd5e1', borderRadius: '8px', fontWeight: 600, cursor: 'pointer' 
-                        }}
-                      >
-                        Huỷ bỏ
-                      </button>
-                      <button
-                        onClick={handleConfirmReject}
-                        disabled={actionLoading}
-                        style={{ 
-                          padding: '10px 20px', backgroundColor: '#dc2626', color: '#fff', 
-                          border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', gap: '6px'
-                        }}
-                      >
-                        {actionLoading ? 'Đang xử lý...' : 'Xác nhận từ chối'}
-                      </button>
+                    <div>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Giấy phép kinh doanh</label>
+                      <div style={{ marginTop: '4px' }}>
+                        {selectedProvider.provider_info.verification_document ? (
+                          <a 
+                            href={selectedProvider.provider_info.verification_document} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            style={{ 
+                              display: 'inline-flex', alignItems: 'center', gap: '6px', 
+                              color: '#2563eb', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' 
+                            }}
+                          >
+                            <ExternalLink size={14} /> Xem tài liệu xác minh
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: '0.85rem', color: '#ef4444' }}>Chưa đính kèm tài liệu</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
-          )}
-        </main>
-      </div>
+
+                {/* Categories Moderation */}
+                <div style={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
+                  <h3 style={{ margin: '0 0 16px', fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
+                    Danh sách danh mục yêu cầu xác minh
+                  </h3>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {selectedProvider.categories.map((cat) => {
+                      const catInfo = CATEGORY_LABELS[cat.category] || { name: cat.category, color: '#64748b', bg: '#f1f5f9' };
+                      const isPending = cat.status === 'pending';
+
+                      return (
+                        <div 
+                          key={cat.id}
+                          style={{ 
+                            padding: '16px', borderRadius: '10px', border: '1px solid #e2e8f0',
+                            backgroundColor: isPending ? '#fff' : '#f8fafc',
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+                          }}
+                        >
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ 
+                                padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600,
+                                backgroundColor: catInfo.bg, color: catInfo.color 
+                              }}>
+                                {catInfo.name}
+                              </span>
+                              <span style={{ 
+                                fontSize: '0.75rem', fontWeight: 600,
+                                color: cat.status === 'approved' ? '#16a34a' : (cat.status === 'rejected' ? '#dc2626' : '#d97706')
+                              }}>
+                                ● {cat.status === 'approved' ? 'Đã duyệt' : (cat.status === 'rejected' ? 'Bị từ chối' : 'Chờ duyệt')}
+                              </span>
+                            </div>
+                            {cat.rejection_reason && (
+                              <p style={{ margin: '6px 0 0', fontSize: '0.8rem', color: '#dc2626' }}>
+                                Lý do: {cat.rejection_reason}
+                              </p>
+                            )}
+                          </div>
+
+                          {isPending && (
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <button
+                                onClick={() => { setRejectingCategory(cat); setRejectionReason(''); }}
+                                style={{
+                                  display: 'flex', alignItems: 'center', gap: '4px',
+                                  padding: '6px 12px', borderRadius: '6px',
+                                  border: '1px solid #fecaca', backgroundColor: '#fee2e2',
+                                  color: '#dc2626', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                }}
+                              >
+                                <XCircle size={14} /> Từ chối
+                              </button>
+                              <button
+                                onClick={() => handleApproveProvider(selectedProviderId, cat.category)}
+                                style={{
+                                  display: 'flex', alignItems: 'center', gap: '4px',
+                                  padding: '6px 14px', borderRadius: '6px',
+                                  border: 'none', backgroundColor: '#16a34a',
+                                  color: '#fff', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                }}
+                              >
+                                <CheckCircle2 size={14} /> Phê duyệt
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Rejection Input Form */}
+                  {rejectingCategory && (
+                    <div style={{ marginTop: '16px', padding: '16px', backgroundColor: '#fef2f2', borderRadius: '8px', border: '1px solid #fca5a5' }}>
+                      <h4 style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#991b1b' }}>
+                        Lý do từ chối danh mục {CATEGORY_LABELS[rejectingCategory.category]?.name}:
+                      </h4>
+                      <textarea
+                        rows={3}
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                        placeholder="Nhập lý do chi tiết..."
+                        style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
+                        <button
+                          onClick={() => setRejectingCategory(null)}
+                          style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.8rem', cursor: 'pointer' }}
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          onClick={handleConfirmRejectProvider}
+                          style={{ padding: '6px 14px', borderRadius: '6px', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          Xác nhận Từ chối
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      )}
+
+      {/* MODAL THẨM ĐỊNH CHI TIẾT DỊCH VỤ (CHỨC NĂNG #23) */}
+      <AdminServiceReviewModal
+        isOpen={isReviewModalOpen}
+        onClose={() => setIsReviewModalOpen(false)}
+        service={reviewingService}
+        onApprove={handleApproveServiceAction}
+        onReject={handleRejectServiceAction}
+        actionLoading={actionLoading}
+      />
     </div>
   );
 }

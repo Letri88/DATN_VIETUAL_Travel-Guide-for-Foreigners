@@ -1,22 +1,20 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from django.shortcuts import get_object_or_404
+from django.db.models import Q
 from apps.users.models import ProviderServiceCategory, ProviderProfile, VerificationStatusEnum, ServiceCategoryEnum
-from .serializers import ProviderCategoryAdminSerializer, ProviderCategoryUpdateSerializer
+from apps.services.models import Service, ServiceStatus
+from .serializers import (
+    ProviderCategoryAdminSerializer, ProviderCategoryUpdateSerializer,
+    AdminServiceListSerializer, AdminServiceDetailSerializer, AdminServiceRejectSerializer
+)
 from .permissions import IsAdmin
 
 class ProviderVerificationListView(APIView):
     """
     GET /api/admin/provider-verifications/
-    
     Lấy danh sách các yêu cầu xác minh ProviderServiceCategory đang ở trạng thái 'pending'.
-    Kèm thông tin Provider liên quan (business_name, verification_document, bank_code, bank_account_no, bank_account_holder).
-    
-    Query Params:
-      - category: Lọc theo danh mục (tour/house/vehicle/sim/job)
-      - provider_id: Lọc theo ID của Provider
-    
-    Sắp xếp: requested_at tăng dần (ưu tiên xử lý yêu cầu nộp sớm hơn trước).
     """
     permission_classes = [IsAdmin]
 
@@ -40,13 +38,7 @@ class ProviderVerificationListView(APIView):
 class ProviderVerificationDetailView(APIView):
     """
     GET /api/admin/provider-verifications/{provider_id}/
-    
-    Xem chi tiết hồ sơ Provider gồm thông tin chung (doanh nghiệp, giấy tờ, ngân hàng)
-    và TOÀN BỘ lịch sử danh sách category của Provider đó kèm trạng thái từng category
-    (pending/approved/rejected). 
-    
-    Đặc biệt, nếu Provider từng bị rejected một category rồi nộp lại yêu cầu mới, 
-    view này trả về cả bản ghi rejected cũ lẫn bản ghi pending mới để Admin nắm toàn bộ lịch sử.
+    Xem chi tiết hồ sơ Provider gồm thông tin chung và lịch sử category.
     """
     permission_classes = [IsAdmin]
 
@@ -84,18 +76,7 @@ class ProviderVerificationDetailView(APIView):
 class ProviderVerificationActionView(APIView):
     """
     PATCH /api/admin/provider-verifications/{provider_id}/{category}/
-    
-    Quy tắc nghiệp vụ cốt lõi:
-    MỌI HÀNH ĐỘNG DUYỆT LUÔN GẮN VỚI CẶP (provider_id, category).
-    HOÀN TOÀN KHÔNG CÓ ENDPOINT NÀO DUYỆT 'CẢ PROVIDER' TRONG 1 LẦN GỌI.
-    
-    Việc duyệt được thực hiện theo TỪNG category độc lập, đúng theo thiết kế chức năng #16/#34:
-    - Khi Admin duyệt hoặc từ chối category này, KHÔNG ảnh hưởng đến các category khác của Provider.
-    - Validate category trong URL phải khớp với bản ghi ProviderServiceCategory đang ở trạng thái 'pending'.
-    - Nếu bản ghi đã được xử lý trước đó (approved/rejected), trả về mã lỗi 409 Conflict nhằm tránh Admin duyệt trùng
-      hoặc 2 Admin cùng xử lý đồng thời.
-    - Nếu status='rejected', trường 'rejection_reason' bắt buộc phải có nội dung (không chấp nhận rỗng), trả 400 nếu thiếu.
-    - Sau khi 'approved', Provider có thể ngay lập tức đăng dịch vụ thuộc category này (permission IsApprovedForCategory sẽ cho phép).
+    Duyệt hoặc từ chối từng category độc lập.
     """
     permission_classes = [IsAdmin]
 
@@ -126,7 +107,7 @@ class ProviderVerificationActionView(APIView):
                 return Response({
                     "error": "Conflict",
                     "current_status": existing.status,
-                    "message": f"Yêu cầu cho danh mục '{category}' hiện đang ở trạng thái '{existing.status}'. Bản ghi đã được xử lý trước đó hoặc bởi Admin khác."
+                    "message": f"Yêu cầu cho danh mục '{category}' hiện đang ở trạng thái '{existing.status}'."
                 }, status=status.HTTP_409_CONFLICT)
             
             return Response({
@@ -148,3 +129,120 @@ class ProviderVerificationActionView(APIView):
             return Response(ProviderCategoryAdminSerializer(category_record).data, status=status.HTTP_200_OK)
             
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ==============================================================================
+# CHỨC NĂNG #23: KIỂM DUYỆT NỘI DUNG DỊCH VỤ (SERVICE MODERATION)
+# ==============================================================================
+
+class AdminServiceModerationListView(APIView):
+    """
+    GET /api/admin/services/
+    Lấy danh sách dịch vụ với bộ lọc: status, service_type, search.
+    Kèm thống kê số lượng bài đăng theo từng trạng thái (counts).
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        status_param = request.query_params.get('status', 'pending_review')
+        service_type = request.query_params.get('service_type')
+        search = request.query_params.get('search')
+
+        base_qs = Service.objects.select_related(
+            'provider', 'provider__user', 'category', 'region'
+        ).prefetch_related('media_files')
+
+        counts = {
+            'all': Service.objects.count(),
+            'pending_review': Service.objects.filter(status=ServiceStatus.PENDING_REVIEW).count(),
+            'published': Service.objects.filter(status=ServiceStatus.PUBLISHED).count(),
+            'rejected': Service.objects.filter(status=ServiceStatus.REJECTED).count(),
+        }
+
+        qs = base_qs
+        if status_param and status_param != 'all':
+            qs = qs.filter(status=status_param)
+
+        if service_type:
+            qs = qs.filter(service_type=service_type.lower())
+
+        if search:
+            search = search.strip()
+            qs = qs.filter(
+                Q(title__icontains=search) |
+                Q(provider__business_name__icontains=search) |
+                Q(category__name__icontains=search)
+            )
+
+        qs = qs.order_by('-created_at')
+
+        serializer = AdminServiceListSerializer(qs, many=True)
+        return Response({
+            'counts': counts,
+            'results': serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminServiceModerationDetailView(APIView):
+    """
+    GET /api/admin/services/<int:pk>/
+    Xem chi tiết đầy đủ 1 dịch vụ (lộ trình Tour, thông số xe, hình ảnh, thông tin Provider).
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request, pk):
+        service = get_object_or_404(
+            Service.objects.select_related('provider', 'provider__user', 'category', 'region')
+            .prefetch_related('media_files', 'tour_detail__departures'),
+            pk=pk
+        )
+        serializer = AdminServiceDetailSerializer(service)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class AdminServiceApproveView(APIView):
+    """
+    POST /api/admin/services/<int:pk>/approve/
+    Phê duyệt dịch vụ: status -> 'published', xoá rejection_reason.
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        service = get_object_or_404(Service, pk=pk)
+        service.status = ServiceStatus.PUBLISHED
+        service.rejection_reason = None
+        service.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+        
+        return Response({
+            'success': True,
+            'message': f"Dịch vụ '{service.title}' đã được phê duyệt và xuất bản công khai.",
+            'service_id': service.id,
+            'status': service.status
+        }, status=status.HTTP_200_OK)
+
+
+class AdminServiceRejectView(APIView):
+    """
+    POST /api/admin/services/<int:pk>/reject/
+    Từ chối dịch vụ: status -> 'rejected', cập nhật rejection_reason.
+    Bắt buộc lý do từ chối tối thiểu 5 ký tự.
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        service = get_object_or_404(Service, pk=pk)
+        serializer = AdminServiceRejectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        reason = serializer.validated_data['rejection_reason']
+        service.status = ServiceStatus.REJECTED
+        service.rejection_reason = reason
+        service.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+        
+        return Response({
+            'success': True,
+            'message': f"Dịch vụ '{service.title}' đã bị từ chối phê duyệt.",
+            'service_id': service.id,
+            'status': service.status,
+            'rejection_reason': service.rejection_reason
+        }, status=status.HTTP_200_OK)

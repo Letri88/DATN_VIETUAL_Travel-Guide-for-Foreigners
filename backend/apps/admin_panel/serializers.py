@@ -1,5 +1,11 @@
 from rest_framework import serializers
 from apps.users.models import ProviderServiceCategory, ProviderProfile
+from apps.services.models import (
+    Service, ServiceType, ServiceStatus,
+    TourDetail, TourDeparture, ListingDetail,
+    ServiceMedia
+)
+
 
 class ProviderProfileAdminSerializer(serializers.ModelSerializer):
     verification_document_url = serializers.SerializerMethodField()
@@ -40,6 +46,108 @@ class ProviderCategoryUpdateSerializer(serializers.Serializer):
         if status_val == 'rejected':
             if not reason or not reason.strip():
                 raise serializers.ValidationError({
-                    "rejection_reason": "Lý do từ chối là bắt buộc khi từ chối hồ sơ."
+                    'rejection_reason': 'Ly do tu choi la bat buoc khi tu choi ho so.'
                 })
         return attrs
+
+
+# ==========================================
+# SERIALIZERS KIEM DUYET DICH VU (CHUC NANG #23)
+# ==========================================
+
+class AdminServiceMediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceMedia
+        fields = ['id', 'media_type', 'file_url', 'thumbnail_url', 'duration_seconds', 'order_index']
+
+
+class AdminTourDepartureSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TourDeparture
+        fields = ['id', 'departure_date', 'seats_available']
+
+
+class AdminTourDetailSerializer(serializers.ModelSerializer):
+    departures = AdminTourDepartureSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = TourDetail
+        fields = ['itinerary', 'max_seats_per_departure', 'departures']
+
+
+class AdminListingDetailSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ListingDetail
+        fields = ['area_sqm', 'min_lease_months', 'extra_attributes']
+
+
+class AdminServiceListSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    region_name = serializers.CharField(source='region.name', read_only=True)
+    provider_business_name = serializers.CharField(source='provider.business_name', read_only=True)
+    provider_email = serializers.CharField(source='provider.user.email', read_only=True)
+    primary_image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Service
+        fields = [
+            'id', 'service_type', 'title', 'price',
+            'status', 'rejection_reason',
+            'category', 'category_name',
+            'region', 'region_name',
+            'provider', 'provider_business_name', 'provider_email',
+            'primary_image', 'created_at', 'updated_at'
+        ]
+
+    def get_primary_image(self, obj):
+        media = obj.media_files.first()
+        if media:
+            return media.thumbnail_url or media.file_url
+        return None
+
+
+class AdminServiceDetailSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    region_name = serializers.CharField(source='region.name', read_only=True)
+    provider_info = serializers.SerializerMethodField()
+    tour_detail = AdminTourDetailSerializer(read_only=True)
+    listing_detail = AdminListingDetailSerializer(read_only=True)
+    media_files = AdminServiceMediaSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Service
+        fields = [
+            'id', 'service_type', 'title', 'description', 'price',
+            'status', 'rejection_reason',
+            'category', 'category_name',
+            'region', 'region_name',
+            'provider', 'provider_info',
+            'tour_detail', 'listing_detail', 'media_files',
+            'created_at', 'updated_at'
+        ]
+
+    def get_provider_info(self, obj):
+        p = obj.provider
+        user = getattr(p, 'user', None)
+        return {
+            'id': p.id,
+            'business_name': p.business_name,
+            'email': user.email if user else None,
+            'phone_number': getattr(user, 'phone_number', None) if user else None,
+            'bank_code': p.bank_code,
+            'bank_account_no': p.bank_account_no,
+            'bank_account_holder': p.bank_account_holder,
+            'verification_document': p.verification_document,
+        }
+
+
+class AdminServiceRejectSerializer(serializers.Serializer):
+    rejection_reason = serializers.CharField(required=True, min_length=5, max_length=1000)
+
+    def validate_rejection_reason(self, value):
+        if not value or not value.strip():
+            raise serializers.ValidationError('Ly do tu choi khong duoc de trong.')
+        clean_val = value.strip()
+        if len(clean_val) < 5:
+            raise serializers.ValidationError('Ly do tu choi phai co toi thieu 5 ky tu de Nha cung cap biet cach chinh sua.')
+        return clean_val
