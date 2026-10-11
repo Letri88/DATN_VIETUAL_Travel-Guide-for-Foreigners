@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   X, CheckCircle, XCircle, MapPin, Calendar, Users, DollarSign, 
   Building2, Mail, Phone, ShieldCheck, Car, Home, Smartphone, Briefcase, 
-  Compass, AlertTriangle, Eye, Check, Info, FileText, RotateCcw, AlertOctagon, Edit3
+  Compass, AlertTriangle, Eye, Check, Info, FileText, RotateCcw, AlertOctagon, Edit3, UserCheck, Clock
 } from 'lucide-react';
 import TourRouteMap from './TourRouteMap';
 
@@ -13,6 +13,47 @@ const SERVICE_TYPE_CONFIG = {
   sim: { label: 'SIM & Viễn thông', color: '#059669', bg: '#d1fae5', icon: Smartphone },
   job: { label: 'Việc làm & Tuyển dụng', color: '#d97706', bg: '#fef3c7', icon: Briefcase },
 };
+
+// GỢI Ý LÝ DO TỪ CHỐI CHUYÊN BIỆT THEO TỪNG LOẠI HÌNH DỊCH VỤ
+const SERVICE_REJECTION_SUGGESTIONS = {
+  tour: [
+    'Lộ trình các ngày chưa rõ ràng, thiếu toạ độ điểm dừng',
+    'Thời gian khởi hành hoặc số lượng chỗ ngồi không hợp lý',
+    'Mô tả lịch trình chưa chi tiết các hoạt động tham quan',
+    'Hình ảnh danh lam thắng cảnh không đúng thực tế'
+  ],
+  vehicle: [
+    'Hình ảnh xe bị mờ, không rõ biển số hoặc không đúng dòng xe đăng ký',
+    'Chưa cung cấp đầy đủ dung tích động cơ hoặc loại hộp số',
+    'Địa chỉ nhận / trả xe chưa cụ thể số nhà, tên đường',
+    'Giá thuê xe theo ngày bất thường so với thị trường'
+  ],
+  house: [
+    'Địa chỉ chi tiết của căn hộ / phòng chưa cụ thể',
+    'Thiếu hình ảnh nội thất thực tế hoặc ảnh chụp không rõ ràng',
+    'Thời hạn thuê tối thiểu hoặc tiền cọc chưa rõ ràng',
+    'Diện tích m2 không khớp với ảnh chụp thực tế'
+  ],
+  sim: [
+    'Chưa ghi rõ thời hạn sử dụng gói cước hoặc dung lượng data/ngày',
+    'Chưa phân biệt rõ loại eSIM hay SIM vật lý',
+    'Thiếu hướng dẫn kích hoạt SIM cho khách nước ngoài',
+    'Giá cước SIM không khớp với nhà mạng công bố'
+  ],
+  job: [
+    'Mức lương hoặc chế độ đãi ngộ chưa minh bạch',
+    'Yêu cầu ngôn ngữ hoặc mô tả công việc chưa cụ thể',
+    'Địa điểm làm việc hoặc hình thức làm việc không rõ ràng',
+    'Thông tin doanh nghiệp tuyển dụng cần xác minh lại'
+  ]
+};
+
+const UNPUBLISH_SUGGESTIONS = [
+  'Nhận được phản ánh dịch vụ không đúng cam kết thực tế',
+  'Dịch vụ tạm ngừng cung cấp / nhà xe đã hết xe',
+  'Thông tin giấy tờ pháp lý cần xác minh lại',
+  'Vi phạm quy chuẩn chất lượng của sàn du lịch Vietual'
+];
 
 export default function AdminServiceReviewModal({
   isOpen,
@@ -62,10 +103,19 @@ export default function AdminServiceReviewModal({
 
   const extra = service.listing_detail?.extra_attributes || {};
 
-  // Xác định trạng thái hiện tại
   const isPublished = service.status === 'published';
   const isRejected = service.status === 'rejected';
   const isPending = service.status === 'pending_review';
+
+  // Lấy danh sách gợi ý chuyên biệt
+  const suggestions = isPublished 
+    ? UNPUBLISH_SUGGESTIONS 
+    : (SERVICE_REJECTION_SUGGESTIONS[service.service_type] || [
+        'Hình ảnh mờ hoặc không đúng thực tế',
+        'Thông số phương tiện / dịch vụ còn thiếu sót',
+        'Giá niêm yết chưa phù hợp với quy chuẩn sàn',
+        'Lộ trình và địa điểm chưa rõ ràng'
+      ]);
 
   return (
     <div style={{
@@ -100,7 +150,7 @@ export default function AdminServiceReviewModal({
           justifyContent: 'space-between',
           backgroundColor: '#f8fafc'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -155,6 +205,29 @@ export default function AdminServiceReviewModal({
           flexDirection: 'column',
           gap: '24px'
         }}>
+          {/* NHẬT KÝ KIỂM DUYỆT (AUDIT LOG BANNER) NẾU ĐÃ TỪNG KIỂM DUYỆT */}
+          {service.reviewed_at && (
+            <div style={{
+              backgroundColor: '#f1f5f9',
+              border: '1px solid #cbd5e1',
+              borderRadius: '10px',
+              padding: '10px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '12px',
+              color: '#475569'
+            }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <UserCheck size={16} color="#0284c7" />
+                <strong>Nhật ký kiểm duyệt:</strong> Xử lý bởi Admin <strong style={{ color: '#0f172a' }}>{service.reviewed_by_name || service.reviewed_by_email || 'Quản trị viên'}</strong>
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#64748b' }}>
+                <Clock size={13} /> {new Date(service.reviewed_at).toLocaleString('vi-VN')}
+              </span>
+            </div>
+          )}
+
           {/* LÝ DO TỪ CHỐI CŨ (NẾU ĐANG BỊ TỪ CHỐI) */}
           {isRejected && service.rejection_reason && (
             <div style={{
@@ -336,12 +409,10 @@ export default function AdminServiceReviewModal({
                 </span>
               </div>
 
-              {/* Bản đồ tương tác Leaflet */}
               <div style={{ marginBottom: '16px' }}>
                 <TourRouteMap itinerary={service.tour_detail.itinerary || []} tourTitle={service.title} />
               </div>
 
-              {/* Chi tiết từng ngày */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {(service.tour_detail.itinerary || []).map((step, idx) => (
                   <div key={idx} style={{
@@ -475,7 +546,7 @@ export default function AdminServiceReviewModal({
             </div>
           )}
 
-          {/* POPUP NHẬP LÝ DO TỪ CHỐI / THU HỒI */}
+          {/* POPUP NHẬP LÝ DO TỪ CHỐI / THU HỒI VỚI GỢI Ý CHUYÊN BIỆT */}
           {showRejectForm && (
             <div style={{
               backgroundColor: '#fef2f2',
@@ -487,13 +558,13 @@ export default function AdminServiceReviewModal({
               <h4 style={{ margin: '0 0 8px 0', color: '#991b1b', fontSize: '14px', fontWeight: '700' }}>
                 {isPublished 
                   ? '⚠️ Lý do thu hồi / gỡ bỏ bài đăng vi phạm (Bắt buộc tối thiểu 5 ký tự):'
-                  : 'Lý do từ chối bài đăng này (Bắt buộc tối thiểu 5 ký tự):'}
+                  : `Lý do từ chối bài đăng ${typeConfig.label} này (Bắt buộc tối thiểu 5 ký tự):`}
               </h4>
               <textarea
                 rows={3}
                 placeholder={isPublished 
                   ? "Nhập lý do cụ thể vì sao thu hồi bài đăng (VD: Nhận được phản ánh dịch vụ không đúng cam kết, vi phạm chính sách...)"
-                  : "Nhập lý do chi tiết để Provider biết cần chỉnh sửa gì (VD: Hình ảnh bị mờ, thông số xe chưa chính xác, giá niêm yết không rõ ràng...)"}
+                  : `Nhập lý do chi tiết cho dịch vụ ${typeConfig.label}...`}
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 style={{
@@ -507,35 +578,28 @@ export default function AdminServiceReviewModal({
                 }}
               />
 
-              {/* Gợi ý lý do nhanh theo ngữ cảnh */}
+              {/* Gợi ý lý do chuyên biệt theo loại hình dịch vụ */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
-                <span style={{ fontSize: '12px', color: '#7f1d1d', fontWeight: '600' }}>Gợi ý nhanh:</span>
-                {(isPublished ? [
-                  'Nhận được phản ánh dịch vụ sai thực tế',
-                  'Dịch vụ tạm ngừng cung cấp / nhà xe đã hết xe',
-                  'Thông tin giấy tờ pháp lý cần xác minh lại',
-                  'Vi phạm quy chuẩn nội dung sàn Vietual'
-                ] : [
-                  'Hình ảnh mờ hoặc không đúng thực tế',
-                  'Thông số phương tiện / dịch vụ còn thiếu sót',
-                  'Giá niêm yết chưa phù hợp với quy chuẩn sàn',
-                  'Lộ trình và địa điểm chưa rõ ràng'
-                ]).map((sug, i) => (
+                <span style={{ fontSize: '12px', color: '#7f1d1d', fontWeight: '600' }}>
+                  Gợi ý chuyên biệt ({typeConfig.label}):
+                </span>
+                {suggestions.map((sug, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => setRejectionReason(sug)}
                     style={{
                       fontSize: '11px',
-                      padding: '4px 8px',
+                      padding: '4px 10px',
                       backgroundColor: '#fee2e2',
                       border: '1px solid #fca5a5',
                       borderRadius: '6px',
                       color: '#991b1b',
-                      cursor: 'pointer'
+                      cursor: 'pointer',
+                      textAlign: 'left'
                     }}
                   >
-                    {sug}
+                    + {sug}
                   </button>
                 ))}
               </div>
@@ -579,7 +643,7 @@ export default function AdminServiceReviewModal({
           )}
         </div>
 
-        {/* MODAL FOOTER ACTION BAR: ĐIỂM TINH CHỈNH 1 - NÚT BẤM THÍCH ỨNG THEO TRẠNG THÁI */}
+        {/* MODAL FOOTER ACTION BAR */}
         <div style={{
           padding: '16px 24px',
           borderTop: '1px solid #e2e8f0',
@@ -605,7 +669,6 @@ export default function AdminServiceReviewModal({
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {/* 1. KHI DỊCH VỤ ĐANG ĐƯỢC XUẤT BẢN (PUBLISHED): Chỉ hiện nút gỡ bài vi phạm */}
             {isPublished && (
               <>
                 <span style={{ fontSize: '13px', color: '#16a34a', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -635,7 +698,6 @@ export default function AdminServiceReviewModal({
               </>
             )}
 
-            {/* 2. KHI DỊCH VỤ ĐANG CHỜ DUYỆT (PENDING_REVIEW): Hiện cả Từ chối và Phê duyệt */}
             {isPending && (
               <>
                 <button
@@ -685,7 +747,6 @@ export default function AdminServiceReviewModal({
               </>
             )}
 
-            {/* 3. KHI DỊCH VỤ ĐÃ BỊ TỪ CHỐI (REJECTED): Cho phép sửa lý do hoặc Xét duyệt lại */}
             {isRejected && (
               <>
                 <button

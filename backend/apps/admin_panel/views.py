@@ -1,4 +1,5 @@
 import math
+from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -150,10 +151,9 @@ class AdminServiceModerationListView(APIView):
         search = request.query_params.get('search')
 
         base_qs = Service.objects.select_related(
-            'provider', 'provider__user', 'category', 'region'
+            'provider', 'provider__user', 'category', 'region', 'reviewed_by'
         ).prefetch_related('media_files')
 
-        # Điểm tinh chỉnh 2: Tính counts linh hoạt theo service_type (nếu có chọn loại hình cụ thể)
         type_filter = {}
         if service_type:
             type_filter['service_type'] = service_type.lower()
@@ -182,7 +182,6 @@ class AdminServiceModerationListView(APIView):
 
         qs = qs.order_by('-created_at')
 
-        # Điểm tinh chỉnh 3: Hỗ trợ phân trang chuẩn Pagination
         total_items = qs.count()
         try:
             page = max(1, int(request.query_params.get('page', 1)))
@@ -218,13 +217,13 @@ class AdminServiceModerationListView(APIView):
 class AdminServiceModerationDetailView(APIView):
     """
     GET /api/admin/services/<int:pk>/
-    Xem chi tiết đầy đủ 1 dịch vụ (lộ trình Tour, thông số xe, hình ảnh, thông tin Provider).
+    Xem chi tiết đầy đủ 1 dịch vụ (lộ trình Tour, thông số xe, hình ảnh, thông tin Provider, audit info).
     """
     permission_classes = [IsAdmin]
 
     def get(self, request, pk):
         service = get_object_or_404(
-            Service.objects.select_related('provider', 'provider__user', 'category', 'region')
+            Service.objects.select_related('provider', 'provider__user', 'category', 'region', 'reviewed_by')
             .prefetch_related('media_files', 'tour_detail__departures'),
             pk=pk
         )
@@ -236,6 +235,7 @@ class AdminServiceApproveView(APIView):
     """
     POST /api/admin/services/<int:pk>/approve/
     Phê duyệt / Xuất bản dịch vụ: status -> 'published', xoá rejection_reason.
+    Ghi nhận audit: reviewed_by = request.user, reviewed_at = now().
     """
     permission_classes = [IsAdmin]
 
@@ -243,13 +243,17 @@ class AdminServiceApproveView(APIView):
         service = get_object_or_404(Service, pk=pk)
         service.status = ServiceStatus.PUBLISHED
         service.rejection_reason = None
-        service.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+        service.reviewed_by = request.user if request.user.is_authenticated else None
+        service.reviewed_at = timezone.now()
+        service.save(update_fields=['status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'updated_at'])
         
         return Response({
             'success': True,
             'message': f"Dịch vụ '{service.title}' đã được phê duyệt và xuất bản công khai.",
             'service_id': service.id,
-            'status': service.status
+            'status': service.status,
+            'reviewed_by': request.user.username if request.user.is_authenticated else None,
+            'reviewed_at': service.reviewed_at
         }, status=status.HTTP_200_OK)
 
 
@@ -257,7 +261,7 @@ class AdminServiceRejectView(APIView):
     """
     POST /api/admin/services/<int:pk>/reject/
     Từ chối hoặc Thu hồi / Gỡ bài đăng: status -> 'rejected', cập nhật rejection_reason.
-    Bắt buộc lý do từ chối tối thiểu 5 ký tự.
+    Ghi nhận audit: reviewed_by = request.user, reviewed_at = now().
     """
     permission_classes = [IsAdmin]
 
@@ -270,7 +274,9 @@ class AdminServiceRejectView(APIView):
         old_status = service.status
         service.status = ServiceStatus.REJECTED
         service.rejection_reason = reason
-        service.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+        service.reviewed_by = request.user if request.user.is_authenticated else None
+        service.reviewed_at = timezone.now()
+        service.save(update_fields=['status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'updated_at'])
 
         action_text = "thu hồi / gỡ bỏ" if old_status == ServiceStatus.PUBLISHED else "từ chối phê duyệt"
         return Response({
@@ -278,5 +284,7 @@ class AdminServiceRejectView(APIView):
             'message': f"Dịch vụ '{service.title}' đã được {action_text}.",
             'service_id': service.id,
             'status': service.status,
-            'rejection_reason': service.rejection_reason
+            'rejection_reason': service.rejection_reason,
+            'reviewed_by': request.user.username if request.user.is_authenticated else None,
+            'reviewed_at': service.reviewed_at
         }, status=status.HTTP_200_OK)

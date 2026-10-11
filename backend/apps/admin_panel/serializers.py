@@ -46,13 +46,13 @@ class ProviderCategoryUpdateSerializer(serializers.Serializer):
         if status_val == 'rejected':
             if not reason or not reason.strip():
                 raise serializers.ValidationError({
-                    'rejection_reason': 'Ly do tu choi la bat buoc khi tu choi ho so.'
+                    'rejection_reason': 'Lý do từ chối là bắt buộc khi từ chối hồ sơ.'
                 })
         return attrs
 
 
 # ==========================================
-# SERIALIZERS KIEM DUYET DICH VU (CHUC NANG #23)
+# SERIALIZERS KIỂM DUYỆT DỊCH VỤ (CHỨC NĂNG #23)
 # ==========================================
 
 class AdminServiceMediaSerializer(serializers.ModelSerializer):
@@ -87,6 +87,8 @@ class AdminServiceListSerializer(serializers.ModelSerializer):
     provider_business_name = serializers.CharField(source='provider.business_name', read_only=True)
     provider_email = serializers.CharField(source='provider.user.email', read_only=True)
     primary_image = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.CharField(source='reviewed_by.username', read_only=True, default=None)
+    reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, default=None)
 
     class Meta:
         model = Service
@@ -96,7 +98,9 @@ class AdminServiceListSerializer(serializers.ModelSerializer):
             'category', 'category_name',
             'region', 'region_name',
             'provider', 'provider_business_name', 'provider_email',
-            'primary_image', 'created_at', 'updated_at'
+            'primary_image', 
+            'reviewed_by', 'reviewed_by_name', 'reviewed_by_email', 'reviewed_at',
+            'created_at', 'updated_at'
         ]
 
     def get_primary_image(self, obj):
@@ -113,6 +117,8 @@ class AdminServiceDetailSerializer(serializers.ModelSerializer):
     tour_detail = AdminTourDetailSerializer(read_only=True)
     listing_detail = AdminListingDetailSerializer(read_only=True)
     media_files = AdminServiceMediaSerializer(many=True, read_only=True)
+    reviewed_by_name = serializers.CharField(source='reviewed_by.username', read_only=True, default=None)
+    reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, default=None)
 
     class Meta:
         model = Service
@@ -123,6 +129,7 @@ class AdminServiceDetailSerializer(serializers.ModelSerializer):
             'region', 'region_name',
             'provider', 'provider_info',
             'tour_detail', 'listing_detail', 'media_files',
+            'reviewed_by', 'reviewed_by_name', 'reviewed_by_email', 'reviewed_at',
             'created_at', 'updated_at'
         ]
 
@@ -146,8 +153,8 @@ class AdminServiceRejectSerializer(serializers.Serializer):
 
     def validate_rejection_reason(self, value):
         if not value or not value.strip():
-            raise serializers.ValidationError('Ly do tu choi khong duoc de trong.')
+            raise serializers.ValidationError('Lý do từ chối không được để trống.')
         clean_val = value.strip()
         if len(clean_val) < 5:
-            raise serializers.ValidationError('Ly do tu choi phai co toi thieu 5 ky tu de Nha cung cap biet cach chinh sua.')
+            raise serializers.ValidationError('Lý do từ chối phải có tối thiểu 5 ký tự để Nhà cung cấp biết cách chỉnh sửa.')
         return clean_val

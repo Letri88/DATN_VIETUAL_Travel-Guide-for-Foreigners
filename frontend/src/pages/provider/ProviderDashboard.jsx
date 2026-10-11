@@ -644,6 +644,71 @@ export default function ProviderDashboard() {
         </div>
       </div>
 
+      {/* THÔNG BÁO NỔI BẬT NẾU CÓ BÀI BỊ ADMIN TỪ CHỐI (YÊU CẦU 3) */}
+      {services.filter(s => s.status === 'rejected').length > 0 && (
+        <div style={{
+          backgroundColor: '#fef2f2',
+          border: '2px solid #f87171',
+          borderRadius: '12px',
+          padding: '16px 20px',
+          marginBottom: '24px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
+          boxShadow: '0 4px 6px -1px rgba(239, 68, 68, 0.1)',
+          animation: 'fadeIn 0.2s ease-out'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{
+              backgroundColor: '#fee2e2',
+              borderRadius: '10px',
+              padding: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#dc2626'
+            }}>
+              <AlertTriangle size={24} />
+            </div>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#991b1b' }}>
+                Bạn có {services.filter(s => s.status === 'rejected').length} dịch vụ cần chỉnh sửa và gửi duyệt lại
+              </h4>
+              <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#b91c1c' }}>
+                Quản trị viên đã gửi lý do từ chối cụ thể. Vui lòng kiểm tra và bấm "Sửa lại và gửi duyệt lại" để bài đăng được xét duyệt lại.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFilterStatus('rejected');
+              window.scrollTo({ top: 380, behavior: 'smooth' });
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 18px',
+              backgroundColor: '#dc2626',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: '700',
+              cursor: 'pointer',
+              boxShadow: '0 2px 4px rgba(220, 38, 38, 0.2)',
+              transition: 'all 0.15s'
+            }}
+          >
+            <Filter size={16} /> Lọc dịch vụ bị từ chối ngay
+          </button>
+        </div>
+      )}
+
       {/* Bộ lọc và Danh sách dịch vụ */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#1e293b', margin: 0 }}>

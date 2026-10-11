@@ -193,6 +193,8 @@ class AdminServiceModerationTestCase(TestCase):
         self.tour_service.refresh_from_db()
         self.assertEqual(self.tour_service.status, ServiceStatus.PUBLISHED)
         self.assertIsNone(self.tour_service.rejection_reason)
+        self.assertEqual(self.tour_service.reviewed_by, self.admin_user)
+        self.assertIsNotNone(self.tour_service.reviewed_at)
 
     def test_06_admin_reject_and_unpublish_service(self):
         """Admin tu choi / go bo bai dang vi pham kem ly do"""
@@ -209,6 +211,8 @@ class AdminServiceModerationTestCase(TestCase):
         self.vehicle_service.refresh_from_db()
         self.assertEqual(self.vehicle_service.status, ServiceStatus.REJECTED)
         self.assertEqual(self.vehicle_service.rejection_reason, payload['rejection_reason'])
+        self.assertEqual(self.vehicle_service.reviewed_by, self.admin_user)
+        self.assertIsNotNone(self.vehicle_service.reviewed_at)
 
     def test_07_admin_reject_service_validation_errors(self):
         """Admin tu choi nhung khong nhap ly do hoac ly do qua ngan (< 5 ky tu) bi loi 400"""

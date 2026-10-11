@@ -62,6 +62,19 @@ class Service(models.Model):
         null=True,
         verbose_name="Lý do từ chối kiểm duyệt"
     )
+    reviewed_by = models.ForeignKey(
+        'users.User',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='reviewed_services',
+        verbose_name="Admin kiểm duyệt"
+    )
+    reviewed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm kiểm duyệt"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Ngày cập nhật")
 
