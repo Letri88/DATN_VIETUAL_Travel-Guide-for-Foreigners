@@ -14,7 +14,7 @@ import {
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -595,8 +595,8 @@ export default function AdminDashboard() {
                       <th style={{ padding: '14px 16px' }}>Loại hình</th>
                       <th style={{ padding: '14px 16px' }}>Nhà cung cấp</th>
                       <th style={{ padding: '14px 16px' }}>Giá niêm yết</th>
-                      <th style={{ padding: '14px 16px' }}>Khu vực</th>
                       <th style={{ padding: '14px 16px' }}>Trạng thái</th>
+                      <th style={{ padding: '14px 16px' }}>Nhật ký kiểm duyệt</th>
                       <th style={{ padding: '14px 20px', textAlign: 'right' }}>Thao tác</th>
                     </tr>
                   </thead>
@@ -626,7 +626,7 @@ export default function AdminDashboard() {
                                   {svc.title}
                                 </strong>
                                 <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                                  ID: #{svc.id} | Ngày gửi: {new Date(svc.created_at).toLocaleDateString('vi-VN')}
+                                  ID: #{svc.id} • 📍 {svc.region_name || 'Toàn quốc'} • {new Date(svc.created_at).toLocaleDateString('vi-VN')}
                                 </span>
                               </div>
                             </div>
@@ -660,11 +660,6 @@ export default function AdminDashboard() {
                             {formatPrice(svc.price, svc.service_type)}
                           </td>
 
-                          {/* Region */}
-                          <td style={{ padding: '14px 16px', color: '#475569' }}>
-                            {svc.region_name}
-                          </td>
-
                           {/* Status */}
                           <td style={{ padding: '14px 16px' }}>
                             <span style={{
@@ -674,10 +669,60 @@ export default function AdminDashboard() {
                               backgroundColor: statusBg,
                               color: statusColor,
                               fontSize: '0.78rem',
-                              fontWeight: '700'
+                              fontWeight: '700',
+                              whiteSpace: 'nowrap'
                             }}>
                               ● {statusText}
                             </span>
+                          </td>
+
+                          {/* Moderation Audit Log */}
+                          <td style={{ padding: '14px 16px' }}>
+                            {svc.status === 'pending' ? (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                fontSize: '0.78rem',
+                                color: '#d97706',
+                                backgroundColor: '#fef3c7',
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                fontWeight: '600',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                <Clock size={12} /> Chờ kiểm duyệt
+                              </span>
+                            ) : (
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.82rem', color: '#0f172a', fontWeight: '600' }}>
+                                  <UserCheck size={13} color="#0284c7" />
+                                  <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={svc.reviewed_by_name || svc.reviewed_by_email || 'Quản trị viên'}>
+                                    {svc.reviewed_by_name || svc.reviewed_by_email || 'Quản trị viên'}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                                  <Clock size={11} />
+                                  {svc.reviewed_at ? new Date(svc.reviewed_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : 'Dữ liệu trước'}
+                                </div>
+                                {svc.status === 'rejected' && svc.rejection_reason && (
+                                  <div style={{
+                                    marginTop: '4px',
+                                    fontSize: '0.73rem',
+                                    color: '#991b1b',
+                                    backgroundColor: '#fee2e2',
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    maxWidth: '160px',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap'
+                                  }} title={`Lý do: ${svc.rejection_reason}`}>
+                                    ⚠️ {svc.rejection_reason}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           {/* Actions */}

@@ -205,26 +205,43 @@ export default function AdminServiceReviewModal({
           flexDirection: 'column',
           gap: '24px'
         }}>
-          {/* NHẬT KÝ KIỂM DUYỆT (AUDIT LOG BANNER) NẾU ĐÃ TỪNG KIỂM DUYỆT */}
-          {service.reviewed_at && (
+          {/* NHẬT KÝ KIỂM DUYỆT (AUDIT LOG BANNER) */}
+          {service.status !== 'pending' ? (
             <div style={{
-              backgroundColor: '#f1f5f9',
+              backgroundColor: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: '10px',
-              padding: '10px 16px',
+              padding: '12px 18px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              fontSize: '12px',
-              color: '#475569'
+              fontSize: '12.5px',
+              color: '#334155'
             }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <UserCheck size={16} color="#0284c7" />
-                <strong>Nhật ký kiểm duyệt:</strong> Xử lý bởi Admin <strong style={{ color: '#0f172a' }}>{service.reviewed_by_name || service.reviewed_by_email || 'Quản trị viên'}</strong>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <UserCheck size={18} color="#0284c7" />
+                <span>
+                  <strong>Nhật ký kiểm duyệt:</strong> Đã xử lý bởi Admin <strong style={{ color: '#0f172a' }}>{service.reviewed_by_name || service.reviewed_by_email || 'Quản trị viên'}</strong>
+                </span>
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#64748b' }}>
-                <Clock size={13} /> {new Date(service.reviewed_at).toLocaleString('vi-VN')}
+              <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#64748b', fontSize: '12px' }}>
+                <Clock size={13} /> {service.reviewed_at ? new Date(service.reviewed_at).toLocaleString('vi-VN') : 'Dữ liệu trước đó'}
               </span>
+            </div>
+          ) : (
+            <div style={{
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fef3c7',
+              borderRadius: '10px',
+              padding: '12px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '12.5px',
+              color: '#92400e'
+            }}>
+              <Clock size={16} color="#d97706" />
+              <span><strong>Nhật ký kiểm duyệt:</strong> Dịch vụ đang trong trạng thái chờ duyệt (chưa có quản trị viên phê duyệt hoặc từ chối).</span>
             </div>
           )}
 
