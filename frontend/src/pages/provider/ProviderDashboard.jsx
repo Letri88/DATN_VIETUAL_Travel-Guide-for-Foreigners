@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
-  UploadCloud, Image as ImageIcon, Star
+  UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter
 } from 'lucide-react';
 import { toast } from 'sonner';
 import TourRouteMap from '../../components/TourRouteMap';
