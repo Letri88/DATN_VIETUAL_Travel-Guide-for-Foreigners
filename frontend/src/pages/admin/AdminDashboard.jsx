@@ -14,7 +14,7 @@ import {
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -54,12 +54,25 @@ export default function AdminDashboard() {
   const [serviceStatusFilter, setServiceStatusFilter] = useState('pending_review');
   const [serviceTypeFilter, setServiceTypeFilter] = useState('');
   const [serviceSearch, setServiceSearch] = useState('');
+
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [paginationMeta, setPaginationMeta] = useState({
+    page: 1,
+    page_size: 15,
+    total_items: 0,
+    total_pages: 1,
+    has_next: false,
+    has_prev: false
+  });
   
   // Review Modal State
   const [reviewingService, setReviewingService] = useState(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
+  // Auth Guard
   useEffect(() => {
     if (!user) {
       navigate('/login');
@@ -70,13 +83,30 @@ export default function AdminDashboard() {
       navigate('/');
       return;
     }
-    
+  }, [user, navigate]);
+
+  // Tab 1 Fetching
+  useEffect(() => {
     if (activeTab === 'verifications') {
       fetchVerifications();
-    } else {
-      fetchServices();
     }
-  }, [user, navigate, activeTab, selectedCategory, serviceStatusFilter, serviceTypeFilter]);
+  }, [activeTab, selectedCategory]);
+
+  // Tab 2 Fetching on filter changes
+  useEffect(() => {
+    if (activeTab === 'moderation') {
+      fetchServices(1);
+    }
+  }, [activeTab, serviceStatusFilter, serviceTypeFilter]);
+
+  // Điểm tinh chỉnh 4: Tìm kiếm tức thì với Debounce 350ms
+  useEffect(() => {
+    if (activeTab !== 'moderation') return;
+    const timer = setTimeout(() => {
+      fetchServices(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [serviceSearch]);
 
   // ==========================================
   // HANDLERS: TAB 1 (HỒ SƠ PROVIDER)
@@ -171,10 +201,13 @@ export default function AdminDashboard() {
   // ==========================================
   // HANDLERS: TAB 2 (KIỂM DUYỆT DỊCH VỤ - CHỨC NĂNG #23)
   // ==========================================
-  const fetchServices = async () => {
+  const fetchServices = async (page = currentPage, customPageSize = pageSize) => {
     try {
       setLoadingServices(true);
-      const params = {};
+      const params = {
+        page: page,
+        page_size: customPageSize
+      };
       if (serviceStatusFilter) params.status = serviceStatusFilter;
       if (serviceTypeFilter) params.service_type = serviceTypeFilter;
       if (serviceSearch.trim()) params.search = serviceSearch.trim();
@@ -183,6 +216,10 @@ export default function AdminDashboard() {
       setServices(res.results || []);
       if (res.counts) {
         setServiceCounts(res.counts);
+      }
+      if (res.pagination) {
+        setPaginationMeta(res.pagination);
+        setCurrentPage(res.pagination.page);
       }
     } catch (err) {
       console.error('Fetch moderation services error:', err);
@@ -211,7 +248,7 @@ export default function AdminDashboard() {
       const res = await approveService(serviceId);
       toast.success(res.message || 'Đã phê duyệt dịch vụ thành công!');
       setIsReviewModalOpen(false);
-      await fetchServices();
+      await fetchServices(currentPage);
     } catch (err) {
       toast.error(err.response?.data?.error || err.response?.data?.message || 'Phê duyệt thất bại.');
     } finally {
@@ -225,7 +262,7 @@ export default function AdminDashboard() {
       const res = await rejectService(serviceId, reason);
       toast.success(res.message || 'Đã từ chối dịch vụ thành công.');
       setIsReviewModalOpen(false);
-      await fetchServices();
+      await fetchServices(currentPage);
     } catch (err) {
       toast.error(err.response?.data?.error || err.response?.data?.rejection_reason?.[0] || 'Từ chối thất bại.');
     } finally {
@@ -383,7 +420,7 @@ export default function AdminDashboard() {
             </div>
 
             <button
-              onClick={fetchServices}
+              onClick={() => fetchServices(currentPage)}
               title="Làm mới danh sách"
               style={{
                 display: 'inline-flex',
@@ -405,7 +442,7 @@ export default function AdminDashboard() {
             </button>
           </div>
 
-          {/* STATUS PILLS & METRICS */}
+          {/* STATUS PILLS & METRICS: ĐIỂM TINH CHỈNH 2 - COUNTS LINH HOẠT THEO LOẠI HÌNH */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
             {[
               { id: 'pending_review', label: 'Chờ duyệt', count: serviceCounts.pending_review, color: '#f59e0b', bg: '#fef3c7', border: '#fde68a' },
@@ -454,7 +491,7 @@ export default function AdminDashboard() {
             ))}
           </div>
 
-          {/* SEARCH & FILTERS TOOLBAR */}
+          {/* SEARCH & FILTERS TOOLBAR: ĐIỂM TINH CHỈNH 4 - TÌM KIẾM TỨC THÌ VỚI ICON XOÁ */}
           <div style={{
             backgroundColor: '#ffffff',
             borderRadius: '12px',
@@ -470,13 +507,12 @@ export default function AdminDashboard() {
               <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input
                 type="text"
-                placeholder="Tìm kiếm theo tiêu đề dịch vụ hoặc tên Nhà cung cấp (Provider)..."
+                placeholder="Tìm kiếm tức thì theo tiêu đề dịch vụ hoặc tên Nhà cung cấp..."
                 value={serviceSearch}
                 onChange={(e) => setServiceSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && fetchServices()}
                 style={{
                   width: '100%',
-                  padding: '9px 12px 9px 38px',
+                  padding: '9px 38px 9px 38px',
                   borderRadius: '8px',
                   border: '1px solid #cbd5e1',
                   fontSize: '0.88rem',
@@ -484,6 +520,25 @@ export default function AdminDashboard() {
                   boxSizing: 'border-box'
                 }}
               />
+              {serviceSearch && (
+                <button
+                  type="button"
+                  onClick={() => setServiceSearch('')}
+                  style={{
+                    position: 'absolute',
+                    right: '12px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    padding: '2px'
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
 
             {/* Service Type Filter */}
@@ -653,6 +708,94 @@ export default function AdminDashboard() {
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {/* ĐIỂM TINH CHỈNH 3: THANH ĐIỀU HƯỚNG PHÂN TRANG (PAGINATION TOOLBAR) */}
+            {!loadingServices && paginationMeta.total_items > 0 && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 20px',
+                backgroundColor: '#ffffff',
+                borderTop: '1px solid #e2e8f0',
+                fontSize: '0.85rem',
+                color: '#64748b',
+                flexWrap: 'wrap',
+                gap: '12px'
+              }}>
+                <div>
+                  Hiển thị <strong>{((currentPage - 1) * pageSize) + 1}</strong> - <strong>{Math.min(currentPage * pageSize, paginationMeta.total_items)}</strong> trên tổng số <strong>{paginationMeta.total_items}</strong> dịch vụ
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  {/* Page Size Selector */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>Số lượng:</span>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        const newSize = Number(e.target.value);
+                        setPageSize(newSize);
+                        fetchServices(1, newSize);
+                      }}
+                      style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem', backgroundColor: '#fff' }}
+                    >
+                      <option value={10}>10 / trang</option>
+                      <option value={15}>15 / trang</option>
+                      <option value={30}>30 / trang</option>
+                      <option value={50}>50 / trang</option>
+                    </select>
+                  </div>
+
+                  {/* Previous / Next Buttons */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      disabled={!paginationMeta.has_prev}
+                      onClick={() => fetchServices(currentPage - 1)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '6px 12px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: paginationMeta.has_prev ? '#fff' : '#f1f5f9',
+                        color: paginationMeta.has_prev ? '#1e293b' : '#94a3b8',
+                        cursor: paginationMeta.has_prev ? 'pointer' : 'not-allowed',
+                        fontWeight: '600'
+                      }}
+                    >
+                      <ChevronLeft size={16} /> Trước
+                    </button>
+
+                    <span style={{ padding: '0 8px', fontWeight: '700', color: '#0f172a' }}>
+                      Trang {currentPage} / {paginationMeta.total_pages}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!paginationMeta.has_next}
+                      onClick={() => fetchServices(currentPage + 1)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '6px 12px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: paginationMeta.has_next ? '#fff' : '#f1f5f9',
+                        color: paginationMeta.has_next ? '#1e293b' : '#94a3b8',
+                        cursor: paginationMeta.has_next ? 'pointer' : 'not-allowed',
+                        fontWeight: '600'
+                      }}
+                    >
+                      Sau <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>

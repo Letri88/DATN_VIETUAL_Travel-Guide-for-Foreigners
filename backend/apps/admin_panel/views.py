@@ -1,3 +1,4 @@
+import math
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -138,8 +139,8 @@ class ProviderVerificationActionView(APIView):
 class AdminServiceModerationListView(APIView):
     """
     GET /api/admin/services/
-    Lấy danh sách dịch vụ với bộ lọc: status, service_type, search.
-    Kèm thống kê số lượng bài đăng theo từng trạng thái (counts).
+    Lấy danh sách dịch vụ với bộ lọc: status, service_type, search, pagination.
+    Kèm thống kê số lượng bài đăng theo từng trạng thái (counts) phản ánh linh hoạt theo loại hình.
     """
     permission_classes = [IsAdmin]
 
@@ -152,11 +153,16 @@ class AdminServiceModerationListView(APIView):
             'provider', 'provider__user', 'category', 'region'
         ).prefetch_related('media_files')
 
+        # Điểm tinh chỉnh 2: Tính counts linh hoạt theo service_type (nếu có chọn loại hình cụ thể)
+        type_filter = {}
+        if service_type:
+            type_filter['service_type'] = service_type.lower()
+
         counts = {
-            'all': Service.objects.count(),
-            'pending_review': Service.objects.filter(status=ServiceStatus.PENDING_REVIEW).count(),
-            'published': Service.objects.filter(status=ServiceStatus.PUBLISHED).count(),
-            'rejected': Service.objects.filter(status=ServiceStatus.REJECTED).count(),
+            'all': Service.objects.filter(**type_filter).count(),
+            'pending_review': Service.objects.filter(status=ServiceStatus.PENDING_REVIEW, **type_filter).count(),
+            'published': Service.objects.filter(status=ServiceStatus.PUBLISHED, **type_filter).count(),
+            'rejected': Service.objects.filter(status=ServiceStatus.REJECTED, **type_filter).count(),
         }
 
         qs = base_qs
@@ -176,9 +182,35 @@ class AdminServiceModerationListView(APIView):
 
         qs = qs.order_by('-created_at')
 
-        serializer = AdminServiceListSerializer(qs, many=True)
+        # Điểm tinh chỉnh 3: Hỗ trợ phân trang chuẩn Pagination
+        total_items = qs.count()
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(100, max(1, int(request.query_params.get('page_size', 15))))
+        except (ValueError, TypeError):
+            page_size = 15
+
+        total_pages = max(1, math.ceil(total_items / page_size)) if total_items > 0 else 1
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+
+        paged_qs = qs[start_idx:end_idx]
+        serializer = AdminServiceListSerializer(paged_qs, many=True)
+
         return Response({
             'counts': counts,
+            'pagination': {
+                'page': page,
+                'page_size': page_size,
+                'total_items': total_items,
+                'total_pages': total_pages,
+                'has_next': page < total_pages,
+                'has_prev': page > 1,
+            },
             'results': serializer.data
         }, status=status.HTTP_200_OK)
 
@@ -203,7 +235,7 @@ class AdminServiceModerationDetailView(APIView):
 class AdminServiceApproveView(APIView):
     """
     POST /api/admin/services/<int:pk>/approve/
-    Phê duyệt dịch vụ: status -> 'published', xoá rejection_reason.
+    Phê duyệt / Xuất bản dịch vụ: status -> 'published', xoá rejection_reason.
     """
     permission_classes = [IsAdmin]
 
@@ -224,7 +256,7 @@ class AdminServiceApproveView(APIView):
 class AdminServiceRejectView(APIView):
     """
     POST /api/admin/services/<int:pk>/reject/
-    Từ chối dịch vụ: status -> 'rejected', cập nhật rejection_reason.
+    Từ chối hoặc Thu hồi / Gỡ bài đăng: status -> 'rejected', cập nhật rejection_reason.
     Bắt buộc lý do từ chối tối thiểu 5 ký tự.
     """
     permission_classes = [IsAdmin]
@@ -235,13 +267,15 @@ class AdminServiceRejectView(APIView):
         serializer.is_valid(raise_exception=True)
         
         reason = serializer.validated_data['rejection_reason']
+        old_status = service.status
         service.status = ServiceStatus.REJECTED
         service.rejection_reason = reason
         service.save(update_fields=['status', 'rejection_reason', 'updated_at'])
-        
+
+        action_text = "thu hồi / gỡ bỏ" if old_status == ServiceStatus.PUBLISHED else "từ chối phê duyệt"
         return Response({
             'success': True,
-            'message': f"Dịch vụ '{service.title}' đã bị từ chối phê duyệt.",
+            'message': f"Dịch vụ '{service.title}' đã được {action_text}.",
             'service_id': service.id,
             'status': service.status,
             'rejection_reason': service.rejection_reason

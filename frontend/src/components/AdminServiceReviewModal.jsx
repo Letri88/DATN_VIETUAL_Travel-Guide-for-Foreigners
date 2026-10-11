@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   X, CheckCircle, XCircle, MapPin, Calendar, Users, DollarSign, 
   Building2, Mail, Phone, ShieldCheck, Car, Home, Smartphone, Briefcase, 
-  Compass, AlertTriangle, Eye, Check, Info, FileText
+  Compass, AlertTriangle, Eye, Check, Info, FileText, RotateCcw, AlertOctagon, Edit3
 } from 'lucide-react';
 import TourRouteMap from './TourRouteMap';
 
@@ -26,7 +26,7 @@ export default function AdminServiceReviewModal({
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showRejectForm, setShowRejectForm] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState('');
+  const [rejectionReason, setRejectionReason] = useState(service.rejection_reason || '');
 
   const typeConfig = SERVICE_TYPE_CONFIG[service.service_type] || {
     label: service.service_type,
@@ -53,7 +53,7 @@ export default function AdminServiceReviewModal({
 
   const handleConfirmReject = () => {
     if (!rejectionReason.trim() || rejectionReason.trim().length < 5) {
-      alert('Vui lòng nhập lý do từ chối cụ thể (tối thiểu 5 ký tự).');
+      alert('Vui lòng nhập lý do cụ thể (tối thiểu 5 ký tự).');
       return;
     }
     onReject(service.id, rejectionReason.trim());
@@ -61,6 +61,11 @@ export default function AdminServiceReviewModal({
   };
 
   const extra = service.listing_detail?.extra_attributes || {};
+
+  // Xác định trạng thái hiện tại
+  const isPublished = service.status === 'published';
+  const isRejected = service.status === 'rejected';
+  const isPending = service.status === 'pending_review';
 
   return (
     <div style={{
@@ -116,10 +121,10 @@ export default function AdminServiceReviewModal({
               borderRadius: '20px',
               fontSize: '12px',
               fontWeight: '600',
-              backgroundColor: service.status === 'published' ? '#dcfce7' : (service.status === 'rejected' ? '#fee2e2' : '#fef3c7'),
-              color: service.status === 'published' ? '#166534' : (service.status === 'rejected' ? '#991b1b' : '#92400e')
+              backgroundColor: isPublished ? '#dcfce7' : (isRejected ? '#fee2e2' : '#fef3c7'),
+              color: isPublished ? '#166534' : (isRejected ? '#991b1b' : '#92400e')
             }}>
-              {service.status === 'published' ? '● Đã xuất bản' : (service.status === 'rejected' ? '● Bị từ chối' : '⏳ Chờ duyệt')}
+              {isPublished ? '● Đã xuất bản' : (isRejected ? '● Bị từ chối' : '⏳ Chờ duyệt')}
             </span>
 
             <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '700', color: '#0f172a' }}>
@@ -151,7 +156,7 @@ export default function AdminServiceReviewModal({
           gap: '24px'
         }}>
           {/* LÝ DO TỪ CHỐI CŨ (NẾU ĐANG BỊ TỪ CHỐI) */}
-          {service.status === 'rejected' && service.rejection_reason && (
+          {isRejected && service.rejection_reason && (
             <div style={{
               backgroundColor: '#fef2f2',
               border: '1px solid #fecaca',
@@ -170,6 +175,25 @@ export default function AdminServiceReviewModal({
                   {service.rejection_reason}
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* BANNER THÔNG BÁO NẾU ĐÃ XUẤT BẢN */}
+          {isPublished && (
+            <div style={{
+              backgroundColor: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              borderRadius: '10px',
+              padding: '12px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              fontSize: '13px',
+              color: '#166534',
+              fontWeight: '600'
+            }}>
+              <CheckCircle size={18} color="#16a34a" />
+              Dịch vụ này hiện đang được xuất bản công khai và hiển thị trực tiếp cho khách du lịch nước ngoài.
             </div>
           )}
 
@@ -451,7 +475,7 @@ export default function AdminServiceReviewModal({
             </div>
           )}
 
-          {/* POPUP NHẬP LÝ DO TỪ CHỐI */}
+          {/* POPUP NHẬP LÝ DO TỪ CHỐI / THU HỒI */}
           {showRejectForm && (
             <div style={{
               backgroundColor: '#fef2f2',
@@ -461,11 +485,15 @@ export default function AdminServiceReviewModal({
               animation: 'fadeIn 0.15s ease-out'
             }}>
               <h4 style={{ margin: '0 0 8px 0', color: '#991b1b', fontSize: '14px', fontWeight: '700' }}>
-                Lý do từ chối bài đăng này (Bắt buộc tối thiểu 5 ký tự):
+                {isPublished 
+                  ? '⚠️ Lý do thu hồi / gỡ bỏ bài đăng vi phạm (Bắt buộc tối thiểu 5 ký tự):'
+                  : 'Lý do từ chối bài đăng này (Bắt buộc tối thiểu 5 ký tự):'}
               </h4>
               <textarea
                 rows={3}
-                placeholder="Nhập lý do chi tiết để Provider biết cần chỉnh sửa gì (VD: Hình ảnh bị mờ, thông số xe chưa chính xác, giá niêm yết không rõ ràng...)"
+                placeholder={isPublished 
+                  ? "Nhập lý do cụ thể vì sao thu hồi bài đăng (VD: Nhận được phản ánh dịch vụ không đúng cam kết, vi phạm chính sách...)"
+                  : "Nhập lý do chi tiết để Provider biết cần chỉnh sửa gì (VD: Hình ảnh bị mờ, thông số xe chưa chính xác, giá niêm yết không rõ ràng...)"}
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 style={{
@@ -479,15 +507,20 @@ export default function AdminServiceReviewModal({
                 }}
               />
 
-              {/* Gợi ý lý do nhanh */}
+              {/* Gợi ý lý do nhanh theo ngữ cảnh */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
                 <span style={{ fontSize: '12px', color: '#7f1d1d', fontWeight: '600' }}>Gợi ý nhanh:</span>
-                {[
+                {(isPublished ? [
+                  'Nhận được phản ánh dịch vụ sai thực tế',
+                  'Dịch vụ tạm ngừng cung cấp / nhà xe đã hết xe',
+                  'Thông tin giấy tờ pháp lý cần xác minh lại',
+                  'Vi phạm quy chuẩn nội dung sàn Vietual'
+                ] : [
                   'Hình ảnh mờ hoặc không đúng thực tế',
                   'Thông số phương tiện / dịch vụ còn thiếu sót',
                   'Giá niêm yết chưa phù hợp với quy chuẩn sàn',
                   'Lộ trình và địa điểm chưa rõ ràng'
-                ].map((sug, i) => (
+                ]).map((sug, i) => (
                   <button
                     key={i}
                     type="button"
@@ -539,14 +572,14 @@ export default function AdminServiceReviewModal({
                     cursor: actionLoading ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {actionLoading ? 'Đang xử lý...' : 'Xác nhận Từ chối'}
+                  {actionLoading ? 'Đang xử lý...' : (isPublished ? 'Xác nhận Thu hồi bài' : 'Xác nhận Từ chối')}
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* MODAL FOOTER ACTION BAR */}
+        {/* MODAL FOOTER ACTION BAR: ĐIỂM TINH CHỈNH 1 - NÚT BẤM THÍCH ỨNG THEO TRẠNG THÁI */}
         <div style={{
           padding: '16px 24px',
           borderTop: '1px solid #e2e8f0',
@@ -571,53 +604,136 @@ export default function AdminServiceReviewModal({
             Đóng
           </button>
 
-          <div style={{ display: 'flex', gap: '12px' }}>
-            {/* Nút từ chối */}
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={() => setShowRejectForm(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 20px',
-                borderRadius: '8px',
-                border: '1px solid #fecaca',
-                backgroundColor: '#fee2e2',
-                color: '#dc2626',
-                fontWeight: '700',
-                cursor: actionLoading ? 'not-allowed' : 'pointer',
-                transition: 'all 0.15s'
-              }}
-            >
-              <XCircle size={16} />
-              Từ chối bài đăng
-            </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {/* 1. KHI DỊCH VỤ ĐANG ĐƯỢC XUẤT BẢN (PUBLISHED): Chỉ hiện nút gỡ bài vi phạm */}
+            {isPublished && (
+              <>
+                <span style={{ fontSize: '13px', color: '#16a34a', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Check size={16} /> Đang hiển thị công khai
+                </span>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setShowRejectForm(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 20px',
+                    borderRadius: '8px',
+                    border: '1px solid #fecaca',
+                    backgroundColor: '#fee2e2',
+                    color: '#dc2626',
+                    fontWeight: '700',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <AlertOctagon size={16} />
+                  Thu hồi / Gỡ bài vi phạm
+                </button>
+              </>
+            )}
 
-            {/* Nút phê duyệt */}
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={() => onApprove(service.id)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 24px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: '#16a34a',
-                color: '#fff',
-                fontWeight: '700',
-                cursor: actionLoading ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 6px -1px rgba(22, 163, 74, 0.25)',
-                transition: 'all 0.15s'
-              }}
-            >
-              <CheckCircle size={16} />
-              {actionLoading ? 'Đang lưu...' : 'Phê duyệt & Xuất bản'}
-            </button>
+            {/* 2. KHI DỊCH VỤ ĐANG CHỜ DUYỆT (PENDING_REVIEW): Hiện cả Từ chối và Phê duyệt */}
+            {isPending && (
+              <>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setShowRejectForm(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 20px',
+                    borderRadius: '8px',
+                    border: '1px solid #fecaca',
+                    backgroundColor: '#fee2e2',
+                    color: '#dc2626',
+                    fontWeight: '700',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <XCircle size={16} />
+                  Từ chối bài đăng
+                </button>
+
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => onApprove(service.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 24px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#16a34a',
+                    color: '#fff',
+                    fontWeight: '700',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    boxShadow: '0 4px 6px -1px rgba(22, 163, 74, 0.25)',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <CheckCircle size={16} />
+                  {actionLoading ? 'Đang lưu...' : 'Phê duyệt & Xuất bản'}
+                </button>
+              </>
+            )}
+
+            {/* 3. KHI DỊCH VỤ ĐÃ BỊ TỪ CHỐI (REJECTED): Cho phép sửa lý do hoặc Xét duyệt lại */}
+            {isRejected && (
+              <>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setShowRejectForm(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 18px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#475569',
+                    fontWeight: '600',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <Edit3 size={15} />
+                  Chỉnh sửa lý do từ chối
+                </button>
+
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => onApprove(service.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 24px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#16a34a',
+                    color: '#fff',
+                    fontWeight: '700',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    boxShadow: '0 4px 6px -1px rgba(22, 163, 74, 0.25)',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  {actionLoading ? 'Đang lưu...' : 'Xem xét lại & Xuất bản'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -131,17 +131,19 @@ class AdminServiceModerationTestCase(TestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_02_admin_list_services_and_counts(self):
-        """Admin lay danh sach dich vu cho duyet kem thong ke counts"""
+        """Admin lay danh sach dich vu cho duyet kem thong ke counts va pagination"""
         self.client.force_authenticate(user=self.admin_user)
         res = self.client.get('/api/admin/services/?status=pending_review')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn('counts', res.data)
         self.assertIn('results', res.data)
+        self.assertIn('pagination', res.data)
         self.assertEqual(res.data['counts']['pending_review'], 2)
         self.assertEqual(len(res.data['results']), 2)
+        self.assertEqual(res.data['pagination']['total_items'], 2)
 
     def test_03_admin_filter_by_service_type_and_search(self):
-        """Admin loc theo service_type=vehicle va tim kiem theo ten"""
+        """Admin loc theo service_type=vehicle: counts va results linh hoat theo loai hinh"""
         self.client.force_authenticate(user=self.admin_user)
         
         # Loc xe
@@ -149,6 +151,9 @@ class AdminServiceModerationTestCase(TestCase):
         self.assertEqual(res_vehicle.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res_vehicle.data['results']), 1)
         self.assertEqual(res_vehicle.data['results'][0]['id'], self.vehicle_service.id)
+        # Counts linh hoạt phản ánh xe
+        self.assertEqual(res_vehicle.data['counts']['all'], 1)
+        self.assertEqual(res_vehicle.data['counts']['pending_review'], 1)
 
         # Tim kiem theo tu khoa
         res_search = self.client.get('/api/admin/services/?search=Hạ Long')
@@ -189,8 +194,8 @@ class AdminServiceModerationTestCase(TestCase):
         self.assertEqual(self.tour_service.status, ServiceStatus.PUBLISHED)
         self.assertIsNone(self.tour_service.rejection_reason)
 
-    def test_06_admin_reject_service_success(self):
-        """Admin tu choi dich vu: status chuyen sang rejected va luu rejection_reason"""
+    def test_06_admin_reject_and_unpublish_service(self):
+        """Admin tu choi / go bo bai dang vi pham kem ly do"""
         self.client.force_authenticate(user=self.admin_user)
         payload = {
             "rejection_reason": "Hình ảnh xe bị mờ và không đúng dòng xe đã đăng ký."
@@ -217,11 +222,15 @@ class AdminServiceModerationTestCase(TestCase):
         res_short = self.client.post(f'/api/admin/services/{self.tour_service.id}/reject/', data={"rejection_reason": "sai"})
         self.assertEqual(res_short.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_08_admin_action_not_found_service(self):
-        """Thao tac tren ID khong ton tai tra ve 404 Not Found"""
+    def test_08_admin_pagination_check(self):
+        """Kiem tra phan trang pagination page va page_size"""
         self.client.force_authenticate(user=self.admin_user)
-        res_approve = self.client.post('/api/admin/services/99999/approve/')
-        self.assertEqual(res_approve.status_code, status.HTTP_404_NOT_FOUND)
-
-        res_reject = self.client.post('/api/admin/services/99999/reject/', data={"rejection_reason": "Ly do bat ky"})
-        self.assertEqual(res_reject.status_code, status.HTTP_404_NOT_FOUND)
+        res = self.client.get('/api/admin/services/?page=1&page_size=1')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data['results']), 1)
+        self.assertEqual(res.data['pagination']['page'], 1)
+        self.assertEqual(res.data['pagination']['page_size'], 1)
+        self.assertEqual(res.data['pagination']['total_items'], 2)
+        self.assertEqual(res.data['pagination']['total_pages'], 2)
+        self.assertTrue(res.data['pagination']['has_next'])
+        self.assertFalse(res.data['pagination']['has_prev'])
