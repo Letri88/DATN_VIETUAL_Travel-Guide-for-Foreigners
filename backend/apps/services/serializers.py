@@ -155,3 +155,103 @@ class ServiceSerializer(serializers.ModelSerializer):
                 ServiceMedia.objects.create(service=instance, **media_item)
 
         return instance
+
+
+class PublicServiceListSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    region_name = serializers.CharField(source='region.name', read_only=True)
+    provider_business_name = serializers.CharField(source='provider.business_name', read_only=True)
+    primary_image = serializers.SerializerMethodField()
+    next_departure = serializers.SerializerMethodField()
+    seats_available = serializers.SerializerMethodField()
+    area_sqm = serializers.SerializerMethodField()
+    min_lease_months = serializers.SerializerMethodField()
+    extra_attributes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Service
+        fields = [
+            'id', 'service_type', 'title', 'price', 'description',
+            'primary_image', 'region', 'region_name',
+            'category', 'category_name',
+            'provider', 'provider_business_name',
+            'next_departure', 'seats_available',
+            'area_sqm', 'min_lease_months', 'extra_attributes',
+            'created_at'
+        ]
+
+    def get_primary_image(self, obj):
+        media = obj.media_files.order_by('order_index', 'id').first()
+        if media and media.file_url:
+            return media.file_url
+        fallbacks = {
+            ServiceType.TOUR: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80',
+            ServiceType.HOUSE: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
+            ServiceType.VEHICLE: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=800&q=80',
+            ServiceType.SIM: 'https://images.unsplash.com/photo-1563770660941-20978e870e26?auto=format&fit=crop&w=800&q=80',
+            ServiceType.JOB: 'https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?auto=format&fit=crop&w=800&q=80',
+        }
+        return fallbacks.get(obj.service_type, 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80')
+
+    def get_next_departure(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            from django.utils import timezone
+            dep = obj.tour_detail.departures.filter(
+                departure_date__gte=timezone.now().date(),
+                seats_available__gt=0
+            ).order_by('departure_date').first()
+            if dep:
+                return dep.departure_date.isoformat()
+        return None
+
+    def get_seats_available(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            from django.utils import timezone
+            from django.db.models import Sum
+            total = obj.tour_detail.departures.filter(
+                departure_date__gte=timezone.now().date(),
+                seats_available__gt=0
+            ).aggregate(total=Sum('seats_available'))['total']
+            return total or 0
+        return None
+
+    def get_area_sqm(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.area_sqm
+        return None
+
+    def get_min_lease_months(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.min_lease_months
+        return None
+
+    def get_extra_attributes(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.extra_attributes or {}
+        return {}
+
+
+class PublicServiceDetailSerializer(PublicServiceListSerializer):
+    media_files = ServiceMediaSerializer(many=True, read_only=True)
+    itinerary = serializers.SerializerMethodField()
+    departures = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Service
+        fields = PublicServiceListSerializer.Meta.fields + [
+            'media_files', 'itinerary', 'departures'
+        ]
+
+    def get_itinerary(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return obj.tour_detail.itinerary or []
+        return []
+
+    def get_departures(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            from django.utils import timezone
+            deps = obj.tour_detail.departures.filter(
+                departure_date__gte=timezone.now().date()
+            ).order_by('departure_date')
+            return TourDepartureSerializer(deps, many=True).data
+        return []

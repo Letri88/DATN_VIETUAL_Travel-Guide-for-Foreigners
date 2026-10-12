@@ -1,3 +1,6 @@
+from rest_framework.permissions import AllowAny
+from django.db.models import Q
+from django.core.paginator import Paginator
 import os
 import uuid
 from django.conf import settings
@@ -8,7 +11,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from django.db import transaction
 
 from .models import Service, ServiceType, ServiceStatus
-from .serializers import ServiceSerializer
+from .serializers import ServiceSerializer, PublicServiceListSerializer, PublicServiceDetailSerializer
 from apps.common.models import Category, Region
 from apps.users.permissions import IsProvider, IsOwnerProvider, IsApprovedForCategory, IsAdmin
 
@@ -192,3 +195,136 @@ class ProviderServiceDetailView(APIView):
             return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền thao tác."}, status=status.HTTP_404_NOT_FOUND)
         service.delete()
         return Response({"message": "Đã xóa dịch vụ thành công."}, status=status.HTTP_204_NO_CONTENT)
+
+
+class PublicServiceListView(APIView):
+    """
+    API Công khai: Xem danh sách dịch vụ đã được duyệt (status = published).
+    Hỗ trợ tìm kiếm, lọc theo loại hình, khu vực, khoảng giá và phân trang.
+    Không yêu cầu đăng nhập (AllowAny).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        service_type = request.query_params.get('service_type')
+        region_id = request.query_params.get('region_id')
+        category_id = request.query_params.get('category_id')
+        min_price = request.query_params.get('min_price')
+        max_price = request.query_params.get('max_price')
+        search_query = request.query_params.get('search') or request.query_params.get('q')
+        ordering = request.query_params.get('ordering', '-created_at')
+        page_number = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 12))
+
+        queryset = Service.objects.filter(
+            status=ServiceStatus.PUBLISHED
+        ).select_related(
+            'provider', 'category', 'region'
+        ).prefetch_related(
+            'media_files', 'tour_detail__departures'
+        )
+
+        if service_type and service_type.lower() != 'all':
+            queryset = queryset.filter(service_type=service_type.lower())
+
+        if region_id:
+            queryset = queryset.filter(region_id=region_id)
+
+        if category_id:
+            queryset = queryset.filter(category_id=category_id)
+
+        if min_price:
+            try:
+                queryset = queryset.filter(price__gte=float(min_price))
+            except ValueError:
+                pass
+
+        if max_price:
+            try:
+                queryset = queryset.filter(price__lte=float(max_price))
+            except ValueError:
+                pass
+
+        if search_query:
+            queryset = queryset.filter(
+                Q(title__icontains=search_query) |
+                Q(description__icontains=search_query) |
+                Q(region__name__icontains=search_query) |
+                Q(provider__business_name__icontains=search_query)
+            )
+
+        # Sắp xếp
+        valid_orderings = {
+            'price_asc': 'price',
+            'price_desc': '-price',
+            'newest': '-created_at',
+            'oldest': 'created_at',
+            'price': 'price',
+            '-price': '-price',
+            '-created_at': '-created_at'
+        }
+        order_field = valid_orderings.get(ordering, '-created_at')
+        queryset = queryset.order_by(order_field)
+
+        # Phân trang
+        paginator = Paginator(queryset, page_size)
+        try:
+            page_obj = paginator.page(page_number)
+        except Exception:
+            page_obj = paginator.page(1)
+            page_number = 1
+
+        serializer = PublicServiceListSerializer(page_obj.object_list, many=True)
+        return Response({
+            'count': paginator.count,
+            'total_pages': paginator.num_pages,
+            'current_page': page_number,
+            'page_size': page_size,
+            'results': serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class PublicServiceDetailView(APIView):
+    """
+    API Công khai: Xem chi tiết dịch vụ đã được xuất bản (status = published).
+    Không yêu cầu đăng nhập (AllowAny).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        try:
+            service = Service.objects.select_related(
+                'provider', 'category', 'region'
+            ).prefetch_related(
+                'media_files', 'tour_detail__departures'
+            ).get(pk=pk, status=ServiceStatus.PUBLISHED)
+        except Service.DoesNotExist:
+            return Response(
+                {"error": "Dịch vụ không tồn tại hoặc chưa được xuất bản công khai."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = PublicServiceDetailSerializer(service)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class PublicServiceMetaView(APIView):
+    """
+    API Công khai: Lấy danh sách danh mục (Category), khu vực (Region)
+    và danh sách loại hình dịch vụ phục vụ bộ lọc tìm kiếm trên Frontend.
+    Không yêu cầu đăng nhập (AllowAny).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        categories = Category.objects.all().values('id', 'name', 'service_type')
+        regions = Region.objects.all().values('id', 'name', 'province')
+        service_types = [
+            {'value': choice[0], 'label': choice[1]}
+            for choice in ServiceType.choices
+        ]
+        return Response({
+            'categories': list(categories),
+            'regions': list(regions),
+            'service_types': service_types
+        }, status=status.HTTP_200_OK)

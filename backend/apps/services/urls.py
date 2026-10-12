@@ -3,12 +3,20 @@ from .views import (
     ProviderServiceListCreateView, 
     ProviderServiceDetailView,
     ProviderServiceMetaView,
-    ServiceMediaUploadView
+    ServiceMediaUploadView,
+    PublicServiceListView,
+    PublicServiceDetailView,
+    PublicServiceMetaView
 )
 
 app_name = 'services'
 
 urlpatterns = [
+    # Public Services Endpoints (Dành cho người dùng / khách vãng lai)
+    path('public/services/meta/', PublicServiceMetaView.as_view(), name='public_services_meta'),
+    path('public/services/', PublicServiceListView.as_view(), name='public_services_list'),
+    path('public/services/<int:pk>/', PublicServiceDetailView.as_view(), name='public_service_detail'),
+
     # Meta endpoint for dropdowns (Categories, Regions, Service Types)
     path('provider/services/meta/', ProviderServiceMetaView.as_view(), name='provider_services_meta'),
 

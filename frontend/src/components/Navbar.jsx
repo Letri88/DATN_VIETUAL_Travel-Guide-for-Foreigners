@@ -43,6 +43,11 @@ export default function Navbar({ onOpenEmergency }) {
             </Link>
           </li>
           <li>
+            <Link to="/services" className={`nav-link ${location.pathname.startsWith('/services') ? 'active' : ''}`}>
+              {t('nav.services', 'Dịch vụ')}
+            </Link>
+          </li>
+          <li>
             <Link to="/chat" className={`nav-link ${location.pathname === '/chat' ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
               <Bot size={16} />
               <span>{t('nav.chat', 'Trợ lý AI')}</span>
