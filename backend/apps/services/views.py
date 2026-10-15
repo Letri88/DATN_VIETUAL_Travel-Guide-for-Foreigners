@@ -213,8 +213,17 @@ class PublicServiceListView(APIView):
         max_price = request.query_params.get('max_price')
         search_query = request.query_params.get('search') or request.query_params.get('q')
         ordering = request.query_params.get('ordering', '-created_at')
-        page_number = int(request.query_params.get('page', 1))
-        page_size = int(request.query_params.get('page_size', 12))
+
+        # Parse phân trang phòng vệ (Defensive parsing chống ValueError & DoS)
+        try:
+            page_number = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page_number = 1
+
+        try:
+            page_size = min(max(1, int(request.query_params.get('page_size', 12))), 50)
+        except (ValueError, TypeError):
+            page_size = 12
 
         queryset = Service.objects.filter(
             status=ServiceStatus.PUBLISHED
@@ -228,21 +237,31 @@ class PublicServiceListView(APIView):
             queryset = queryset.filter(service_type=service_type.lower())
 
         if region_id:
-            queryset = queryset.filter(region_id=region_id)
+            try:
+                queryset = queryset.filter(region_id=int(region_id))
+            except (ValueError, TypeError):
+                pass
 
         if category_id:
-            queryset = queryset.filter(category_id=category_id)
+            try:
+                queryset = queryset.filter(category_id=int(category_id))
+            except (ValueError, TypeError):
+                pass
 
         if min_price:
             try:
-                queryset = queryset.filter(price__gte=float(min_price))
-            except ValueError:
+                val = float(min_price)
+                if val >= 0:
+                    queryset = queryset.filter(price__gte=val)
+            except (ValueError, TypeError):
                 pass
 
         if max_price:
             try:
-                queryset = queryset.filter(price__lte=float(max_price))
-            except ValueError:
+                val = float(max_price)
+                if val >= 0:
+                    queryset = queryset.filter(price__lte=val)
+            except (ValueError, TypeError):
                 pass
 
         if search_query:
@@ -253,7 +272,7 @@ class PublicServiceListView(APIView):
                 Q(provider__business_name__icontains=search_query)
             )
 
-        # Sắp xếp
+        # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',
             'price_desc': '-price',
@@ -274,7 +293,8 @@ class PublicServiceListView(APIView):
             page_obj = paginator.page(1)
             page_number = 1
 
-        serializer = PublicServiceListSerializer(page_obj.object_list, many=True)
+        # Truyền context={'request': request} để serializer build absolute image URL
+        serializer = PublicServiceListSerializer(page_obj.object_list, many=True, context={'request': request})
         return Response({
             'count': paginator.count,
             'total_pages': paginator.num_pages,
@@ -304,7 +324,8 @@ class PublicServiceDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = PublicServiceDetailSerializer(service)
+        # Truyền context={'request': request} để serializer build absolute image URL & related services
+        serializer = PublicServiceDetailSerializer(service, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 

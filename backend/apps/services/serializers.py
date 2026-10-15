@@ -16,6 +16,18 @@ class ServiceMediaSerializer(serializers.ModelSerializer):
         model = ServiceMedia
         fields = ['id', 'media_type', 'file_url', 'thumbnail_url', 'duration_seconds', 'order_index']
 
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        request = self.context.get('request') if hasattr(self, 'context') else None
+        for field in ['file_url', 'thumbnail_url']:
+            val = ret.get(field)
+            if val and val.startswith('/'):
+                if request:
+                    ret[field] = request.build_absolute_uri(val)
+                else:
+                    ret[field] = f"http://localhost:8000{val}"
+        return ret
+
 
 class TourDepartureSerializer(serializers.ModelSerializer):
     seats_available = serializers.IntegerField(required=False, default=20)
@@ -181,9 +193,20 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
         ]
 
     def get_primary_image(self, obj):
-        media = obj.media_files.order_by('order_index', 'id').first()
-        if media and media.file_url:
-            return media.file_url
+        # 1. Tận dụng cache in-memory prefetched để khử triệt để N+1 query
+        media_list = list(obj.media_files.all()) if hasattr(obj, 'media_files') else []
+        file_url = None
+        if media_list:
+            file_url = media_list[0].file_url
+
+        if file_url:
+            request = self.context.get('request') if hasattr(self, 'context') else None
+            if file_url.startswith('/'):
+                if request:
+                    return request.build_absolute_uri(file_url)
+                return f"http://localhost:8000{file_url}"
+            return file_url
+
         fallbacks = {
             ServiceType.TOUR: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80',
             ServiceType.HOUSE: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
@@ -196,23 +219,22 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     def get_next_departure(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
             from django.utils import timezone
-            dep = obj.tour_detail.departures.filter(
-                departure_date__gte=timezone.now().date(),
-                seats_available__gt=0
-            ).order_by('departure_date').first()
-            if dep:
-                return dep.departure_date.isoformat()
+            today = timezone.now().date()
+            # Dùng cache in-memory thay vì query riêng biệt
+            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= today and d.seats_available > 0]
+            if deps:
+                deps.sort(key=lambda x: x.departure_date)
+                return deps[0].departure_date.isoformat()
         return None
 
     def get_seats_available(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
             from django.utils import timezone
-            from django.db.models import Sum
-            total = obj.tour_detail.departures.filter(
-                departure_date__gte=timezone.now().date(),
-                seats_available__gt=0
-            ).aggregate(total=Sum('seats_available'))['total']
-            return total or 0
+            today = timezone.now().date()
+            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= today and d.seats_available > 0]
+            if deps:
+                return sum(d.seats_available for d in deps)
+            return 0
         return None
 
     def get_area_sqm(self, obj):
@@ -235,11 +257,12 @@ class PublicServiceDetailSerializer(PublicServiceListSerializer):
     media_files = ServiceMediaSerializer(many=True, read_only=True)
     itinerary = serializers.SerializerMethodField()
     departures = serializers.SerializerMethodField()
+    related_services = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
         fields = PublicServiceListSerializer.Meta.fields + [
-            'media_files', 'itinerary', 'departures'
+            'media_files', 'itinerary', 'departures', 'related_services'
         ]
 
     def get_itinerary(self, obj):
@@ -250,8 +273,15 @@ class PublicServiceDetailSerializer(PublicServiceListSerializer):
     def get_departures(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
             from django.utils import timezone
-            deps = obj.tour_detail.departures.filter(
-                departure_date__gte=timezone.now().date()
-            ).order_by('departure_date')
+            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= timezone.now().date()]
+            deps.sort(key=lambda x: x.departure_date)
             return TourDepartureSerializer(deps, many=True).data
         return []
+
+    def get_related_services(self, obj):
+        # Trả về top 4 dịch vụ cùng loại hình hoặc khu vực để gợi ý
+        related_qs = Service.objects.filter(
+            status=ServiceStatus.PUBLISHED,
+            service_type=obj.service_type
+        ).exclude(pk=obj.pk).select_related('provider', 'category', 'region').prefetch_related('media_files')[:4]
+        return PublicServiceListSerializer(related_qs, many=True, context=self.context).data

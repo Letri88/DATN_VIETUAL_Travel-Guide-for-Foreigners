@@ -5,10 +5,10 @@ import {
   ArrowLeft, MapPin, Calendar, Users, CheckCircle2, ShieldCheck, 
   Clock, Share2, Tag, Compass, Home, Car, Smartphone, Briefcase, 
   MessageSquare, CreditCard, ChevronRight, RefreshCw, AlertCircle,
-  Sparkles, Check
+  Sparkles, Check, ArrowRight
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getPublicServiceDetail } from '../api/publicServices';
+import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -17,6 +17,26 @@ const CATEGORY_CONFIG = {
   vehicle: { name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
   sim: { name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
   job: { name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
+};
+
+const CATEGORY_FALLBACKS = {
+  tour: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80',
+  house: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
+  vehicle: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?auto=format&fit=crop&w=800&q=80',
+  sim: 'https://images.unsplash.com/photo-1563770660941-20978e870e26?auto=format&fit=crop&w=800&q=80',
+  job: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
+  default: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80'
+};
+
+const formatPrice = (price, serviceType) => {
+  if (price === undefined || price === null) return 'Liên hệ';
+  const num = Number(price);
+  if (isNaN(num)) return 'Liên hệ';
+  const formatted = num.toLocaleString('vi-VN') + ' đ';
+  if (serviceType === 'tour') return `${formatted} / khách`;
+  if (serviceType === 'house') return `${formatted} / tháng`;
+  if (serviceType === 'vehicle') return `${formatted} / ngày`;
+  return formatted;
 };
 
 export default function ServiceDetailPage() {
@@ -47,7 +67,8 @@ export default function ServiceDetailPage() {
         const data = await getPublicServiceDetail(id);
         if (isMounted) {
           setService(data);
-          setActiveImage(data.primary_image || '');
+          const fallback = CATEGORY_FALLBACKS[data.service_type] || CATEGORY_FALLBACKS.default;
+          setActiveImage(getMediaUrl(data.primary_image, fallback));
           if (data.service_type === 'tour' && data.departures && data.departures.length > 0) {
             setSelectedDeparture(data.departures[0]);
           }
@@ -105,6 +126,7 @@ export default function ServiceDetailPage() {
 
   const typeConf = CATEGORY_CONFIG[service.service_type] || CATEGORY_CONFIG.tour;
   const TypeIcon = typeConf.icon;
+  const fallbackImg = CATEGORY_FALLBACKS[service.service_type] || CATEGORY_FALLBACKS.default;
 
   const handleBookTour = () => {
     if (!isAuthenticated) {
@@ -121,184 +143,198 @@ export default function ServiceDetailPage() {
 
   const handleSendContact = (e) => {
     e.preventDefault();
-    if (!isAuthenticated) {
-      toast.info('Vui lòng đăng nhập để gửi yêu cầu liên hệ.');
-      navigate('/login', { state: { from: `/services/${id}` } });
-      return;
-    }
     if (!contactMessage.trim()) {
-      toast.error('Vui lòng nhập nội dung lời nhắn cần tư vấn.');
+      toast.warning('Vui lòng nhập nội dung cần tư vấn hoặc câu hỏi.');
       return;
     }
-    toast.success('Yêu cầu liên hệ của bạn đã được gửi trực tiếp tới nhà cung cấp!');
+    toast.success('Yêu cầu tư vấn của bạn đã được gửi thành công tới nhà cung cấp!');
     setIsContactModalOpen(false);
     setContactMessage('');
   };
 
+  const handleShare = () => {
+    if (navigator.share) {
+      navigator.share({
+        title: service.title,
+        text: `Khám phá dịch vụ ${service.title} trên Vietual!`,
+        url: window.location.href,
+      }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(window.location.href);
+      toast.success('Đã sao chép liên kết vào bộ nhớ tạm!');
+    }
+  };
+
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', padding: '30px 20px 80px' }}>
-      <div className="container" style={{ maxWidth: '1180px', margin: '0 auto' }}>
+      <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
         
-        {/* BREADCRUMB & NÚT QUAY LẠI */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '20px',
-          fontSize: '13.5px',
-          color: '#64748b'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>Trang chủ</Link>
-            <ChevronRight size={14} />
-            <Link to="/services" style={{ color: '#64748b', textDecoration: 'none' }}>Dịch vụ</Link>
-            <ChevronRight size={14} />
-            <span style={{ color: '#0284c7', fontWeight: '600' }}>{typeConf.name}</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/services')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 14px',
-              backgroundColor: '#ffffff',
-              border: '1px solid #cbd5e1',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: '600',
-              color: '#334155',
-              cursor: 'pointer'
-            }}
-          >
-            <ArrowLeft size={15} /> Tất cả dịch vụ
-          </button>
-        </div>
-
-        {/* TIÊU ĐỀ & TAGS HEADER */}
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 12px',
-              borderRadius: '20px',
-              backgroundColor: typeConf.bg,
-              color: typeConf.color,
-              fontSize: '12.5px',
-              fontWeight: '700'
-            }}>
-              <TypeIcon size={15} /> {typeConf.name}
-            </span>
-
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '5px 12px',
-              borderRadius: '20px',
-              backgroundColor: '#f1f5f9',
-              color: '#475569',
-              fontSize: '12.5px',
-              fontWeight: '600'
-            }}>
-              <MapPin size={13} color="#0284c7" /> {service.region_name || 'Toàn quốc'}
-            </span>
-
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 10px',
-              borderRadius: '20px',
-              backgroundColor: '#dcfce7',
-              color: '#166534',
-              fontSize: '12px',
-              fontWeight: '700'
-            }}>
-              <ShieldCheck size={14} /> Đã kiểm duyệt
-            </span>
-          </div>
-
-          <h1 style={{
-            margin: '0 0 10px',
-            fontSize: '2rem',
-            fontWeight: '800',
-            color: '#0f172a',
-            lineHeight: 1.3
-          }}>
+        {/* BREADCRUMB NAVIGATION */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', marginBottom: '24px' }}>
+          <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>Trang chủ</Link>
+          <ChevronRight size={14} />
+          <Link to="/services" style={{ color: '#64748b', textDecoration: 'none' }}>Dịch vụ</Link>
+          <ChevronRight size={14} />
+          <Link to={`/services?type=${service.service_type}`} style={{ color: '#0284c7', textDecoration: 'none', fontWeight: '600' }}>
+            {typeConf.name}
+          </Link>
+          <ChevronRight size={14} />
+          <span style={{ color: '#0f172a', fontWeight: '600', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {service.title}
-          </h1>
-
-          <div style={{ fontSize: '13px', color: '#64748b' }}>
-            Cung cấp bởi: <strong style={{ color: '#0f172a' }}>{service.provider_business_name}</strong> • Ngày đăng: {new Date(service.created_at).toLocaleDateString('vi-VN')}
-          </div>
+          </span>
         </div>
 
-        {/* KHUNG MEDIA GALLERY */}
+        {/* HEADER TIEU DE VA TAC VU */}
         <div style={{
           backgroundColor: '#ffffff',
           borderRadius: '16px',
-          overflow: 'hidden',
+          padding: '28px',
           border: '1px solid #e2e8f0',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.04)',
-          marginBottom: '32px'
+          marginBottom: '28px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
         }}>
-          {/* Ảnh chính to */}
-          <div style={{ height: '440px', backgroundColor: '#0f172a', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <img
-              src={activeImage || service.primary_image}
-              alt={service.title}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '4px 12px',
+                borderRadius: '20px',
+                backgroundColor: typeConf.bg,
+                color: typeConf.color,
+                fontSize: '13px',
+                fontWeight: '700'
+              }}>
+                <TypeIcon size={14} /> {typeConf.name}
+              </span>
+
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '4px 12px',
+                borderRadius: '20px',
+                backgroundColor: '#ecfdf5',
+                color: '#059669',
+                fontSize: '13px',
+                fontWeight: '600'
+              }}>
+                <ShieldCheck size={14} /> Đã kiểm duyệt
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#475569',
+                fontSize: '13.5px',
+                fontWeight: '600',
+                cursor: 'pointer'
+              }}
+            >
+              <Share2 size={15} /> Chia sẻ
+            </button>
           </div>
 
-          {/* Dải ảnh thumbnails nhỏ */}
-          {service.media_files && service.media_files.length > 1 && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '14px 18px',
-              overflowX: 'auto',
-              backgroundColor: '#ffffff',
-              borderTop: '1px solid #f1f5f9'
-            }}>
-              {service.media_files.map((m, idx) => (
-                <img
-                  key={m.id || idx}
-                  src={m.file_url}
-                  alt={`Thumbnail ${idx}`}
-                  onClick={() => setActiveImage(m.file_url)}
-                  style={{
-                    width: '74px',
-                    height: '56px',
-                    borderRadius: '8px',
-                    objectFit: 'cover',
-                    cursor: 'pointer',
-                    border: activeImage === m.file_url ? '2px solid #0284c7' : '1px solid #e2e8f0',
-                    opacity: activeImage === m.file_url ? 1 : 0.75,
-                    transition: 'all 0.15s ease'
-                  }}
-                />
-              ))}
+          <h1 style={{ fontSize: '26px', fontWeight: '800', color: '#0f172a', margin: '0 0 16px', lineHeight: 1.35 }}>
+            {service.title}
+          </h1>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '20px', fontSize: '13.5px', color: '#64748b' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <CheckCircle2 size={16} color="#0284c7" />
+              <strong style={{ color: '#1e293b' }}>{service.provider_business_name}</strong>
             </div>
-          )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <MapPin size={16} color="#ef4444" />
+              <span>{service.region_name || 'Toàn quốc'}</span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Clock size={16} color="#64748b" />
+              <span>Đăng ngày {new Date(service.created_at).toLocaleDateString('vi-VN')}</span>
+            </div>
+          </div>
         </div>
 
-        {/* 2 CỘT CHÍNH: NỘI DUNG CHI TIẾT (TRÁI) & KHUNG ĐẶT CHỖ (PHẢI) */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 360px',
-          gap: '32px',
-          alignItems: 'start'
-        }}>
-          {/* CỘT TRÁI: NỘI DUNG CHI TIẾT */}
+        {/* BO CUC 2 COT: BEN TRAI LA GALLERY VA CHI TIET, BEN PHAI LA STICKY BOOKING */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: '32px', alignItems: 'start' }}>
+          
+          {/* COT TRAI: NOI DUNG CHI TIET */}
           <div>
-            {/* 1. MÔ TẢ TỔNG QUAN */}
+            
+            {/* GALLERY ANH */}
+            <div style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              padding: '16px',
+              border: '1px solid #e2e8f0',
+              marginBottom: '28px'
+            }}>
+              {/* Anh lon dang active */}
+              <div style={{ height: '420px', borderRadius: '12px', overflow: 'hidden', backgroundColor: '#f1f5f9', position: 'relative' }}>
+                <img
+                  src={activeImage || fallbackImg}
+                  alt={service.title}
+                  onError={(e) => {
+                    if (e.target.src !== fallbackImg) {
+                      e.target.src = fallbackImg;
+                    }
+                  }}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              </div>
+
+              {/* Danh sach thumbnails anh */}
+              {service.media_files && service.media_files.length > 1 && (
+                <div style={{ display: 'flex', gap: '10px', marginTop: '14px', overflowX: 'auto', paddingBottom: '4px' }}>
+                  {service.media_files.map((med, idx) => {
+                    const thumbUrl = getMediaUrl(med.thumbnail_url || med.file_url, fallbackImg);
+                    const isSelected = activeImage === getMediaUrl(med.file_url, fallbackImg);
+                    return (
+                      <div
+                        key={med.id || idx}
+                        onClick={() => setActiveImage(getMediaUrl(med.file_url, fallbackImg))}
+                        style={{
+                          width: '85px',
+                          height: '65px',
+                          borderRadius: '8px',
+                          overflow: 'hidden',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          border: isSelected ? '2px solid #0284c7' : '2px solid transparent',
+                          opacity: isSelected ? 1 : 0.7,
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <img
+                          src={thumbUrl}
+                          alt=""
+                          onError={(e) => {
+                            if (e.target.src !== fallbackImg) {
+                              e.target.src = fallbackImg;
+                            }
+                          }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 1. MO TA TONG QUAN */}
             <div style={{
               backgroundColor: '#ffffff',
               borderRadius: '16px',
@@ -319,7 +355,7 @@ export default function ServiceDetailPage() {
               </div>
             </div>
 
-            {/* 2. KHỐI TOUR: LỊCH TRÌNH VÀ LỊCH KHỞI HÀNH */}
+            {/* 2. KHOI TOUR: LICH TRINH VA LICH KHOI HANH */}
             {service.service_type === 'tour' && (
               <div style={{
                 backgroundColor: '#ffffff',
@@ -336,7 +372,6 @@ export default function ServiceDetailPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     {service.itinerary.map((step, idx) => (
                       <div key={idx} style={{ display: 'flex', gap: '16px', position: 'relative' }}>
-                        {/* Timeline Icon */}
                         <div style={{
                           width: '36px',
                           height: '36px',
@@ -370,7 +405,7 @@ export default function ServiceDetailPage() {
                   </p>
                 )}
 
-                {/* BẢNG CHỌN NGÀY KHỞI HÀNH */}
+                {/* BANG CHON NGAY KHOI HANH */}
                 <h3 style={{ margin: '32px 0 16px', fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
                   Lịch khởi hành sắp tới & Số chỗ còn trống
                 </h3>
@@ -397,7 +432,7 @@ export default function ServiceDetailPage() {
                           }}
                         >
                           <div style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>
-                            📅 {new Date(dep.departure_date).toLocaleDateString('vi-VN')}
+                            🗓 {new Date(dep.departure_date).toLocaleDateString('vi-VN')}
                           </div>
                           <div style={{ fontSize: '12.5px', color: dep.seats_available > 0 ? '#166534' : '#dc2626', fontWeight: '600' }}>
                             {dep.seats_available > 0 ? `Còn ${dep.seats_available} chỗ` : 'Đã hết chỗ'}
@@ -414,7 +449,7 @@ export default function ServiceDetailPage() {
               </div>
             )}
 
-            {/* 3. KHỐI NHÀ Ở (HOUSE SPECS) */}
+            {/* 3. KHOI NHA O (HOUSE SPECS) */}
             {service.service_type === 'house' && (
               <div style={{
                 backgroundColor: '#ffffff',
@@ -441,7 +476,7 @@ export default function ServiceDetailPage() {
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
                     <div style={{ fontSize: '12px', color: '#64748b' }}>Hạn thuê tối thiểu</div>
                     <div style={{ fontSize: '17px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
-                      ⏳ {service.min_lease_months ? `${service.min_lease_months} tháng` : 'Thỏa thuận'}
+                      🗓 {service.min_lease_months ? `${service.min_lease_months} tháng` : 'Thỏa thuận'}
                     </div>
                   </div>
                 </div>
@@ -473,7 +508,7 @@ export default function ServiceDetailPage() {
               </div>
             )}
 
-            {/* 4. KHỐI THUỘC TÍNH PHƯƠNG TIỆN, SIM, VIỆC LÀM */}
+            {/* 4. KHOI THUOC TINH PHUONG TIEN, SIM, VIEC LAM */}
             {['vehicle', 'sim', 'job'].includes(service.service_type) && service.extra_attributes && (
               <div style={{
                 backgroundColor: '#ffffff',
@@ -499,7 +534,7 @@ export default function ServiceDetailPage() {
             )}
           </div>
 
-          {/* CỘT PHẢI: STICKY BOOKING / CONTACT CARD */}
+          {/* COT PHAI: STICKY BOOKING / CONTACT CARD */}
           <div style={{ position: 'sticky', top: '100px' }}>
             <div style={{
               backgroundColor: '#ffffff',
@@ -508,20 +543,20 @@ export default function ServiceDetailPage() {
               border: '1px solid #e2e8f0',
               boxShadow: '0 8px 30px rgba(0, 0, 0, 0.06)'
             }}>
-              {/* GIÁ NIÊM YẾT */}
+              {/* GIA NIEM YET */}
               <div style={{ marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ fontSize: '12px', color: '#64748b', textTransform: 'uppercase', fontWeight: '700' }}>
                   Giá niêm yết chính thức
                 </span>
                 <div style={{ fontSize: '26px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
-                  {Number(service.price).toLocaleString('vi-VN')} ₫
+                  {Number(service.price).toLocaleString('vi-VN')} đ
                   <span style={{ fontSize: '14px', fontWeight: '500', color: '#64748b', marginLeft: '6px' }}>
                     {service.service_type === 'tour' ? '/ khách' : (service.service_type === 'house' ? '/ tháng' : '')}
                   </span>
                 </div>
               </div>
 
-              {/* HỘP ĐỐI TÁC CUNG CẤP */}
+              {/* HOP DOI TAC CUNG CAP */}
               <div style={{
                 backgroundColor: '#f8fafc',
                 borderRadius: '12px',
@@ -538,7 +573,7 @@ export default function ServiceDetailPage() {
                 </div>
               </div>
 
-              {/* NÚT HÀNH ĐỘNG TÙY THEO LOẠI DỊCH VỤ */}
+              {/* NUT HANH DONG TUY THEO LOAI DICH VU */}
               {service.service_type === 'tour' ? (
                 <div>
                   <div style={{ marginBottom: '16px' }}>
@@ -616,7 +651,7 @@ export default function ServiceDetailPage() {
                 </button>
               )}
 
-              {/* CAM KẾT SÀN */}
+              {/* CAM KET SAN */}
               <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: '#64748b' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <ShieldCheck size={14} color="#059669" /> Đảm bảo nội dung đã kiểm duyệt chính xác
@@ -632,7 +667,140 @@ export default function ServiceDetailPage() {
           </div>
         </div>
 
-        {/* MODAL LIÊN HỆ DÀNH CHO LISTING (HOUSE, VEHICLE, SIM, JOB) */}
+        {/* 5. KHOI DICH VU TUONG TU (RELATED SERVICES) */}
+        {service.related_services && service.related_services.length > 0 && (
+          <div style={{ marginTop: '50px', paddingTop: '36px', borderTop: '2px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+              <div>
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: '#0284c7',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  marginBottom: '4px'
+                }}>
+                  <Sparkles size={15} /> Gợi ý cùng danh mục
+                </div>
+                <h2 style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+                  Dịch vụ tương tự bạn có thể quan tâm
+                </h2>
+              </div>
+              <Link
+                to={`/services?type=${service.service_type}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: '#0284c7',
+                  fontWeight: '700',
+                  fontSize: '14px',
+                  textDecoration: 'none'
+                }}
+              >
+                Xem tất cả <ArrowRight size={16} />
+              </Link>
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: '22px'
+            }}>
+              {service.related_services.map((rel) => {
+                const relFallback = CATEGORY_FALLBACKS[rel.service_type] || CATEGORY_FALLBACKS.default;
+                const relImg = getMediaUrl(rel.primary_image, relFallback);
+                return (
+                  <div
+                    key={rel.id}
+                    onClick={() => {
+                      navigate(`/services/${rel.id}`);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: '14px',
+                      overflow: 'hidden',
+                      border: '1px solid #e2e8f0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.03)'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = 'translateY(-4px)';
+                      e.currentTarget.style.boxShadow = '0 10px 20px rgba(0,0,0,0.08)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = 'translateY(0)';
+                      e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.03)';
+                    }}
+                  >
+                    <div style={{ height: '160px', position: 'relative', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                      <img
+                        src={relImg}
+                        alt={rel.title}
+                        onError={(e) => {
+                          if (e.target.src !== relFallback) e.target.src = relFallback;
+                        }}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                      <div style={{
+                        position: 'absolute',
+                        bottom: '8px',
+                        left: '10px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                        color: '#ffffff',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        backdropFilter: 'blur(4px)'
+                      }}>
+                        <MapPin size={11} color="#38bdf8" />
+                        <span>{rel.region_name || 'Toàn quốc'}</span>
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                      <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: '600', marginBottom: '4px' }}>
+                        {rel.provider_business_name}
+                      </div>
+                      <h4 style={{
+                        margin: '0 0 10px',
+                        fontSize: '14.5px',
+                        fontWeight: '700',
+                        color: '#0f172a',
+                        lineHeight: 1.35,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden'
+                      }}>
+                        {rel.title}
+                      </h4>
+                      <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
+                        <div style={{ fontSize: '14.5px', fontWeight: '800', color: '#0284c7' }}>
+                          {formatPrice(rel.price, rel.service_type)}
+                        </div>
+                        <span style={{ fontSize: '12px', color: '#0284c7', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          Xem <ChevronRight size={13} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* MODAL LIEN HE DANH CHO LISTING (HOUSE, VEHICLE, SIM, JOB) */}
         {isContactModalOpen && (
           <div style={{
             position: 'fixed',
@@ -698,6 +866,7 @@ export default function ServiceDetailPage() {
                   >
                     Hủy bỏ
                   </button>
+
                   <button
                     type="submit"
                     style={{

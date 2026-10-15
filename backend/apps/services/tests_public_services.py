@@ -173,3 +173,65 @@ class PublicServicesApiTests(TestCase):
         self.assertIn('categories', data)
         self.assertIn('regions', data)
         self.assertIn('service_types', data)
+
+    def test_public_service_detail_related_services(self):
+        """Kiem tra tra ve danh sach dich vu tuong tu cung loai hinh"""
+        # Tao them 1 tour published khac
+        tour_published_2 = Service.objects.create(
+            provider=self.provider,
+            category=self.cat_tour,
+            region=self.region_hanoi,
+            service_type=ServiceType.TOUR,
+            title='Tour Ha Long 2N1D',
+            description='Du thuyen ngam vinh Ha Long',
+            price=2500000,
+            status=ServiceStatus.PUBLISHED
+        )
+
+        response = self.client.get(f'/api/public/services/{self.tour_published.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertIn('related_services', data)
+        self.assertIsInstance(data['related_services'], list)
+        related_ids = [s['id'] for s in data['related_services']]
+        self.assertIn(tour_published_2.id, related_ids)
+        self.assertNotIn(self.tour_published.id, related_ids)
+
+    def test_defensive_query_parsing(self):
+        """Kiem tra xu ly tham so phong ve (chong DoS & crash do loi kieu du lieu)"""
+        # Tham so chuoi khong hop le hoac so am
+        response = self.client.get(
+            '/api/public/services/?page=invalid_abc&page_size=1000&min_price=-500&max_price=invalid&region_id=not_int&category_id=not_int'
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertEqual(data['current_page'], 1)
+        self.assertLessEqual(data['page_size'], 50)  # capped toi da 50
+
+    def test_media_url_resolution(self):
+        """Kiem tra chuyen doi URL media tuong doi sang tuyet doi"""
+        service_rel = Service.objects.create(
+            provider=self.provider,
+            category=self.cat_tour,
+            region=self.region_danang,
+            service_type=ServiceType.TOUR,
+            title='Tour Ba Na Hills',
+            price=1500000,
+            status=ServiceStatus.PUBLISHED
+        )
+        ServiceMedia.objects.create(
+            service=service_rel,
+            media_type='image',
+            file_url='/media/services/bana.jpg',
+            thumbnail_url='/media/services/bana_thumb.jpg',
+            order_index=0
+        )
+        response = self.client.get(f'/api/public/services/{service_rel.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()
+        self.assertTrue(data['primary_image'].startswith('http'))
+        self.assertIn('/media/services/bana.jpg', data['primary_image'])
+        self.assertTrue(data['media_files'][0]['file_url'].startswith('http'))
+        self.assertIn('/media/services/bana.jpg', data['media_files'][0]['file_url'])
+        self.assertTrue(data['media_files'][0]['thumbnail_url'].startswith('http'))
+        self.assertIn('/media/services/bana_thumb.jpg', data['media_files'][0]['thumbnail_url'])
