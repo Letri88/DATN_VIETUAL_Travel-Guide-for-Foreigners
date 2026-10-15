@@ -1,0 +1,754 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { 
+  Search, MapPin, Filter, ArrowRight, Compass, Home, 
+  Car, Smartphone, Briefcase, Calendar, Users, Layers,
+  ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, Eye,
+  CheckCircle2, Tag
+} from 'lucide-react';
+import { getPublicServices, getPublicServicesMeta, getMediaUrl } from '../api/publicServices';
+
+// Cau hinh danh muc & bieu tuong
+const CATEGORY_CONFIG = {
+  all: { name: 'Tất cả dịch vụ', icon: Layers, color: '#0284c7', bg: '#e0f2fe' },
+  tour: { name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
+  house: { name: 'Căn hộ & Nhà ở', icon: Home, color: '#7c3aed', bg: '#f3e8ff' },
+  vehicle: { name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
+  sim: { name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
+  job: { name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
+};
+
+const CATEGORY_FALLBACKS = {
+  tour: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80',
+  house: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80',
+  vehicle: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?auto=format&fit=crop&w=800&q=80',
+  sim: 'https://images.unsplash.com/photo-1563770660941-20978e870e26?auto=format&fit=crop&w=800&q=80',
+  job: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
+  default: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80'
+};
+
+// Dinh dang tien te VND
+const formatPrice = (price, serviceType) => {
+  if (price === undefined || price === null) return 'Liên hệ';
+  const num = Number(price);
+  if (isNaN(num)) return 'Liên hệ';
+  const formatted = num.toLocaleString('vi-VN') + ' đ';
+  
+  if (serviceType === 'tour') return `${formatted} / khách`;
+  if (serviceType === 'house') return `${formatted} / tháng`;
+  if (serviceType === 'vehicle') return `${formatted} / ngày`;
+  return formatted;
+};
+
+export default function ServicesPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // URL Query Params la Single Source of Truth cho 2-way sync
+  const activeType = searchParams.get('type') || 'all';
+  const paramSearch = searchParams.get('q') || '';
+  const selectedRegion = searchParams.get('region') || '';
+  const priceRange = searchParams.get('price_range') || '';
+  const ordering = searchParams.get('sort') || '-created_at';
+  const rawPage = parseInt(searchParams.get('page') || '1', 10);
+  const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
+
+  // Local state danh cho o tim kiem de nhap lieu muot ma (debounced)
+  const [searchInput, setSearchInput] = useState(paramSearch);
+
+  // Dong bo o nhap tim kiem khi URL thay doi ben ngoai (vi du nut Back / Forward)
+  useEffect(() => {
+    setSearchInput(paramSearch);
+  }, [paramSearch]);
+
+  // Metadata bo loc tu backend
+  const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
+
+  // Du lieu danh sach dich vu
+  const [services, setServices] = useState([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+
+  // 1. Tai metadata khi mount
+  useEffect(() => {
+    async function loadMeta() {
+      try {
+        const res = await getPublicServicesMeta();
+        setMeta(res);
+      } catch (err) {
+        console.error('Loi tai metadata dich vu:', err);
+      }
+    }
+    loadMeta();
+  }, []);
+
+  // Helper cap nhat SearchParams (2-way sync URL)
+  const updateParams = (updates) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '' && val !== 'all' && val !== '-created_at' && val !== 1 && val !== '1') {
+        next.set(key, String(val));
+      } else {
+        next.delete(key);
+      }
+    });
+    setSearchParams(next, { replace: true });
+  };
+
+  // Debounced sync tu o searchInput sang URL q param
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchInput.trim() !== paramSearch.trim()) {
+        updateParams({ q: searchInput.trim(), page: 1 });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // 2. Fetch danh sach dich vu khi cac tham so URL thay doi
+  useEffect(() => {
+    let isMounted = true;
+    const fetchServices = async () => {
+      setLoading(true);
+      try {
+        const params = {
+          page: currentPage,
+          page_size: 12,
+          ordering: ordering
+        };
+
+        if (activeType && activeType !== 'all') {
+          params.service_type = activeType;
+        }
+        if (selectedRegion) {
+          params.region_id = selectedRegion;
+        }
+        if (paramSearch.trim()) {
+          params.search = paramSearch.trim();
+        }
+
+        // Khoang gia
+        if (priceRange === 'under_1m') {
+          params.max_price = 1000000;
+        } else if (priceRange === '1m_5m') {
+          params.min_price = 1000000;
+          params.max_price = 5000000;
+        } else if (priceRange === '5m_15m') {
+          params.min_price = 5000000;
+          params.max_price = 15000000;
+        } else if (priceRange === 'above_15m') {
+          params.min_price = 15000000;
+        }
+
+        const res = await getPublicServices(params);
+        if (isMounted) {
+          setServices(res.results || []);
+          setTotalItems(res.count || 0);
+          setTotalPages(res.total_pages || 1);
+        }
+      } catch (err) {
+        console.error('Loi tai danh sach dich vu:', err);
+        if (isMounted) {
+          setServices([]);
+          setTotalItems(0);
+          setTotalPages(1);
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    fetchServices();
+    return () => { isMounted = false; };
+  }, [activeType, paramSearch, selectedRegion, priceRange, ordering, currentPage]);
+
+  // Xu ly chuyen tab loai hinh
+  const handleTypeChange = (typeKey) => {
+    updateParams({ type: typeKey, page: 1 });
+  };
+
+  // Reset toan bo bo loc
+  const handleResetFilters = () => {
+    setSearchInput('');
+    setSearchParams({}, { replace: true });
+  };
+
+  return (
+    <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', paddingBottom: '80px' }}>
+      {/* HERO SECTION / BANNER HEADER */}
+      <section style={{
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0369a1 100%)',
+        color: '#ffffff',
+        padding: '50px 20px 40px',
+        textAlign: 'center',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        <div style={{ maxWidth: '900px', margin: '0 auto', position: 'relative', zIndex: 2 }}>
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            backgroundColor: 'rgba(255, 255, 255, 0.12)',
+            padding: '6px 16px',
+            borderRadius: '20px',
+            fontSize: '13px',
+            fontWeight: '600',
+            marginBottom: '16px',
+            backdropFilter: 'blur(8px)',
+            border: '1px solid rgba(255, 255, 255, 0.2)'
+          }}>
+            <Sparkles size={16} color="#38bdf8" />
+            <span>Nền tảng Dịch vụ & Trải nghiệm Du lịch Xác thực</span>
+          </div>
+
+          <h1 style={{ fontSize: '2.5rem', fontWeight: 800, margin: '0 0 14px', letterSpacing: '-0.5px' }}>
+            Khám phá Dịch vụ Đã Kiểm Duyệt tại Việt Nam
+          </h1>
+          <p style={{ fontSize: '1.05rem', color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 30px', lineHeight: 1.5 }}>
+            Tour du lịch đặc sắc, căn hộ nghỉ dưỡng, phương tiện tự lái, SIM du lịch và cơ hội việc làm — toàn bộ đều được xác minh danh tính và kiểm duyệt nội dung an toàn.
+          </p>
+
+          {/* O TIM KIEM CHINH */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            backgroundColor: '#ffffff',
+            borderRadius: '14px',
+            padding: '6px 12px',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.25)',
+            maxWidth: '680px',
+            margin: '0 auto'
+          }}>
+            <Search size={22} color="#0284c7" style={{ marginLeft: '8px' }} />
+            <input
+              type="text"
+              placeholder="Tìm kiếm theo tên tour, chỗ ở, địa điểm, từ khóa..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              style={{
+                flex: 1,
+                border: 'none',
+                outline: 'none',
+                padding: '12px 14px',
+                fontSize: '15px',
+                color: '#0f172a'
+              }}
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  updateParams({ q: '', page: 1 });
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  color: '#94a3b8'
+                }}
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* DANH MUC TABS (SERVICE TYPE SWITCHER) */}
+      <div style={{
+        backgroundColor: '#ffffff',
+        borderBottom: '1px solid #e2e8f0',
+        position: 'sticky',
+        top: 0,
+        zIndex: 20,
+        boxShadow: '0 4px 12px rgba(0,0,0,0.03)'
+      }}>
+        <div style={{
+          maxWidth: '1240px',
+          margin: '0 auto',
+          padding: '0 20px',
+          display: 'flex',
+          gap: '8px',
+          overflowX: 'auto',
+          scrollbarWidth: 'none'
+        }}>
+          {Object.entries(CATEGORY_CONFIG).map(([key, item]) => {
+            const Icon = item.icon;
+            const isActive = activeType === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleTypeChange(key)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '16px 20px',
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: isActive ? '3px solid #0284c7' : '3px solid transparent',
+                  color: isActive ? '#0284c7' : '#64748b',
+                  fontWeight: isActive ? '700' : '500',
+                  fontSize: '14.5px',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <Icon size={18} color={isActive ? '#0284c7' : '#94a3b8'} />
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* NOI DUNG CHINH & THANH BO LOC */}
+      <div style={{ maxWidth: '1240px', margin: '30px auto 0', padding: '0 20px' }}>
+        
+        {/* THANH BO LOC CHI TIET (FILTER BAR) */}
+        <div style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '12px',
+          padding: '16px 20px',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '14px',
+          marginBottom: '26px'
+        }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
+            {/* Loc theo Khu vuc (Region) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <MapPin size={16} color="#64748b" />
+              <select
+                value={selectedRegion}
+                onChange={(e) => updateParams({ region: e.target.value, page: 1 })}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                  fontSize: '13.5px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                <option value="">Toàn bộ Địa điểm</option>
+                {meta.regions.map((reg) => (
+                  <option key={reg.id} value={reg.id}>{reg.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Loc theo Khoang gia */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Tag size={16} color="#64748b" />
+              <select
+                value={priceRange}
+                onChange={(e) => updateParams({ price_range: e.target.value, page: 1 })}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                  fontSize: '13.5px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                <option value="">Mọi mức giá</option>
+                <option value="under_1m">Dưới 1 triệu đ</option>
+                <option value="1m_5m">Từ 1 - 5 triệu đ</option>
+                <option value="5m_15m">Từ 5 - 15 triệu đ</option>
+                <option value="above_15m">Trên 15 triệu đ</option>
+              </select>
+            </div>
+
+            {/* Sap xep */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Filter size={16} color="#64748b" />
+              <select
+                value={ordering}
+                onChange={(e) => updateParams({ sort: e.target.value })}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                  fontSize: '13.5px',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                <option value="-created_at">Mới đăng nhất</option>
+                <option value="price_asc">Giá tăng dần</option>
+                <option value="price_desc">Giá giảm dần</option>
+                <option value="oldest">Cũ nhất</option>
+              </select>
+            </div>
+
+            {/* Nut xoa nhanh bo loc */}
+            {(activeType !== 'all' || selectedRegion || priceRange || paramSearch || ordering !== '-created_at') && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px dashed #ef4444',
+                  backgroundColor: '#fef2f2',
+                  color: '#ef4444',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={14} /> Đặt lại bộ lọc
+              </button>
+            )}
+          </div>
+
+          {/* Thong so tong so luong */}
+          <div style={{ fontSize: '13.5px', color: '#64748b', fontWeight: '500' }}>
+            Tìm thấy <strong style={{ color: '#0f172a' }}>{totalItems}</strong> dịch vụ phù hợp
+          </div>
+        </div>
+
+        {/* LOADING STATE */}
+        {loading && (
+          <div style={{ padding: '80px 20px', textAlign: 'center' }}>
+            <RefreshCw size={36} color="#0284c7" style={{ animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
+            <p style={{ fontSize: '15px', color: '#64748b', margin: 0 }}>Đang tải danh sách dịch vụ...</p>
+          </div>
+        )}
+
+        {/* EMPTY STATE */}
+        {!loading && services.length === 0 && (
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            padding: '60px 20px',
+            textAlign: 'center',
+            border: '1px solid #e2e8f0'
+          }}>
+            <div style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '50%',
+              backgroundColor: '#f1f5f9',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <Search size={28} color="#94a3b8" />
+            </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px', color: '#1e293b' }}>Không tìm thấy dịch vụ nào phù hợp</h3>
+            <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#64748b', maxWidth: '450px', marginLeft: 'auto', marginRight: 'auto' }}>
+              Hãy thử thay đổi từ khóa tìm kiếm, mở rộng khoảng giá hoặc chọn lại địa điểm khác.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 18px',
+                backgroundColor: '#0284c7',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                fontSize: '13.5px',
+                fontWeight: '600',
+                cursor: 'pointer'
+              }}
+            >
+              Xem tất cả dịch vụ
+            </button>
+          </div>
+        )}
+
+        {/* DANH SACH DICH VU (CARDS GRID) */}
+        {!loading && services.length > 0 && (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(285px, 1fr))',
+            gap: '24px'
+          }}>
+            {services.map((svc) => {
+              const typeItem = CATEGORY_CONFIG[svc.service_type] || CATEGORY_CONFIG.tour;
+              const fallbackImg = CATEGORY_FALLBACKS[svc.service_type] || CATEGORY_FALLBACKS.default;
+              const displayImg = getMediaUrl(svc.primary_image, fallbackImg);
+
+              return (
+                <div
+                  key={svc.id}
+                  onClick={() => navigate(`/services/${svc.id}`)}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: '14px',
+                    overflow: 'hidden',
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    cursor: 'pointer',
+                    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-4px)';
+                    e.currentTarget.style.boxShadow = '0 12px 24px rgba(0,0,0,0.08)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
+                  }}
+                >
+                  {/* ANH DICH VU */}
+                  <div style={{ position: 'relative', height: '190px', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                    <img
+                      src={displayImg}
+                      alt={svc.title}
+                      onError={(e) => {
+                        if (e.target.src !== fallbackImg) {
+                          e.target.src = fallbackImg;
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover'
+                      }}
+                    />
+
+                    {/* Badge Loai hinh */}
+                    <div style={{
+                      position: 'absolute',
+                      top: '12px',
+                      left: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 10px',
+                      borderRadius: '20px',
+                      backgroundColor: typeItem.bg,
+                      color: typeItem.color,
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.1)'
+                    }}>
+                      <typeItem.icon size={13} />
+                      <span>{typeItem.name}</span>
+                    </div>
+
+                    {/* Badge Dia diem */}
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '10px',
+                      left: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                      color: '#ffffff',
+                      fontSize: '11.5px',
+                      fontWeight: '600',
+                      backdropFilter: 'blur(4px)'
+                    }}>
+                      <MapPin size={12} color="#38bdf8" />
+                      <span>{svc.region_name || 'Toàn quốc'}</span>
+                    </div>
+                  </div>
+
+                  {/* THONG TIN NOI DUNG */}
+                  <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                    {/* Nha cung cap */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>
+                      <CheckCircle2 size={13} color="#0284c7" />
+                      <span style={{ fontWeight: '600', color: '#475569' }}>{svc.provider_business_name}</span>
+                    </div>
+
+                    {/* Tieu de */}
+                    <h3 style={{
+                      margin: '0 0 8px',
+                      fontSize: '15.5px',
+                      fontWeight: '700',
+                      color: '#0f172a',
+                      lineHeight: 1.35,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden'
+                    }}>
+                      {svc.title}
+                    </h3>
+
+                    {/* Thuoc tinh dac thu theo loai */}
+                    <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '14px', flex: 1 }}>
+                      {svc.service_type === 'tour' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          {svc.next_departure && (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Calendar size={13} color="#0284c7" />
+                              Khởi hành: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
+                            </span>
+                          )}
+                          {svc.seats_available !== null && (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Users size={13} color="#059669" />
+                              Còn {svc.seats_available} chỗ
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {svc.service_type === 'house' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          {svc.area_sqm && <span>📐 {svc.area_sqm} m²</span>}
+                          {svc.min_lease_months && <span>🗓 Thuê tối thiểu: {svc.min_lease_months} tháng</span>}
+                        </div>
+                      )}
+
+                      {['vehicle', 'sim', 'job'].includes(svc.service_type) && (
+                        <p style={{
+                          margin: 0,
+                          fontSize: '12px',
+                          color: '#64748b',
+                          display: '-webkit-box',
+                          WebkitLineClamp: 1,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden'
+                        }}>
+                          {svc.description || 'Dịch vụ uy tín chất lượng cao'}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* FOOTER: GIA TIEN & NUT CHI TIET */}
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingTop: '12px',
+                      borderTop: '1px solid #f1f5f9'
+                    }}>
+                      <div>
+                        <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '700' }}>Giá niêm yết</div>
+                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#0284c7' }}>
+                          {formatPrice(svc.price, svc.service_type)}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '7px 14px',
+                          backgroundColor: '#f0f9ff',
+                          color: '#0284c7',
+                          border: '1px solid #bae6fd',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        Chi tiết <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* PHAN TRANG (PAGINATION) */}
+        {!loading && totalPages > 1 && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            marginTop: '40px'
+          }}>
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => {
+                updateParams({ page: Math.max(1, currentPage - 1) });
+                window.scrollTo({ top: 380, behavior: 'smooth' });
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '8px 14px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: '600',
+                color: currentPage <= 1 ? '#94a3b8' : '#334155',
+                cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
+              }}
+            >
+              <ChevronLeft size={16} /> Trang trước
+            </button>
+
+            <span style={{ fontSize: '13.5px', color: '#64748b', fontWeight: '600', padding: '0 8px' }}>
+              Trang {currentPage} / {totalPages}
+            </span>
+
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => {
+                updateParams({ page: Math.min(totalPages, currentPage + 1) });
+                window.scrollTo({ top: 380, behavior: 'smooth' });
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '8px 14px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: '600',
+                color: currentPage >= totalPages ? '#94a3b8' : '#334155',
+                cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
+              }}
+            >
+              Trang sau <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}

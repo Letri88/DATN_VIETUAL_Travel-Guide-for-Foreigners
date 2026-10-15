@@ -21,6 +21,8 @@ import FloatingChatWidget from './components/FloatingChatWidget';
 import CategoryPage from './pages/CategoryPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import EmergencyPage from './pages/EmergencyPage';
+import ServicesPage from './pages/ServicesPage';
+import ServiceDetailPage from './pages/ServiceDetailPage';
 
 export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
@@ -73,6 +75,10 @@ export default function App() {
               }
             />
             
+            {/* Services Routes */}
+            <Route path="/services" element={<ServicesPage />} />
+            <Route path="/services/:id" element={<ServiceDetailPage />} />
+
             {/* AI Chat Route */}
             <Route path="/chat" element={<ChatPage />} />
             
