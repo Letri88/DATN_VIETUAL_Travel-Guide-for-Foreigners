@@ -142,6 +142,21 @@ Yêu cầu trả lời:
 Câu hỏi của người dùng: "{câu_hỏi}" """
 
 
+
+# 5b. Prompt khi người dùng tìm dịch vụ tại địa điểm nhưng hệ thống chưa có dữ liệu tại đó
+SERVICE_NO_LOCATION_PROMPT = """Người dùng đang tìm kiếm dịch vụ: {loại_dịch_vụ} tại khu vực: {địa_điểm}.
+Hiện tại trên hệ thống của chúng tôi CHƯA CÓ dịch vụ {loại_dịch_vụ} nào được đăng ký/phê duyệt tại {địa_điểm}.
+
+{ngữ_cảnh_lịch_sử}
+Yêu cầu trả lời:
+- Luôn trả lời bằng ngôn ngữ {ngôn_ngữ_người_dùng}.
+- Giữ câu trả lời liền mạch, tự nhiên theo ngữ cảnh hội thoại trước đó.
+- Thông báo rõ ràng, lịch sự cho người dùng biết hiện tại nền tảng chưa có đối tác cung cấp {loại_dịch_vụ} tại {địa_điểm}.
+- TUYỆT ĐỐI KHÔNG giới thiệu hay đề cập đến các dịch vụ ở các tỉnh thành khác.
+- Đưa ra 2-3 lời khuyên hoặc mẹo thực tế hữu ích cho người dùng khi cần {loại_dịch_vụ} tại {địa_điểm} (ví dụ: kinh nghiệm tìm kiếm an toàn tại địa phương, lưu ý hợp đồng/giá cả, hoặc hướng dẫn liên hệ bộ phận hỗ trợ của nền tảng).
+
+Câu hỏi của người dùng: "{câu_hỏi}" """
+
 # 6. Prompt Trò chuyện thông thường (General Chat) giữ ngữ cảnh
 GENERAL_CHAT_PROMPT = """Người dùng đang trò chuyện hoặc hỏi thông tin về sinh hoạt/du lịch tại Việt Nam.
 
@@ -151,14 +166,15 @@ Câu hỏi / chia sẻ của người dùng ({ngôn_ngữ_người_dùng}): "{c�
 Hãy trả lời một cách lịch sự, thân thiện, tự nhiên và liền mạch theo ngữ cảnh hội thoại bằng ngôn ngữ {ngôn_ngữ_người_dùng}."""
 
 
-# 7. Prompt Tóm tắt hội thoại (hỗ trợ lưu tiêu đề lịch sử)
+# 7. Prompt Tóm tắt hội thoại (phục vụ lưu lịch sử chat)
 SUMMARY_PROMPT = """Tóm tắt đoạn hội thoại sau giữa người dùng và trợ lý ảo thành 1-2 câu ngắn gọn bằng tiếng Việt,
 nêu rõ chủ đề chính người dùng quan tâm (dùng để hiển thị trong danh sách lịch sử chat).
 
 Hội thoại:
 {nội_dung_hội_thoại}
 
-Tóm tắt:"""
+Tóm tắt:
+"""
 
 
 def format_system_prompt(lang_code: str) -> str:
@@ -220,6 +236,24 @@ def format_service_prompt(
         câu_hỏi=message
     )
 
+
+
+def format_service_no_location_prompt(
+    message: str,
+    service_type_name: str,
+    location_name: str,
+    lang_code: str,
+    conversation_history: str = ""
+) -> str:
+    lang_name = get_language_name(lang_code)
+    hist_block = f"Lịch sử trò chuyện trước đó:\n{conversation_history}\n" if conversation_history else ""
+    return SERVICE_NO_LOCATION_PROMPT.format(
+        ngữ_cảnh_lịch_sử=hist_block,
+        loại_dịch_vụ=service_type_name,
+        địa_điểm=location_name,
+        ngôn_ngữ_người_dùng=lang_name,
+        câu_hỏi=message
+    )
 
 def format_chat_prompt(message: str, lang_code: str, conversation_history: str = "") -> str:
     lang_name = get_language_name(lang_code)

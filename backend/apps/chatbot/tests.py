@@ -549,5 +549,82 @@ class ChatbotTestCase(TestCase):
         self.assertIn(tour_hn.id, suggested_ids_hn)
         self.assertNotIn(tour_dn.id, suggested_ids_hn)
 
+        # Hỏi tour ở Cần Thơ (nơi hệ thống CHƯA CÓ dịch vụ tour nào)
+        # RÀNG BUỘC: suggested_services BẮT BUỘC PHẢI RỖNG, không được gợi ý tour nơi khác
+        resp_ct = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch tại Cần Thơ'}, format='json')
+        self.assertEqual(resp_ct.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_ct.data['suggested_services'], [], "suggested_services phải rỗng khi không có dịch vụ tại địa phương đó")
+
         set_mock_llm_handler(None)
 
+
+    # -------------------------------------------------------------------------
+    # TEST 17: PROMPT 7 - TÓM TẮT HỘI THOẠI LƯU LỊCH SỬ CHAT
+    # -------------------------------------------------------------------------
+    def test_17_conversation_summary_prompt_and_generation(self):
+        """Kiểm tra Prompt 7 và hàm generate_conversation_summary tóm tắt phiên hội thoại."""
+        from apps.chatbot.prompts import format_summary_prompt, SUMMARY_PROMPT
+        from apps.chatbot.services import generate_conversation_summary
+
+        # 1. Kiểm tra format_summary_prompt đúng cấu trúc tài liệu prompts_do_an.md
+        sample_dialogue = "[Người dùng]: Tôi muốn hỏi về thủ tục làm visa\n[Trợ lý ảo]: Bạn cần chuẩn bị hộ chiếu."
+        formatted_prompt = format_summary_prompt(sample_dialogue)
+        self.assertIn("Tóm tắt đoạn hội thoại sau giữa người dùng và trợ lý ảo thành 1-2 câu ngắn gọn bằng tiếng Việt", formatted_prompt)
+        self.assertIn("nêu rõ chủ đề chính người dùng quan tâm (dùng để hiển thị trong danh sách lịch sử chat).", formatted_prompt)
+        self.assertIn("Hội thoại:\n" + sample_dialogue, formatted_prompt)
+        self.assertIn("Tóm tắt:", formatted_prompt)
+
+        # 2. Tạo phiên hội thoại mới
+        conv = Conversation.objects.create(user=self.user_vi)
+
+        # Chưa đủ 2 tin nhắn -> Chưa tóm tắt (trả về None)
+        self.assertIsNone(generate_conversation_summary(conv))
+
+        # Thêm 2 tin nhắn hỏi đáp
+        ChatMessage.objects.create(
+            conversation=conv,
+            role='user',
+            content='Tôi muốn tìm hiểu thủ tục xin cấp visa điện tử E-visa 90 ngày.'
+        )
+        ChatMessage.objects.create(
+            conversation=conv,
+            role='assistant',
+            content='Để xin E-visa 90 ngày, bạn cần nộp hồ sơ trên Cổng Dịch vụ công quản lý xuất nhập cảnh.'
+        )
+
+        # Giả lập LLM phản hồi tóm tắt (có kèm tiền tố 'Tóm tắt: ')
+        expected_summary = "Người dùng tìm hiểu về thủ tục xin cấp thị thực điện tử E-visa 90 ngày tại Việt Nam."
+        def mock_summary_handler(prompt, **kwargs):
+            if "Tóm tắt đoạn hội thoại" in prompt:
+                return f"Tóm tắt: \"{expected_summary}\""
+            return "OK"
+
+        set_mock_llm_handler(mock_summary_handler)
+
+        # Gọi hàm sinh tóm tắt
+        result = generate_conversation_summary(conv)
+        self.assertEqual(result, expected_summary)
+
+        # Kiểm tra đã lưu vào DB
+        conv.refresh_from_db()
+        self.assertEqual(conv.summary, expected_summary)
+
+        # 3. Kiểm tra endpoint POST /api/chat/history/{id}/summary/
+        resp_post = self.client.post(f"{HISTORY_URL}{conv.id}/summary/")
+        self.assertEqual(resp_post.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_post.data['status'], 'success')
+        self.assertEqual(resp_post.data['summary'], expected_summary)
+
+        # Kiểm tra bảo mật: người dùng khác không thể gọi tóm tắt hội thoại này
+        self._auth_as(self.user_other)
+        resp_forbidden = self.client.post(f"{HISTORY_URL}{conv.id}/summary/")
+        self.assertEqual(resp_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 4. Kiểm tra GET /api/chat/history/ hiển thị đúng summary vừa tạo
+        self._auth_as(self.user_vi)
+        resp_list = self.client.get(HISTORY_URL)
+        self.assertEqual(resp_list.status_code, status.HTTP_200_OK)
+        summaries = [c['summary'] for c in resp_list.data['data']]
+        self.assertIn(expected_summary, summaries)
+
+        set_mock_llm_handler(None)

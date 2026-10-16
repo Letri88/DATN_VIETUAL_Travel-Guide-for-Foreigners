@@ -22,6 +22,7 @@ from apps.chatbot.prompts import (
     format_rag_prompt,
     format_fallback_prompt,
     format_service_prompt,
+    format_service_no_location_prompt,
     format_chat_prompt,
     format_summary_prompt,
     format_history_context,
@@ -259,6 +260,8 @@ class ChatPipeline:
 
         # ---------------------------------------------------------------------
         # BƯỚC 3: Nhánh Dịch vụ (Tour/Nhà/Xe/SIM/Việc làm) -> Lọc theo Địa điểm
+        # RÀNG BUỘC: Nếu người dùng hỏi ở khu vực cụ thể mà hệ thống chưa có dịch vụ,
+        # TUYỆT ĐỐI KHÔNG hiển thị thẻ gợi ý dịch vụ nơi khác (suggested_services = [])
         # ---------------------------------------------------------------------
         elif intent in SERVICE_MAP:
             service_type, service_name = SERVICE_MAP[intent]
@@ -273,12 +276,8 @@ class ChatPipeline:
                 status=ServiceStatus.PUBLISHED
             ).select_related('region', 'provider')
 
-            location_matched = False
-            location_note = ""
-            services_list = []
-
             if target_location:
-                # Lọc dịch vụ khớp với địa phương người dùng mong muốn
+                # Trường hợp 1: Người dùng CHỈ ĐỊNH ĐỊA ĐIỂM CỤ THỂ
                 loc_filter = (
                     Q(region__province__icontains=target_location) |
                     Q(region__name__icontains=target_location) |
@@ -289,62 +288,92 @@ class ChatPipeline:
                 services_list = list(matched_qs)
 
                 if services_list:
-                    location_matched = True
+                    # Có dịch vụ tại địa điểm đó -> Trả về thẻ gợi ý của đúng địa điểm đó
                     logger.info("[Step 3 - Service Query] Tìm thấy %d dịch vụ tại địa điểm '%s'", len(services_list), target_location)
                     location_note = f"Địa điểm người dùng tìm kiếm: '{target_location}'. Danh sách dịch vụ bên dưới đều nằm tại hoặc thuộc khu vực {target_location}."
-                else:
-                    # Người dùng chỉ định địa điểm nhưng hệ thống chưa có dịch vụ tại đó
-                    logger.info("[Step 3 - Service Query] Chưa có dịch vụ tại '%s', chuyển sang gợi ý dịch vụ tương tự", target_location)
-                    fallback_qs = base_qs.order_by('-created_at')[:5]
-                    services_list = list(fallback_qs)
-                    location_note = (
-                        f"LƯU Ý ĐẶC BIỆT VỀ ĐỊA ĐIỂM: Người dùng đang quan tâm hoặc hỏi về dịch vụ tại '{target_location}', "
-                        f"tuy nhiên hiện tại hệ thống chưa có dịch vụ {service_name} tại {target_location}. "
-                        f"Bạn BẮT BUỘC phải thông báo ngắn gọn và lịch sự cho người dùng biết hiện hệ thống chưa có {service_name} tại {target_location}, "
-                        f"sau đó giới thiệu 1-2 dịch vụ {service_name} nổi bật ở khu vực khác dưới đây để người dùng tham khảo."
+
+                    formatted_svcs = []
+                    for s in services_list:
+                        reg_str = f" [{s.region.province}]" if s.region else ""
+                        formatted_svcs.append(f"- ID {s.id}: {s.title}{reg_str} | Giá: {float(s.price):,.0f} VND | {s.description[:120]}...")
+                    services_text = "\n".join(formatted_svcs)
+
+                    for s in services_list[:3]:
+                        media = s.media_files.filter(media_type='image').first()
+                        thumb = media.thumbnail_url or media.file_url if media else ""
+                        suggested_services.append({
+                            "id": s.id,
+                            "title": s.title,
+                            "price": float(s.price),
+                            "thumbnail_url": thumb,
+                            "location": f"{s.region.name}, {s.region.province}" if s.region else "",
+                        })
+
+                    service_prompt = format_service_prompt(
+                        self.message,
+                        service_name,
+                        services_text,
+                        lang_code,
+                        conversation_history=self.history_text,
+                        location_note=location_note
                     )
+                    reply = call_llm(service_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
+                else:
+                    # KHÔNG CÓ DỊCH VỤ TẠI ĐỊA ĐIỂM ĐÓ:
+                    # RÀNG BUỘC: suggested_services = [] (BẮT BUỘC RỖNG, KHÔNG HIỂN THỊ THẺ NƠI KHÁC)
+                    # AI chỉ giải thích lịch sự và tư vấn lời khuyên thực tế tại địa phương đó
+                    logger.info("[Step 3 - Service Query] Không có dịch vụ tại '%s'. Khóa suggested_services=[], chỉ trả lời văn bản.", target_location)
+                    suggested_services = []
+                    no_loc_prompt = format_service_no_location_prompt(
+                        self.message,
+                        service_name,
+                        target_location,
+                        lang_code,
+                        conversation_history=self.history_text
+                    )
+                    reply = call_llm(no_loc_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
+
             else:
+                # Trường hợp 2: Người dùng HỎI CHUNG TOÀN QUỐC (không chỉ định địa phương)
                 services_list = list(base_qs.order_by('-created_at')[:5])
-                logger.info("[Step 3 - Service Query] Lấy %d dịch vụ mới nhất (không lọc địa điểm)", len(services_list))
+                logger.info("[Step 3 - Service Query] Lấy %d dịch vụ mới nhất (hỏi chung toàn quốc)", len(services_list))
 
-            if services_list:
-                formatted_svcs = []
-                for s in services_list:
-                    reg_str = f" [{s.region.province}]" if s.region else ""
-                    formatted_svcs.append(f"- ID {s.id}: {s.title}{reg_str} | Giá: {float(s.price):,.0f} VND | {s.description[:120]}...")
-                services_text = "\n".join(formatted_svcs)
+                if services_list:
+                    formatted_svcs = []
+                    for s in services_list:
+                        reg_str = f" [{s.region.province}]" if s.region else ""
+                        formatted_svcs.append(f"- ID {s.id}: {s.title}{reg_str} | Giá: {float(s.price):,.0f} VND | {s.description[:120]}...")
+                    services_text = "\n".join(formatted_svcs)
 
-                # Chọn 1-3 dịch vụ tốt nhất để trả về trong response JSON cho frontend hiển thị thẻ
-                for s in services_list[:3]:
-                    media = s.media_files.filter(media_type='image').first()
-                    thumb = media.thumbnail_url or media.file_url if media else ""
-                    suggested_services.append({
-                        "id": s.id,
-                        "title": s.title,
-                        "price": float(s.price),
-                        "thumbnail_url": thumb,
-                        "location": f"{s.region.name}, {s.region.province}" if s.region else "",
-                    })
+                    for s in services_list[:3]:
+                        media = s.media_files.filter(media_type='image').first()
+                        thumb = media.thumbnail_url or media.file_url if media else ""
+                        suggested_services.append({
+                            "id": s.id,
+                            "title": s.title,
+                            "price": float(s.price),
+                            "thumbnail_url": thumb,
+                            "location": f"{s.region.name}, {s.region.province}" if s.region else "",
+                        })
 
-                service_prompt = format_service_prompt(
-                    self.message,
-                    service_name,
-                    services_text,
-                    lang_code,
-                    conversation_history=self.history_text,
-                    location_note=location_note
-                )
-                reply = call_llm(service_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
-            else:
-                fallback_svc_prompt = (
-                    f"Người dùng đang hỏi về {service_name}"
-                    + (f" tại {target_location}" if target_location else "")
-                    + f". Hiện tại hệ thống chưa có dữ liệu dịch vụ này. "
-                    + f"Hãy cung cấp thông tin hướng dẫn tổng quát hữu ích bằng {get_language_name(lang_code)}."
-                )
-                reply = call_llm(fallback_svc_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
+                    service_prompt = format_service_prompt(
+                        self.message,
+                        service_name,
+                        services_text,
+                        lang_code,
+                        conversation_history=self.history_text,
+                        location_note=""
+                    )
+                    reply = call_llm(service_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
+                else:
+                    suggested_services = []
+                    fallback_svc_prompt = (
+                        f"Người dùng đang hỏi về {service_name}. Hiện tại hệ thống chưa có dữ liệu dịch vụ này. "
+                        f"Hãy cung cấp thông tin hướng dẫn tổng quát hữu ích bằng {get_language_name(lang_code)}: {self.message}"
+                    )
+                    reply = call_llm(fallback_svc_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
 
-            logger.info("[Step 3 - Service Suggestion] Gợi ý %d dịch vụ kèm câu trả lời.", len(suggested_services))
+            logger.info("[Step 3 - Service Suggestion] Trả về %d thẻ dịch vụ gợi ý.", len(suggested_services))
 
         # ---------------------------------------------------------------------
         # Nhánh Trò chuyện thông thường (KHAC) có giữ ngữ cảnh hội thoại
@@ -367,6 +396,36 @@ class ChatPipeline:
         }
 
 
+def generate_conversation_summary(conversation: Conversation) -> Optional[str]:
+    """
+    Sinh tóm tắt đoạn hội thoại 1-2 câu ngắn gọn bằng tiếng Việt theo Prompt 7 (prompts_do_an.md).
+    Cập nhật trực tiếp vào conversation.summary và trả về chuỗi tóm tắt sạch.
+    """
+    messages = conversation.messages.order_by('created_at')[:20]
+    if messages.count() < 2:
+        return None
+
+    dialogue = []
+    for m in messages:
+        speaker = "Người dùng" if m.role == 'user' else "Trợ lý ảo"
+        dialogue.append(f"{speaker}: {m.content}")
+
+    history_text = "\n".join(dialogue)
+    prompt = format_summary_prompt(history_text)
+    raw_summary = call_llm(prompt, timeout=15.0, lang_code='vi')
+
+    if raw_summary:
+        cleaned = raw_summary.strip()
+        cleaned = re.sub(r'^(tóm tắt\s*:\s*|summary\s*:\s*)', '', cleaned, flags=re.IGNORECASE).strip()
+        cleaned = cleaned.strip('"').strip("'").strip()
+        if cleaned:
+            conversation.summary = cleaned
+            conversation.save(update_fields=['summary'])
+            logger.info("[Summary] Đã cập nhật tóm tắt cho Conversation #%d: %s", conversation.id, cleaned[:80])
+            return cleaned
+    return None
+
+
 def trigger_async_summary_generation(conversation_id: int):
     """Kích hoạt sinh tóm tắt hội thoại bất đồng bộ (trong luồng riêng)."""
     def _run():
@@ -375,25 +434,9 @@ def trigger_async_summary_generation(conversation_id: int):
             conv = Conversation.objects.filter(id=conversation_id).first()
             if not conv:
                 return
-            messages = conv.messages.order_by('created_at')[:20]
-            if messages.count() < 2:
-                return
-
-            dialogue = []
-            for m in messages:
-                speaker = "Người dùng" if m.role == 'user' else "Trợ lý"
-                dialogue.append(f"{speaker}: {m.content}")
-
-            history_text = "\n".join(dialogue)
-            prompt = format_summary_prompt(history_text)
-            summary = call_llm(prompt, timeout=15.0, lang_code='vi')
-
-            if summary:
-                conv.summary = summary.strip()
-                conv.save(update_fields=['summary'])
-                logger.info("[Summary] Đã cập nhật tóm tắt cho Conversation #%d", conversation_id)
+            generate_conversation_summary(conv)
         except Exception as e:
-            logger.warning("[Summary] Lỗi sinh tóm tắt: %s", e)
+            logger.warning("[Summary] Lỗi sinh tóm tắt bất đồng bộ cho Conversation #%d: %s", conversation_id, e)
         finally:
             connection.close()
 
