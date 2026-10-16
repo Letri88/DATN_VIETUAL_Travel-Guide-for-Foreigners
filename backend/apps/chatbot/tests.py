@@ -74,7 +74,7 @@ class ChatbotTestCase(TestCase):
         )
         provider_profile, _ = ProviderProfile.objects.get_or_create(
             user=provider_user,
-            defaults={'business_name': 'Test Agency', 'service_category': 'tour', 'verification_status': 'verified'}
+            defaults={'business_name': 'Test Agency'}
         )
 
         cls.tour_service = Service.objects.create(
@@ -417,3 +417,214 @@ class ChatbotTestCase(TestCase):
         sys.stderr.flush()
 
         self.assertLess(avg_duration, 3.0)
+
+    # -------------------------------------------------------------------------
+    # TEST 14: KIEM TRA TAT CA 8 INTENTS & EXPLICIT LANGUAGE PAYLOAD
+    # -------------------------------------------------------------------------
+    def test_14_all_intents_and_explicit_language(self):
+        """Kiem tra day du 8 intent tu prompts_do_an va ghi de ngon ngu bang payload."""
+        # 1. Tao FAQ tam tru
+        FAQEntry.objects.create(
+            topic=FAQTopicEnum.TAM_TRU,
+            language='vi',
+            content='Nguoi nuoc ngoai phai khai bao tam tru trong vong 12 gio sau khi den noi cu tru.'
+        )
+        sync_all_faqs_to_chroma()
+
+        # 2. Test FAQ_TAMTRU
+        def mock_tamtru(prompt, **kw):
+            if "Phân loại câu hỏi" in prompt:
+                return "FAQ_TAMTRU"
+            return "Khai báo tạm trú trong 12 giờ qua công an xã/phường hoặc cổng dịch vụ công."
+
+        set_mock_llm_handler(mock_tamtru)
+        resp = self.client.post(CHAT_URL, {
+            'message': 'Thủ tục khai báo tạm trú cho người nước ngoài?',
+            'language': 'en'
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn('12 giờ', resp.data['reply'])
+
+        # 3. Test XE / SIM / NHATHUE / VIECLAM intent mapping
+        for it in ['NHATHUE', 'XE', 'SIM', 'VIECLAM']:
+            def mock_service(prompt, **kw):
+                if "Phân loại câu hỏi" in prompt:
+                    return it
+                return f"Gợi ý cho {it}."
+            set_mock_llm_handler(mock_service)
+            resp = self.client.post(CHAT_URL, {'message': f'Hỏi về {it}'}, format='json')
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        set_mock_llm_handler(None)
+
+    # -------------------------------------------------------------------------
+    # TEST 15: BỘ NHỚ NGỮ CẢNH HỘI THOẠI (CONTEXT MEMORY & MULTI-TURN FLOW)
+    # -------------------------------------------------------------------------
+    def test_15_conversation_context_memory(self):
+        """Kiểm tra AI nhận được ngữ cảnh lịch sử hội thoại trước đó để trả lời liền mạch."""
+        conv = Conversation.objects.create(user=self.user_vi)
+        ChatMessage.objects.create(conversation=conv, role='user', content='Tôi tên là David đến từ Úc.')
+        ChatMessage.objects.create(conversation=conv, role='assistant', content='Chào David! Rất vui được gặp bạn.')
+
+        captured_prompts = []
+
+        def mock_llm_flow(prompt, **kw):
+            captured_prompts.append(prompt)
+            if "Phân loại câu hỏi" in prompt:
+                return "KHAC"
+            return "Chào David, tôi vẫn nhớ bạn đến từ Úc!"
+
+        set_mock_llm_handler(mock_llm_flow)
+
+        resp = self.client.post(CHAT_URL, {
+            'conversation_id': conv.id,
+            'message': 'Bạn có nhớ tên tôi không?'
+        }, format='json')
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("David", resp.data['reply'])
+
+        # Kiểm tra prompt gửi sang LLM có chứa lịch sử hội thoại
+        full_prompts_text = " ".join(captured_prompts)
+        self.assertIn("David đến từ Úc", full_prompts_text)
+
+        set_mock_llm_handler(None)
+
+    # -------------------------------------------------------------------------
+    # TEST 16: LỌC DỊCH VỤ THÔNG MINH THEO ĐỊA ĐIỂM
+    # -------------------------------------------------------------------------
+    def test_16_location_aware_service_filtering(self):
+        """Kiểm tra gợi ý dịch vụ được lọc chính xác theo địa điểm người dùng tìm kiếm."""
+        # 1. Tạo 2 Region khác nhau
+        from apps.common.models import Region
+        reg_dn, _ = Region.objects.get_or_create(name='Ngũ Hành Sơn', province='Đà Nẵng')
+        reg_hn, _ = Region.objects.get_or_create(name='Hoàn Kiếm', province='Hà Nội')
+
+        # 2. Lấy Provider và Category đã tạo trong setUpTestData
+        from apps.users.models import ProviderProfile
+        from apps.common.models import Category
+        provider = ProviderProfile.objects.first()
+        category = Category.objects.first()
+
+        # 3. Tạo 2 tour ở 2 tỉnh thành khác nhau
+        tour_dn = Service.objects.create(
+            provider=provider,
+            category=category,
+            region=reg_dn,
+            service_type=ServiceType.TOUR,
+            title='Tour Khám Phá Bán Đảo Sơn Trà - Đà Nẵng',
+            description='Tour tham quan chùa Linh Ứng và ngắm khỉ Sơn Trà tại Đà Nẵng.',
+            price=500000,
+            status=ServiceStatus.PUBLISHED
+        )
+        tour_hn = Service.objects.create(
+            provider=provider,
+            category=category,
+            region=reg_hn,
+            service_type=ServiceType.TOUR,
+            title='Tour Phố Cổ Hà Nội 1 Ngày',
+            description='Khám phá 36 phố phường và ẩm thực phố cổ Hà Nội.',
+            price=300000,
+            status=ServiceStatus.PUBLISHED
+        )
+
+        def mock_tour(prompt, **kw):
+            if "Phân loại câu hỏi" in prompt:
+                return "TOUR"
+            return "Dưới đây là các tour phù hợp với bạn."
+
+        set_mock_llm_handler(mock_tour)
+
+        # Hỏi tour ở Đà Nẵng
+        resp_dn = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch ở Đà Nẵng'}, format='json')
+        self.assertEqual(resp_dn.status_code, status.HTTP_200_OK)
+        suggested_ids_dn = [s['id'] for s in resp_dn.data['suggested_services']]
+        self.assertIn(tour_dn.id, suggested_ids_dn)
+        self.assertNotIn(tour_hn.id, suggested_ids_dn)
+
+        # Hỏi tour ở Hà Nội
+        resp_hn = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch khám phá Hà Nội'}, format='json')
+        self.assertEqual(resp_hn.status_code, status.HTTP_200_OK)
+        suggested_ids_hn = [s['id'] for s in resp_hn.data['suggested_services']]
+        self.assertIn(tour_hn.id, suggested_ids_hn)
+        self.assertNotIn(tour_dn.id, suggested_ids_hn)
+
+        # Hỏi tour ở Cần Thơ (nơi hệ thống CHƯA CÓ dịch vụ tour nào)
+        # RÀNG BUỘC: suggested_services BẮT BUỘC PHẢI RỖNG, không được gợi ý tour nơi khác
+        resp_ct = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch tại Cần Thơ'}, format='json')
+        self.assertEqual(resp_ct.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_ct.data['suggested_services'], [], "suggested_services phải rỗng khi không có dịch vụ tại địa phương đó")
+
+        set_mock_llm_handler(None)
+
+
+    # -------------------------------------------------------------------------
+    # TEST 17: PROMPT 7 - TÓM TẮT HỘI THOẠI LƯU LỊCH SỬ CHAT
+    # -------------------------------------------------------------------------
+    def test_17_conversation_summary_prompt_and_generation(self):
+        """Kiểm tra Prompt 7 và hàm generate_conversation_summary tóm tắt phiên hội thoại."""
+        from apps.chatbot.prompts import format_summary_prompt, SUMMARY_PROMPT
+        from apps.chatbot.services import generate_conversation_summary
+
+        # 1. Kiểm tra format_summary_prompt đúng cấu trúc tài liệu prompts_do_an.md
+        sample_dialogue = "[Người dùng]: Tôi muốn hỏi về thủ tục làm visa\n[Trợ lý ảo]: Bạn cần chuẩn bị hộ chiếu."
+        formatted_prompt = format_summary_prompt(sample_dialogue)
+        self.assertIn("Tóm tắt đoạn hội thoại sau giữa người dùng và trợ lý ảo thành 1-2 câu ngắn gọn bằng tiếng Việt", formatted_prompt)
+        self.assertIn("nêu rõ chủ đề chính người dùng quan tâm (dùng để hiển thị trong danh sách lịch sử chat).", formatted_prompt)
+        self.assertIn("Hội thoại:\n" + sample_dialogue, formatted_prompt)
+        self.assertIn("Tóm tắt:", formatted_prompt)
+
+        # 2. Tạo phiên hội thoại mới
+        conv = Conversation.objects.create(user=self.user_vi)
+
+        # Chưa đủ 2 tin nhắn -> Chưa tóm tắt (trả về None)
+        self.assertIsNone(generate_conversation_summary(conv))
+
+        # Thêm 2 tin nhắn hỏi đáp
+        ChatMessage.objects.create(
+            conversation=conv,
+            role='user',
+            content='Tôi muốn tìm hiểu thủ tục xin cấp visa điện tử E-visa 90 ngày.'
+        )
+        ChatMessage.objects.create(
+            conversation=conv,
+            role='assistant',
+            content='Để xin E-visa 90 ngày, bạn cần nộp hồ sơ trên Cổng Dịch vụ công quản lý xuất nhập cảnh.'
+        )
+
+        # Giả lập LLM phản hồi tóm tắt (có kèm tiền tố 'Tóm tắt: ')
+        expected_summary = "Người dùng tìm hiểu về thủ tục xin cấp thị thực điện tử E-visa 90 ngày tại Việt Nam."
+        def mock_summary_handler(prompt, **kwargs):
+            if "Tóm tắt đoạn hội thoại" in prompt:
+                return f"Tóm tắt: \"{expected_summary}\""
+            return "OK"
+
+        set_mock_llm_handler(mock_summary_handler)
+
+        # Gọi hàm sinh tóm tắt
+        result = generate_conversation_summary(conv)
+        self.assertEqual(result, expected_summary)
+
+        # Kiểm tra đã lưu vào DB
+        conv.refresh_from_db()
+        self.assertEqual(conv.summary, expected_summary)
+
+        # 3. Kiểm tra endpoint POST /api/chat/history/{id}/summary/
+        resp_post = self.client.post(f"{HISTORY_URL}{conv.id}/summary/")
+        self.assertEqual(resp_post.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_post.data['status'], 'success')
+        self.assertEqual(resp_post.data['summary'], expected_summary)
+
+        # Kiểm tra bảo mật: người dùng khác không thể gọi tóm tắt hội thoại này
+        self._auth_as(self.user_other)
+        resp_forbidden = self.client.post(f"{HISTORY_URL}{conv.id}/summary/")
+        self.assertEqual(resp_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 4. Kiểm tra GET /api/chat/history/ hiển thị đúng summary vừa tạo
+        self._auth_as(self.user_vi)
+        resp_list = self.client.get(HISTORY_URL)
+        self.assertEqual(resp_list.status_code, status.HTTP_200_OK)
+        summaries = [c['summary'] for c in resp_list.data['data']]
+        self.assertIn(expected_summary, summaries)
+
+        set_mock_llm_handler(None)

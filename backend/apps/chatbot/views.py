@@ -17,7 +17,7 @@ from apps.chatbot.serializers import (
     ConversationListSerializer,
     ConversationDetailSerializer
 )
-from apps.chatbot.services import ChatPipeline, trigger_async_summary_generation
+from apps.chatbot.services import ChatPipeline, trigger_async_summary_generation, generate_conversation_summary
 from apps.chatbot.llm import LLMTimeoutException
 
 logger = logging.getLogger(__name__)
@@ -167,4 +167,34 @@ class ChatHistoryDetailView(APIView):
         return Response({
             "status": "success",
             "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class ChatHistorySummaryView(APIView):
+    """
+    Sinh hoặc cập nhật tóm tắt cho phiên hội thoại theo Prompt 7 (POST /api/chat/history/{conversation_id}/summary/).
+    Chỉ cho phép người sở hữu phiên hội thoại thực hiện.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, conversation_id):
+        try:
+            conversation = Conversation.objects.prefetch_related('messages').get(id=conversation_id)
+        except Conversation.DoesNotExist:
+            return Response({
+                "status": "error",
+                "message": _("Conversation session not found.")
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        if conversation.user != request.user:
+            return Response({
+                "status": "error",
+                "message": _("You do not have permission to access this conversation.")
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        summary = generate_conversation_summary(conversation)
+        return Response({
+            "status": "success",
+            "conversation_id": conversation.id,
+            "summary": conversation.summary or summary or ""
         }, status=status.HTTP_200_OK)

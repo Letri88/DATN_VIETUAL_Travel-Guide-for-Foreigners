@@ -130,13 +130,22 @@ def _generate_smart_offline_reply(prompt: str, lang_code: str = 'vi') -> str:
     return greetings.get(code, greetings['en'])
 
 
-def _call_gemini_api(prompt: str, system_instruction: str = None, timeout: float = 8.0) -> str:
-    """Gọi Primary LLM: Google Gemini REST API."""
+def _call_gemini_api(prompt: str, system_instruction: str = None, timeout: float = 12.0) -> str:
+    """Gọi Primary LLM: Google Gemini REST API với danh sách model hỗ trợ (gemini-3.5-flash, gemini-3.7-flash, gemini-3.1-flash-lite)."""
     api_key = getattr(settings, 'GEMINI_API_KEY', '')
     if not api_key:
         raise LLMException("GEMINI_API_KEY is not configured")
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+    models_to_try = [
+        getattr(settings, 'GEMINI_MODEL', 'gemini-3.1-flash-lite'),
+        'gemini-3.1-flash-lite',
+        'gemini-3.7-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+    ]
+    # Loai bo trung lap nhung giu thu tu uu tien
+    seen = set()
+    models_to_try = [m for m in models_to_try if not (m in seen or seen.add(m))]
 
     payload = {
         "contents": [
@@ -156,25 +165,37 @@ def _call_gemini_api(prompt: str, system_instruction: str = None, timeout: float
             "parts": [{"text": system_instruction}]
         }
 
-    try:
-        resp = requests.post(url, json=payload, timeout=timeout)
-        if resp.status_code == 429:
-            logger.warning("[LLM] Gemini trả về mã 429 (Rate Limit). Kích hoạt chuyển sang Groq backup...")
-            raise requests.exceptions.HTTPError(response=resp)
-        resp.raise_for_status()
-        data = resp.json()
-        candidates = data.get("candidates", [])
-        if candidates and "content" in candidates[0]:
-            parts = candidates[0]["content"].get("parts", [])
-            if parts:
-                return parts[0].get("text", "").strip()
-        return ""
-    except requests.exceptions.Timeout:
-        logger.error("[LLM] Gemini API timeout sau %s giây", timeout)
-        raise LLMTimeoutException(f"Gemini API timeout after {timeout}s")
-    except Exception as e:
-        logger.warning("[LLM] Lỗi khi gọi Gemini: %s", type(e).__name__)
-        raise e
+    last_error = None
+    for model_name in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        try:
+            resp = requests.post(url, json=payload, timeout=timeout)
+            if resp.status_code == 429:
+                logger.warning("[LLM] Gemini %s trả về mã 429 (Rate Limit).", model_name)
+                raise requests.exceptions.HTTPError(response=resp)
+            if resp.status_code in (404, 503):
+                logger.warning("[LLM] Gemini %s trả về %s. Thử model tiếp theo...", model_name, resp.status_code)
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            candidates = data.get("candidates", [])
+            if candidates and "content" in candidates[0]:
+                parts = candidates[0]["content"].get("parts", [])
+                if parts:
+                    return parts[0].get("text", "").strip()
+            return ""
+        except requests.exceptions.Timeout:
+            logger.error("[LLM] Gemini API timeout sau %s giây với model %s", timeout, model_name)
+            last_error = LLMTimeoutException(f"Gemini API timeout after {timeout}s")
+            continue
+        except Exception as e:
+            last_error = e
+            logger.warning("[LLM] Lỗi khi gọi Gemini (%s): %s", model_name, type(e).__name__)
+            continue
+
+    if last_error:
+        raise last_error
+    return ""
 
 
 def _call_groq_api(prompt: str, system_instruction: str = None, timeout: float = 8.0) -> str:
