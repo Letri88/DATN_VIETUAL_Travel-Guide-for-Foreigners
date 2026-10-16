@@ -27,3 +27,8 @@ export const fetchChatDetail = async (conversationId) => {
   const response = await client.get(`/api/chat/history/${conversationId}/`);
   return response.data;
 };
+
+export const deleteChatConversation = async (conversationId) => {
+  const response = await client.delete(`/api/chat/history/${conversationId}/`);
+  return response.data;
+};

@@ -21,9 +21,10 @@ import {
   Wifi,
   Briefcase,
   LogIn,
-  Info
+  Info,
+  Trash2
 } from 'lucide-react';
-import { sendChatMessage, fetchChatHistory, fetchChatDetail } from '../api/chat';
+import { sendChatMessage, fetchChatHistory, fetchChatDetail, deleteChatConversation } from '../api/chat';
 import { useAuth } from '../context/AuthContext';
 import SuggestedServiceCard from '../components/SuggestedServiceCard';
 import { SUPPORTED_LANGUAGES } from '../i18n';
@@ -233,6 +234,25 @@ export default function ChatPage() {
     setIsSidebarOpen(false);
   };
 
+  // Xóa một phiên hội thoại
+  const handleDeleteConversation = async (e, convId) => {
+    e.stopPropagation();
+    const confirmMsg = t('chat.confirm_delete_conv', 'Bạn có chắc chắn muốn xóa phiên hội thoại này không?');
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      await deleteChatConversation(convId);
+      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      if (activeConversationId === convId) {
+        handleNewChat();
+      }
+      toast.success(t('chat.delete_conv_success', 'Đã xóa hội thoại thành công.'));
+    } catch (err) {
+      console.error('Lỗi xóa hội thoại:', err);
+      toast.error(t('chat.delete_conv_error', 'Không thể xóa hội thoại. Vui lòng thử lại.'));
+    }
+  };
+
   // Gửi tin nhắn
   const handleSend = async (customMessage = null) => {
     const textToSend = (typeof customMessage === 'string' ? customMessage : inputMessage).trim();
@@ -394,10 +414,17 @@ export default function ChatPage() {
                   minute: '2-digit',
                 });
                 return (
-                  <button
+                  <div
                     key={conv.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleSelectConversation(conv.id)}
                     className={`chat-history-item ${isActive ? 'active' : ''}`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        handleSelectConversation(conv.id);
+                      }
+                    }}
                   >
                     <MessageSquare size={16} style={{ marginTop: '2px', flexShrink: 0 }} />
                     <div className="chat-history-info">
@@ -406,7 +433,15 @@ export default function ChatPage() {
                       </div>
                       <div className="chat-history-date">{formattedDate}</div>
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      className="chat-history-delete-btn"
+                      title={t('chat.delete_conversation', 'Xóa hội thoại')}
+                      onClick={(e) => handleDeleteConversation(e, conv.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 );
               })
             )}

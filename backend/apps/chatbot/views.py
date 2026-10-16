@@ -143,8 +143,9 @@ class ChatHistoryListView(APIView):
 
 class ChatHistoryDetailView(APIView):
     """
-    Lấy toàn bộ tin nhắn của 1 phiên hội thoại (GET /api/chat/history/{conversation_id}/).
-    Chỉ cho phép xem nếu thuộc về user hiện tại (403 nếu không).
+    Quản lý chi tiết 1 phiên hội thoại:
+    - GET: Lấy toàn bộ tin nhắn (chỉ chủ sở hữu).
+    - DELETE: Xóa phiên hội thoại và các tin nhắn liên quan (chỉ chủ sở hữu).
     """
     permission_classes = [IsAuthenticated]
 
@@ -167,6 +168,27 @@ class ChatHistoryDetailView(APIView):
         return Response({
             "status": "success",
             "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def delete(self, request, conversation_id):
+        try:
+            conversation = Conversation.objects.get(id=conversation_id)
+        except Conversation.DoesNotExist:
+            return Response({
+                "status": "error",
+                "message": _("Conversation session not found.")
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        if conversation.user != request.user:
+            return Response({
+                "status": "error",
+                "message": _("You do not have permission to delete this conversation.")
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        conversation.delete()
+        return Response({
+            "status": "success",
+            "message": _("Conversation deleted successfully.")
         }, status=status.HTTP_200_OK)
 
 
