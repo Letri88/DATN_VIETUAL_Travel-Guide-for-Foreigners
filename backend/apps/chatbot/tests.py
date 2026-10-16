@@ -456,3 +456,98 @@ class ChatbotTestCase(TestCase):
             self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
         set_mock_llm_handler(None)
+
+    # -------------------------------------------------------------------------
+    # TEST 15: BỘ NHỚ NGỮ CẢNH HỘI THOẠI (CONTEXT MEMORY & MULTI-TURN FLOW)
+    # -------------------------------------------------------------------------
+    def test_15_conversation_context_memory(self):
+        """Kiểm tra AI nhận được ngữ cảnh lịch sử hội thoại trước đó để trả lời liền mạch."""
+        conv = Conversation.objects.create(user=self.user_vi)
+        ChatMessage.objects.create(conversation=conv, role='user', content='Tôi tên là David đến từ Úc.')
+        ChatMessage.objects.create(conversation=conv, role='assistant', content='Chào David! Rất vui được gặp bạn.')
+
+        captured_prompts = []
+
+        def mock_llm_flow(prompt, **kw):
+            captured_prompts.append(prompt)
+            if "Phân loại câu hỏi" in prompt:
+                return "KHAC"
+            return "Chào David, tôi vẫn nhớ bạn đến từ Úc!"
+
+        set_mock_llm_handler(mock_llm_flow)
+
+        resp = self.client.post(CHAT_URL, {
+            'conversation_id': conv.id,
+            'message': 'Bạn có nhớ tên tôi không?'
+        }, format='json')
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("David", resp.data['reply'])
+
+        # Kiểm tra prompt gửi sang LLM có chứa lịch sử hội thoại
+        full_prompts_text = " ".join(captured_prompts)
+        self.assertIn("David đến từ Úc", full_prompts_text)
+
+        set_mock_llm_handler(None)
+
+    # -------------------------------------------------------------------------
+    # TEST 16: LỌC DỊCH VỤ THÔNG MINH THEO ĐỊA ĐIỂM
+    # -------------------------------------------------------------------------
+    def test_16_location_aware_service_filtering(self):
+        """Kiểm tra gợi ý dịch vụ được lọc chính xác theo địa điểm người dùng tìm kiếm."""
+        # 1. Tạo 2 Region khác nhau
+        from apps.common.models import Region
+        reg_dn, _ = Region.objects.get_or_create(name='Ngũ Hành Sơn', province='Đà Nẵng')
+        reg_hn, _ = Region.objects.get_or_create(name='Hoàn Kiếm', province='Hà Nội')
+
+        # 2. Lấy Provider và Category đã tạo trong setUpTestData
+        from apps.users.models import ProviderProfile
+        from apps.common.models import Category
+        provider = ProviderProfile.objects.first()
+        category = Category.objects.first()
+
+        # 3. Tạo 2 tour ở 2 tỉnh thành khác nhau
+        tour_dn = Service.objects.create(
+            provider=provider,
+            category=category,
+            region=reg_dn,
+            service_type=ServiceType.TOUR,
+            title='Tour Khám Phá Bán Đảo Sơn Trà - Đà Nẵng',
+            description='Tour tham quan chùa Linh Ứng và ngắm khỉ Sơn Trà tại Đà Nẵng.',
+            price=500000,
+            status=ServiceStatus.PUBLISHED
+        )
+        tour_hn = Service.objects.create(
+            provider=provider,
+            category=category,
+            region=reg_hn,
+            service_type=ServiceType.TOUR,
+            title='Tour Phố Cổ Hà Nội 1 Ngày',
+            description='Khám phá 36 phố phường và ẩm thực phố cổ Hà Nội.',
+            price=300000,
+            status=ServiceStatus.PUBLISHED
+        )
+
+        def mock_tour(prompt, **kw):
+            if "Phân loại câu hỏi" in prompt:
+                return "TOUR"
+            return "Dưới đây là các tour phù hợp với bạn."
+
+        set_mock_llm_handler(mock_tour)
+
+        # Hỏi tour ở Đà Nẵng
+        resp_dn = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch ở Đà Nẵng'}, format='json')
+        self.assertEqual(resp_dn.status_code, status.HTTP_200_OK)
+        suggested_ids_dn = [s['id'] for s in resp_dn.data['suggested_services']]
+        self.assertIn(tour_dn.id, suggested_ids_dn)
+        self.assertNotIn(tour_hn.id, suggested_ids_dn)
+
+        # Hỏi tour ở Hà Nội
+        resp_hn = self.client.post(CHAT_URL, {'message': 'Tôi muốn tìm tour du lịch khám phá Hà Nội'}, format='json')
+        self.assertEqual(resp_hn.status_code, status.HTTP_200_OK)
+        suggested_ids_hn = [s['id'] for s in resp_hn.data['suggested_services']]
+        self.assertIn(tour_hn.id, suggested_ids_hn)
+        self.assertNotIn(tour_dn.id, suggested_ids_hn)
+
+        set_mock_llm_handler(None)
+
