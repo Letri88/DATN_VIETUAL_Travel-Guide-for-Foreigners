@@ -715,3 +715,41 @@
   background: var(--primary-light);
   transform: translateY(-1px);
 }
+
+/* Delete Conversation Button */
+.chat-history-item {
+  position: relative;
+}
+
+.chat-history-delete-btn {
+  opacity: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.chat-history-item:hover .chat-history-delete-btn,
+.chat-history-delete-btn:focus {
+  opacity: 1;
+}
+
+.chat-history-delete-btn:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  transform: scale(1.05);
+}
+
+@media (max-width: 768px) {
+  .chat-history-delete-btn {
+    opacity: 0.85;
+  }
+}

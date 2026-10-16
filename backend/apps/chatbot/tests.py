@@ -628,3 +628,34 @@ class ChatbotTestCase(TestCase):
         self.assertIn(expected_summary, summaries)
 
         set_mock_llm_handler(None)
+
+    # -------------------------------------------------------------------------
+    # TEST 18: XÓA PHIÊN HỘI THOẠI (DELETE /api/chat/history/{id}/)
+    # -------------------------------------------------------------------------
+    def test_18_delete_chat_history_and_permission_check(self):
+        """Kiểm tra xóa phiên hội thoại, cascade tin nhắn và kiểm tra quyền bảo mật."""
+        conv = Conversation.objects.create(user=self.user_vi, summary='Hội thoại cần xóa')
+        ChatMessage.objects.create(conversation=conv, role='user', content='Tin nhắn 1')
+        ChatMessage.objects.create(conversation=conv, role='assistant', content='Tin nhắn 2')
+
+        conv_id = conv.id
+
+        # 1. User khác cố xóa hội thoại -> 403 Forbidden
+        self._auth_as(self.user_other)
+        resp_forbidden = self.client.delete(f'{HISTORY_URL}{conv_id}/')
+        self.assertEqual(resp_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Conversation.objects.filter(id=conv_id).exists())
+
+        # 2. Chính chủ xóa hội thoại -> 200 OK
+        self._auth_as(self.user_vi)
+        resp_delete = self.client.delete(f'{HISTORY_URL}{conv_id}/')
+        self.assertEqual(resp_delete.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_delete.data['status'], 'success')
+
+        # Kiểm tra đã xóa khỏi DB (kể cả các tin nhắn con)
+        self.assertFalse(Conversation.objects.filter(id=conv_id).exists())
+        self.assertEqual(ChatMessage.objects.filter(conversation_id=conv_id).count(), 0)
+
+        # 3. Xóa lại phiên đã xóa -> 404 NOT FOUND
+        resp_not_found = self.client.delete(f'{HISTORY_URL}{conv_id}/')
+        self.assertEqual(resp_not_found.status_code, status.HTTP_404_NOT_FOUND)
