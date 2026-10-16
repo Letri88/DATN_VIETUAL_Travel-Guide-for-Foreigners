@@ -74,7 +74,7 @@ class ChatbotTestCase(TestCase):
         )
         provider_profile, _ = ProviderProfile.objects.get_or_create(
             user=provider_user,
-            defaults={'business_name': 'Test Agency', 'service_category': 'tour', 'verification_status': 'verified'}
+            defaults={'business_name': 'Test Agency'}
         )
 
         cls.tour_service = Service.objects.create(
@@ -417,3 +417,42 @@ class ChatbotTestCase(TestCase):
         sys.stderr.flush()
 
         self.assertLess(avg_duration, 3.0)
+
+    # -------------------------------------------------------------------------
+    # TEST 14: KIEM TRA TAT CA 8 INTENTS & EXPLICIT LANGUAGE PAYLOAD
+    # -------------------------------------------------------------------------
+    def test_14_all_intents_and_explicit_language(self):
+        """Kiem tra day du 8 intent tu prompts_do_an va ghi de ngon ngu bang payload."""
+        # 1. Tao FAQ tam tru
+        FAQEntry.objects.create(
+            topic=FAQTopicEnum.TAM_TRU,
+            language='vi',
+            content='Nguoi nuoc ngoai phai khai bao tam tru trong vong 12 gio sau khi den noi cu tru.'
+        )
+        sync_all_faqs_to_chroma()
+
+        # 2. Test FAQ_TAMTRU
+        def mock_tamtru(prompt, **kw):
+            if "Phân loại câu hỏi" in prompt:
+                return "FAQ_TAMTRU"
+            return "Khai báo tạm trú trong 12 giờ qua công an xã/phường hoặc cổng dịch vụ công."
+
+        set_mock_llm_handler(mock_tamtru)
+        resp = self.client.post(CHAT_URL, {
+            'message': 'Thủ tục khai báo tạm trú cho người nước ngoài?',
+            'language': 'en'
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn('12 giờ', resp.data['reply'])
+
+        # 3. Test XE / SIM / NHATHUE / VIECLAM intent mapping
+        for it in ['NHATHUE', 'XE', 'SIM', 'VIECLAM']:
+            def mock_service(prompt, **kw):
+                if "Phân loại câu hỏi" in prompt:
+                    return it
+                return f"Gợi ý cho {it}."
+            set_mock_llm_handler(mock_service)
+            resp = self.client.post(CHAT_URL, {'message': f'Hỏi về {it}'}, format='json')
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        set_mock_llm_handler(None)

@@ -17,8 +17,8 @@ def get_language_name(lang_code: str) -> str:
     return LANGUAGE_NAMES.get(str(lang_code).lower(), 'English')
 
 
-# 1. System Prompt Tổng quát
-SYSTEM_PROMPT = """Bạn là trợ lý ảo hỗ trợ du khách và người nước ngoài tại Việt Nam, thuộc nền tảng Vietual.
+# 1. System Prompt tổng quát cho Chatbot
+SYSTEM_PROMPT = """Bạn là trợ lý ảo của nền tảng "Cẩm nang số đa ngôn ngữ cho người nước ngoài tại Việt Nam".
 Nhiệm vụ của bạn là hỗ trợ người nước ngoài đang sinh sống/du lịch tại Việt Nam bằng cách
 trả lời câu hỏi về: điểm du lịch, thủ tục hành chính (visa, tạm trú), dịch vụ thuê xe,
 SIM du lịch, nhà thuê, và việc làm.
@@ -74,7 +74,11 @@ Việt Nam. Hãy trả lời câu hỏi của người dùng CHỈ dựa trên c
 
 Dữ liệu tham khảo:
 ---
-{dữ_liệu_tham_khảo}
+{đoạn_dữ_liệu_1}
+---
+{đoạn_dữ_liệu_2}
+---
+{đoạn_dữ_liệu_3}
 ---
 
 Câu hỏi của người dùng ({ngôn_ngữ_người_dùng}): "{câu_hỏi}"
@@ -115,16 +119,7 @@ và mời người dùng xem chi tiết trong ứng dụng. Không liệt kê to
 Câu hỏi của người dùng: "{câu_hỏi}" """
 
 
-# 6. Prompt Dịch (Translation Layer)
-TRANSLATION_PROMPT = """Dịch đoạn văn bản sau từ {ngôn_ngữ_nguồn} sang {ngôn_ngữ_đích}.
-Giữ nguyên các thuật ngữ riêng (tên địa danh, tên dịch vụ, đơn vị tiền tệ VNĐ).
-Chỉ trả về bản dịch, không thêm chú thích hay giải thích.
-
-Văn bản gốc:
-"{văn_bản_gốc}" """
-
-
-# 7. Prompt Tóm tắt hội thoại
+# 6. Prompt Tóm tắt hội thoại (hỗ trợ lưu tiêu đề lịch sử)
 SUMMARY_PROMPT = """Tóm tắt đoạn hội thoại sau giữa người dùng và trợ lý ảo thành 1-2 câu ngắn gọn bằng tiếng Việt,
 nêu rõ chủ đề chính người dùng quan tâm (dùng để hiển thị trong danh sách lịch sử chat).
 
@@ -138,17 +133,24 @@ def format_system_prompt(lang_code: str) -> str:
     lang_name = get_language_name(lang_code)
     return SYSTEM_PROMPT.format(ngôn_ngữ_người_dùng=lang_name)
 
+
 def format_intent_prompt(message: str) -> str:
     return INTENT_CLASSIFICATION_PROMPT.format(câu_hỏi=message)
 
+
 def format_rag_prompt(message: str, passages: list[str], lang_code: str) -> str:
     lang_name = get_language_name(lang_code)
-    formatted_passages = "\n---\n".join(passages) if passages else "Không có dữ liệu"
+    p1 = passages[0] if len(passages) > 0 else "Không có thêm dữ liệu tham khảo."
+    p2 = passages[1] if len(passages) > 1 else "Không có thêm dữ liệu tham khảo."
+    p3 = passages[2] if len(passages) > 2 else "Không có thêm dữ liệu tham khảo."
     return RAG_GENERATION_PROMPT.format(
-        dữ_liệu_tham_khảo=formatted_passages,
+        đoạn_dữ_liệu_1=p1,
+        đoạn_dữ_liệu_2=p2,
+        đoạn_dữ_liệu_3=p3,
         câu_hỏi=message,
         ngôn_ngữ_người_dùng=lang_name
     )
+
 
 def format_fallback_prompt(message: str, lang_code: str) -> str:
     lang_name = get_language_name(lang_code)
@@ -156,6 +158,7 @@ def format_fallback_prompt(message: str, lang_code: str) -> str:
         câu_hỏi=message,
         ngôn_ngữ_người_dùng=lang_name
     )
+
 
 def format_service_prompt(message: str, service_type_name: str, services_text: str, lang_code: str) -> str:
     lang_name = get_language_name(lang_code)
@@ -165,6 +168,7 @@ def format_service_prompt(message: str, service_type_name: str, services_text: s
         ngôn_ngữ_người_dùng=lang_name,
         câu_hỏi=message
     )
+
 
 def format_summary_prompt(history_text: str) -> str:
     return SUMMARY_PROMPT.format(nội_dung_hội_thoại=history_text)

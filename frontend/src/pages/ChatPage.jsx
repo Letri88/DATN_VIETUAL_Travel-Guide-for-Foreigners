@@ -4,6 +4,8 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Send,
+  Copy,
+  Check,
   Plus,
   Bot,
   User as UserIcon,
@@ -26,6 +28,86 @@ import { useAuth } from '../context/AuthContext';
 import SuggestedServiceCard from '../components/SuggestedServiceCard';
 import { SUPPORTED_LANGUAGES } from '../i18n';
 
+
+function FormattedMessage({ content }) {
+  if (!content) return null;
+
+  const lines = content.split('\n');
+
+  const renderInline = (text) => {
+    const parts = [];
+    let lastIdx = 0;
+    const regex = /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|`[^`]+`|https?:\/\/[^\s)]+)/g;
+    let match;
+
+    while ((match = regex.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        parts.push(text.substring(lastIdx, match.index));
+      }
+      const token = match[0];
+      if (token.startsWith('**') && token.endsWith('**')) {
+        parts.push(<strong key={match.index} style={{ fontWeight: 700, color: 'var(--text-main)' }}>{token.slice(2, -2)}</strong>);
+      } else if (token.startsWith('`') && token.endsWith('`')) {
+        parts.push(<code key={match.index} style={{ background: 'rgba(0,0,0,0.06)', padding: '2px 4px', borderRadius: '4px', fontSize: '0.9em' }}>{token.slice(1, -1)}</code>);
+      } else if (token.startsWith('[') && token.includes('](')) {
+        const linkText = token.substring(1, token.indexOf(']('));
+        const linkUrl = token.substring(token.indexOf('](') + 2, token.length - 1);
+        parts.push(
+          <a key={match.index} href={linkUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline', fontWeight: 600 }}>
+            {linkText}
+          </a>
+        );
+      } else if (token.startsWith('http')) {
+        parts.push(
+          <a key={match.index} href={token} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline', fontWeight: 600 }}>
+            {token}
+          </a>
+        );
+      }
+      lastIdx = regex.lastIndex;
+    }
+    if (lastIdx < text.length) {
+      parts.push(text.substring(lastIdx));
+    }
+    return parts.length > 0 ? parts : text;
+  };
+
+  return (
+    <div className="formatted-msg-content">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          return <div key={idx} style={{ height: '0.4rem' }} />;
+        }
+        if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+          return (
+            <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', margin: '0.2rem 0' }}>
+              <span style={{ color: 'var(--primary)', fontWeight: 800, lineHeight: 1.4 }}>•</span>
+              <div style={{ flex: 1 }}>{renderInline(trimmed.substring(2))}</div>
+            </div>
+          );
+        }
+        const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', margin: '0.2rem 0' }}>
+              <span style={{ color: 'var(--primary)', fontWeight: 700, minWidth: '1.2rem' }}>{numMatch[1]}.</span>
+              <div style={{ flex: 1 }}>{renderInline(numMatch[2])}</div>
+            </div>
+          );
+        }
+        if (trimmed.startsWith('### ')) {
+          return <h4 key={idx} style={{ margin: '0.5rem 0 0.2rem 0', fontWeight: 700, fontSize: '0.96rem' }}>{renderInline(trimmed.substring(4))}</h4>;
+        }
+        if (trimmed.startsWith('## ')) {
+          return <h3 key={idx} style={{ margin: '0.6rem 0 0.3rem 0', fontWeight: 800, fontSize: '1.02rem' }}>{renderInline(trimmed.substring(3))}</h3>;
+        }
+        return <p key={idx} style={{ margin: '0.2rem 0' }}>{renderInline(line)}</p>;
+      })}
+    </div>
+  );
+}
+
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const { user, isAuthenticated } = useAuth();
@@ -39,6 +121,7 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
 
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
@@ -135,6 +218,14 @@ export default function ChatPage() {
   };
 
   // Bắt đầu phiên hội thoại mới
+  const handleCopy = (id, text) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    toast.success(t('chat.copied', 'Đã sao chép vào bộ nhớ tạm'));
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
   const handleNewChat = () => {
     setActiveConversationId(null);
     setMessages([]);
@@ -436,7 +527,31 @@ export default function ChatPage() {
                   </div>
                   <div className="chat-bubble-container">
                     <div className="chat-bubble">
-                      {msg.content}
+                      <FormattedMessage content={msg.content} />
+
+                      {/* Nút sao chép nội dung câu trả lời của trợ lý AI */}
+                      {!isUser && (
+                        <div className="chat-bubble-actions">
+                          <button
+                            type="button"
+                            className="chat-copy-btn"
+                            onClick={() => handleCopy(msg.id, msg.content)}
+                            title="Sao chép nội dung"
+                          >
+                            {copiedId === msg.id ? (
+                              <>
+                                <Check size={13} color="#10b981" />
+                                <span style={{ color: '#10b981' }}>{t('chat.copied', 'Đã chép')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={13} />
+                                <span>{t('chat.copy_btn', 'Sao chép')}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
 
                       {/* Đánh dấu đối soát nếu rơi vào nhánh Fallback */}
                       {msg.needs_review && (
@@ -487,6 +602,24 @@ export default function ChatPage() {
 
             <div ref={messagesEndRef} />
           </div>
+
+          {/* Thanh gợi ý chủ đề nhanh khi đang trò chuyện */}
+          {messages.length > 0 && (
+            <div className="chat-quick-strip">
+              {quickPrompts.map((p, idx) => (
+                <button
+                  key={idx}
+                  className="quick-strip-pill"
+                  onClick={() => handleSend(p.text)}
+                  disabled={isLoading}
+                  title={p.text}
+                >
+                  {p.icon}
+                  <span>{p.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Ô nhập tin nhắn */}
           <footer className="chat-input-bar">

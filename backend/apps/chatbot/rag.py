@@ -172,9 +172,11 @@ def retrieve_faq(query_text: str, topic: Optional[str] = None, threshold: Option
     where_filter = {"topic": topic} if topic else None
 
     try:
+        # Lấy tối đa 10 ứng viên từ Chroma để Re-ranking chính xác đa ngôn ngữ
+        n_candidates = min(10, collection.count())
         query_kwargs = {
             "query_texts": [query_text],
-            "n_results": min(3, collection.count()),
+            "n_results": n_candidates,
         }
         if where_filter:
             query_kwargs["where"] = where_filter
@@ -196,17 +198,24 @@ def retrieve_faq(query_text: str, topic: Optional[str] = None, threshold: Option
     if not docs:
         return RetrievalResult(passages=[], top_score=0.0, is_fallback=True, faq_ids=[])
 
-    top_score = 0.0
-    passages = []
-    faq_ids = []
+    # Re-ranking các ứng viên theo combined similarity score
+    scored_candidates = []
     for doc, dist, meta in zip(docs, distances, metadatas):
         score = compute_passage_similarity(query_text, doc, dist)
-        if score > top_score:
-            top_score = score
+        scored_candidates.append((score, doc, meta))
+
+    scored_candidates.sort(key=lambda x: x[0], reverse=True)
+
+    top_score = scored_candidates[0][0] if scored_candidates else 0.0
+    passages = []
+    faq_ids = []
+    for score, doc, meta in scored_candidates:
         if score >= sim_threshold:
             passages.append(doc)
             if meta and "faq_id" in meta:
                 faq_ids.append(meta["faq_id"])
+        if len(passages) >= 3:
+            break
 
     is_fallback = (top_score < sim_threshold) or (len(passages) == 0)
 
