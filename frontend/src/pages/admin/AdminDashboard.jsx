@@ -9,8 +9,9 @@ import {
   rejectService 
 } from '../../api/adminServices';
 import AdminServiceReviewModal from '../../components/AdminServiceReviewModal';
+import AdminFAQManagement from '../../components/AdminFAQManagement';
 import { 
-  ShieldCheck, CheckCircle2, XCircle, Clock, Filter, 
+  ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
@@ -342,6 +343,27 @@ export default function AdminDashboard() {
                   {serviceCounts.pending_review}
                 </span>
               )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('faqs')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'faqs' ? '#2563eb' : 'transparent',
+                color: activeTab === 'faqs' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <Database size={16} />
+              Quản lý FAQ cho RAG
             </button>
 
             <button
@@ -1124,6 +1146,15 @@ export default function AdminDashboard() {
               </div>
             )}
           </main>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 3: QUẢN LÝ NGUỒN FAQ CHO RAG */}
+      {/* ========================================================================= */}
+      {activeTab === 'faqs' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminFAQManagement />
         </div>
       )}
 

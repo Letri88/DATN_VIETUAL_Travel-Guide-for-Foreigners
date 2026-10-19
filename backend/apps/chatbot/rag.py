@@ -104,6 +104,19 @@ def index_faq_entry(faq_entry) -> str:
     return doc_id
 
 
+def delete_faq_from_chroma(faq_id: int) -> bool:
+    """Xóa 1 bản ghi FAQ khỏi ChromaDB theo ID."""
+    try:
+        collection = get_chroma_collection()
+        doc_id = str(faq_id)
+        collection.delete(ids=[doc_id])
+        logger.info("[RAG] Đã xóa FAQ id=%s khỏi ChromaDB.", doc_id)
+        return True
+    except Exception as e:
+        logger.error("[RAG] Lỗi khi xóa FAQ id=%s khỏi ChromaDB: %s", faq_id, e)
+        return False
+
+
 def sync_all_faqs_to_chroma() -> int:
     """Đồng bộ toàn bộ bảng FAQEntry trong cơ sở dữ liệu vào ChromaDB."""
     from apps.chatbot.models import FAQEntry

@@ -288,3 +288,142 @@ class AdminServiceRejectView(APIView):
             'reviewed_by': request.user.username if request.user.is_authenticated else None,
             'reviewed_at': service.reviewed_at
         }, status=status.HTTP_200_OK)
+
+
+from apps.chatbot.models import FAQEntry
+from apps.chatbot.rag import sync_all_faqs_to_chroma, index_faq_entry, delete_faq_from_chroma
+from .serializers import AdminFAQSerializer
+
+
+class AdminFAQListCreateView(APIView):
+    """
+    GET  /api/admin/faqs/ - Danh sách FAQ (hỗ trợ lọc topic, language, search từ khóa)
+    POST /api/admin/faqs/ - Thêm mới FAQ và tự động tạo embedding lưu vào Vector DB (Chroma)
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        topic = request.query_params.get('topic')
+        lang = request.query_params.get('language')
+        search = request.query_params.get('search')
+
+        qs = FAQEntry.objects.all().order_by('-updated_at')
+        if topic:
+            qs = qs.filter(topic=topic)
+        if lang:
+            qs = qs.filter(language=lang.lower())
+        if search:
+            qs = qs.filter(content__icontains=search.strip())
+
+        serializer = AdminFAQSerializer(qs, many=True)
+        return Response({
+            "status": "success",
+            "total": qs.count(),
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        serializer = AdminFAQSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors,
+                "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        faq = serializer.save(created_by=request.user)
+        # Vector embedding được tự động tính và upsert qua index_faq_entry / signal
+        index_faq_entry(faq)
+        faq.refresh_from_db()
+
+        return Response({
+            "status": "success",
+            "message": "Tạo mới FAQ và lưu Vector DB thành công.",
+            "data": AdminFAQSerializer(faq).data
+        }, status=status.HTTP_201_CREATED)
+
+
+class AdminFAQDetailView(APIView):
+    """
+    GET    /api/admin/faqs/<pk>/ - Chi tiết FAQ
+    PUT    /api/admin/faqs/<pk>/ - Cập nhật toàn bộ FAQ (tự động re-embed Vector DB)
+    PATCH  /api/admin/faqs/<pk>/ - Cập nhật một phần FAQ (tự động re-embed Vector DB)
+    DELETE /api/admin/faqs/<pk>/ - Xóa FAQ và tự động gỡ vector khỏi Chroma DB
+    """
+    permission_classes = [IsAdmin]
+
+    def get_object(self, pk):
+        return get_object_or_404(FAQEntry, pk=pk)
+
+    def get(self, request, pk):
+        faq = self.get_object(pk)
+        return Response({
+            "status": "success",
+            "data": AdminFAQSerializer(faq).data
+        }, status=status.HTTP_200_OK)
+
+    def put(self, request, pk):
+        faq = self.get_object(pk)
+        serializer = AdminFAQSerializer(faq, data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors,
+                "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        faq = serializer.save()
+        index_faq_entry(faq)
+        faq.refresh_from_db()
+
+        return Response({
+            "status": "success",
+            "message": "Cập nhật FAQ và Vector DB thành công.",
+            "data": AdminFAQSerializer(faq).data
+        }, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        faq = self.get_object(pk)
+        serializer = AdminFAQSerializer(faq, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "errors": serializer.errors,
+                "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        faq = serializer.save()
+        index_faq_entry(faq)
+        faq.refresh_from_db()
+
+        return Response({
+            "status": "success",
+            "message": "Cập nhật FAQ và Vector DB thành công.",
+            "data": AdminFAQSerializer(faq).data
+        }, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        faq = self.get_object(pk)
+        faq_id = faq.id
+        faq.delete()
+        delete_faq_from_chroma(faq_id)
+
+        return Response({
+            "status": "success",
+            "message": "Đã xóa FAQ và gỡ bỏ embedding khỏi Vector DB thành công."
+        }, status=status.HTTP_200_OK)
+
+
+class AdminFAQSyncChromaView(APIView):
+    """
+    POST /api/admin/faqs/sync-chroma/ - Đồng bộ lại toàn bộ dữ liệu FAQ vào Chroma DB
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        count = sync_all_faqs_to_chroma()
+        return Response({
+            "status": "success",
+            "message": f"Đồng bộ thành công {count} bản ghi FAQ vào Vector DB.",
+            "synced_count": count
+        }, status=status.HTTP_200_OK)

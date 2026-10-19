@@ -158,3 +158,44 @@ class AdminServiceRejectSerializer(serializers.Serializer):
         if len(clean_val) < 5:
             raise serializers.ValidationError('Lý do từ chối phải có tối thiểu 5 ký tự để Nhà cung cấp biết cách chỉnh sửa.')
         return clean_val
+
+
+from apps.chatbot.models import FAQEntry, FAQTopicEnum
+
+
+class AdminFAQSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.SerializerMethodField()
+    topic_display = serializers.CharField(source='get_topic_display', read_only=True)
+
+    class Meta:
+        model = FAQEntry
+        fields = [
+            'id',
+            'topic',
+            'topic_display',
+            'language',
+            'content',
+            'embedding_id',
+            'created_by',
+            'created_by_name',
+            'updated_at'
+        ]
+        read_only_fields = ['id', 'embedding_id', 'created_by', 'created_by_name', 'updated_at']
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return obj.created_by.get_full_name() or obj.created_by.username
+        return None
+
+    def validate_content(self, value):
+        val = value.strip()
+        if len(val) < 10:
+            raise serializers.ValidationError("Nội dung FAQ phải có ít nhất 10 ký tự.")
+        return val
+
+    def validate_language(self, value):
+        val = value.lower().strip()
+        valid_langs = ['vi', 'en', 'ko', 'ja', 'zh', 'ru']
+        if val not in valid_langs:
+            raise serializers.ValidationError(f"Mã ngôn ngữ không hợp lệ. Phải là một trong: {', '.join(valid_langs)}")
+        return val

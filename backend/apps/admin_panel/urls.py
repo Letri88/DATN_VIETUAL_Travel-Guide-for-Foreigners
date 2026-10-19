@@ -1,5 +1,8 @@
 from django.urls import path
 from .views import (
+    AdminFAQListCreateView,
+    AdminFAQDetailView,
+    AdminFAQSyncChromaView,
     ProviderVerificationListView, 
     ProviderVerificationDetailView, 
     ProviderVerificationActionView,
@@ -22,4 +25,9 @@ urlpatterns = [
     path('services/<int:pk>/', AdminServiceModerationDetailView.as_view(), name='service-moderation-detail'),
     path('services/<int:pk>/approve/', AdminServiceApproveView.as_view(), name='service-moderation-approve'),
     path('services/<int:pk>/reject/', AdminServiceRejectView.as_view(), name='service-moderation-reject'),
+
+    # 3. Quản lý nguồn FAQ cho RAG (Chức năng #24)
+    path('faqs/', AdminFAQListCreateView.as_view(), name='faq-list-create'),
+    path('faqs/<int:pk>/', AdminFAQDetailView.as_view(), name='faq-detail'),
+    path('faqs/sync-chroma/', AdminFAQSyncChromaView.as_view(), name='faq-sync-chroma'),
 ]
