@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Database, Plus, Search, Filter, RefreshCw, Edit3, Trash2, 
   X, Check, AlertCircle, FileText, Globe, Layers, CheckCircle2,
-  HelpCircle, ChevronRight, Eye
+  HelpCircle, ChevronRight, ChevronLeft, Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 
@@ -10,7 +10,8 @@ import {
   createAdminFaq, 
   updateAdminFaq, 
   deleteAdminFaq, 
-  syncChromaFaqs 
+  syncChromaFaqs,
+  syncSingleFaq
 } from '../api/adminFaqs';
 
 const TOPIC_CONFIG = {
@@ -47,8 +48,14 @@ export default function AdminFAQManagement() {
   const [topicFilter, setTopicFilter] = useState('');
   const [langFilter, setLangFilter] = useState('');
 
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+
   // Syncing state
   const [syncing, setSyncing] = useState(false);
+  const [syncingId, setSyncingId] = useState(null);
 
   // Modal State (Create / Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -66,10 +73,13 @@ export default function AdminFAQManagement() {
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   // Fetch FAQs
-  const fetchFaqs = async () => {
+  const fetchFaqs = async (page = currentPage) => {
     setLoading(true);
     try {
-      const params = {};
+      const params = {
+        page: page,
+        page_size: pageSize
+      };
       if (search.trim()) params.search = search.trim();
       if (topicFilter) params.topic = topicFilter;
       if (langFilter) params.language = langFilter;
@@ -77,7 +87,10 @@ export default function AdminFAQManagement() {
       const res = await getAdminFaqs(params);
       if (res && res.data) {
         setFaqs(res.data);
-        setTotal(res.total || res.data.length);
+        setTotal(res.total !== undefined ? res.total : (res.pagination ? res.pagination.total_items : res.data.length));
+        if (res.pagination) {
+          setTotalPages(res.pagination.total_pages || 1);
+        }
       }
     } catch (err) {
       console.error('Lỗi tải danh sách FAQ:', err);
@@ -88,11 +101,34 @@ export default function AdminFAQManagement() {
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     const timer = setTimeout(() => {
-      fetchFaqs();
+      fetchFaqs(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, topicFilter, langFilter]);
+  }, [search, topicFilter, langFilter, pageSize]);
+
+  const handlePageChange = (newPage) => {
+    if (newPage >= 1 && newPage <= totalPages && newPage !== currentPage) {
+      setCurrentPage(newPage);
+      fetchFaqs(newPage);
+    }
+  };
+
+  // Sync single FAQ
+  const handleSyncSingleFaq = async (id) => {
+    setSyncingId(id);
+    try {
+      const res = await syncSingleFaq(id);
+      toast.success(res.message || `Đã đồng bộ vector FAQ #${id} vào ChromaDB!`);
+      setFaqs(prev => prev.map(f => f.id === id ? { ...f, is_synced: true, embedding_id: String(id) } : f));
+    } catch (err) {
+      console.error('Lỗi đồng bộ FAQ đơn lẻ:', err);
+      toast.error('Không thể đồng bộ vector cho câu hỏi này.');
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
   // Sync Chroma
   const handleSyncChroma = async () => {
@@ -429,7 +465,8 @@ export default function AdminFAQManagement() {
             </button>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <>
+            <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
               <thead>
                 <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -499,7 +536,7 @@ export default function AdminFAQManagement() {
                       </td>
 
                       <td style={{ padding: '14px 16px' }}>
-                        {faq.embedding_id ? (
+                        {faq.is_synced || faq.embedding_id ? (
                           <span style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -512,11 +549,21 @@ export default function AdminFAQManagement() {
                             fontWeight: 600,
                             fontFamily: 'monospace'
                           }}>
-                            <CheckCircle2 size={12} /> doc_{faq.embedding_id}
+                            <CheckCircle2 size={12} /> doc_{faq.embedding_id || faq.id}
                           </span>
                         ) : (
-                          <span style={{ color: '#94a3b8', fontSize: '0.78rem', fontStyle: 'italic' }}>
-                            Chưa đồng bộ
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            background: '#fef3c7',
+                            color: '#d97706',
+                            fontSize: '0.75rem',
+                            fontWeight: 600
+                          }}>
+                            <AlertCircle size={12} /> Chưa đồng bộ
                           </span>
                         )}
                       </td>
@@ -577,6 +624,70 @@ export default function AdminFAQManagement() {
               </tbody>
             </table>
           </div>
+
+          {/* Thanh điều hướng phân trang (Pagination) */}
+          {totalPages > 1 && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '12px 20px',
+              borderTop: '1px solid #f1f5f9',
+              background: '#f8fafc',
+              fontSize: '0.84rem',
+              color: '#64748b'
+            }}>
+              <div>
+                Đang hiển thị <strong>{faqs.length}</strong> trên tổng số <strong>{total}</strong> câu hỏi
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: currentPage <= 1 ? '#f1f5f9' : '#fff',
+                    color: currentPage <= 1 ? '#94a3b8' : '#334155',
+                    cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+                    fontWeight: 600,
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  <ChevronLeft size={14} /> Trước
+                </button>
+
+                <span style={{ fontWeight: 600, color: '#1e293b', padding: '0 6px' }}>
+                  Trang {currentPage} / {totalPages}
+                </span>
+
+                <button
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={currentPage >= totalPages}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: currentPage >= totalPages ? '#f1f5f9' : '#fff',
+                    color: currentPage >= totalPages ? '#94a3b8' : '#334155',
+                    cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+                    fontWeight: 600,
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  Sau <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
 

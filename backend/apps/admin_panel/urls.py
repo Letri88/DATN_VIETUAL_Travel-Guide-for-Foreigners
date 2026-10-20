@@ -3,6 +3,7 @@ from .views import (
     AdminFAQListCreateView,
     AdminFAQDetailView,
     AdminFAQSyncChromaView,
+    AdminFAQSingleSyncView,
     ProviderVerificationListView, 
     ProviderVerificationDetailView, 
     ProviderVerificationActionView,
@@ -30,4 +31,5 @@ urlpatterns = [
     path('faqs/', AdminFAQListCreateView.as_view(), name='faq-list-create'),
     path('faqs/<int:pk>/', AdminFAQDetailView.as_view(), name='faq-detail'),
     path('faqs/sync-chroma/', AdminFAQSyncChromaView.as_view(), name='faq-sync-chroma'),
+    path('faqs/<int:pk>/sync/', AdminFAQSingleSyncView.as_view(), name='faq-single-sync'),
 ]

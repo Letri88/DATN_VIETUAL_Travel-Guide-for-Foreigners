@@ -290,6 +290,9 @@ class AdminServiceRejectView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+import logging
+logger = logging.getLogger(__name__)
+
 from apps.chatbot.models import FAQEntry
 from apps.chatbot.rag import sync_all_faqs_to_chroma, index_faq_entry, delete_faq_from_chroma
 from .serializers import AdminFAQSerializer
@@ -297,7 +300,7 @@ from .serializers import AdminFAQSerializer
 
 class AdminFAQListCreateView(APIView):
     """
-    GET  /api/admin/faqs/ - Danh sách FAQ (hỗ trợ lọc topic, language, search từ khóa)
+    GET  /api/admin/faqs/ - Danh sách FAQ (hỗ trợ phân trang page/page_size, lọc topic, language, search từ khóa, is_synced)
     POST /api/admin/faqs/ - Thêm mới FAQ và tự động tạo embedding lưu vào Vector DB (Chroma)
     """
     permission_classes = [IsAdmin]
@@ -306,6 +309,7 @@ class AdminFAQListCreateView(APIView):
         topic = request.query_params.get('topic')
         lang = request.query_params.get('language')
         search = request.query_params.get('search')
+        is_synced_param = request.query_params.get('is_synced')
 
         qs = FAQEntry.objects.all().order_by('-updated_at')
         if topic:
@@ -314,11 +318,45 @@ class AdminFAQListCreateView(APIView):
             qs = qs.filter(language=lang.lower())
         if search:
             qs = qs.filter(content__icontains=search.strip())
+        if is_synced_param is not None:
+            if is_synced_param.lower() in ['true', '1']:
+                qs = qs.filter(embedding_id__isnull=False).exclude(embedding_id='')
+            elif is_synced_param.lower() in ['false', '0']:
+                qs = qs.filter(Q(embedding_id__isnull=True) | Q(embedding_id=''))
 
-        serializer = AdminFAQSerializer(qs, many=True)
+        total_items = qs.count()
+
+        # Hỗ trợ phân trang linh hoạt, bảo toàn tương thích tuyệt đối cho tests cũ
+        page_param = request.query_params.get('page')
+        page_size_param = request.query_params.get('page_size')
+
+        try:
+            page = max(1, int(page_param)) if page_param else 1
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(100, max(1, int(page_size_param))) if page_size_param else 15
+        except (ValueError, TypeError):
+            page_size = 15
+
+        total_pages = max(1, math.ceil(total_items / page_size)) if total_items > 0 else 1
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+
+        paged_qs = qs[start_idx:end_idx] if (page_param or page_size_param) else qs
+        serializer = AdminFAQSerializer(paged_qs, many=True)
         return Response({
             "status": "success",
-            "total": qs.count(),
+            "pagination": {
+                "page": page,
+                "page_size": page_size,
+                "total_items": total_items,
+                "total_pages": total_pages,
+                "has_next": page < total_pages,
+                "has_prev": page > 1,
+            },
+            "total": total_items,
             "data": serializer.data
         }, status=status.HTTP_200_OK)
 
@@ -332,9 +370,15 @@ class AdminFAQListCreateView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         faq = serializer.save(created_by=request.user)
-        # Vector embedding được tự động tính và upsert qua index_faq_entry / signal
-        index_faq_entry(faq)
         faq.refresh_from_db()
+
+        # Fallback an toàn (tránh duplicate nếu signal đã chạy)
+        if not faq.embedding_id:
+            try:
+                index_faq_entry(faq)
+                faq.refresh_from_db()
+            except Exception as e:
+                logger.warning(f"[AdminFAQ] Không thể tạo vector embedding cho FAQ #{faq.id}: {e}")
 
         return Response({
             "status": "success",
@@ -373,8 +417,12 @@ class AdminFAQDetailView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         faq = serializer.save()
-        index_faq_entry(faq)
         faq.refresh_from_db()
+        try:
+            index_faq_entry(faq)
+            faq.refresh_from_db()
+        except Exception as e:
+            logger.warning(f"[AdminFAQ] Lỗi cập nhật vector FAQ #{faq.id}: {e}")
 
         return Response({
             "status": "success",
@@ -393,8 +441,12 @@ class AdminFAQDetailView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         faq = serializer.save()
-        index_faq_entry(faq)
         faq.refresh_from_db()
+        try:
+            index_faq_entry(faq)
+            faq.refresh_from_db()
+        except Exception as e:
+            logger.warning(f"[AdminFAQ] Lỗi cập nhật vector FAQ #{faq.id}: {e}")
 
         return Response({
             "status": "success",
@@ -406,12 +458,39 @@ class AdminFAQDetailView(APIView):
         faq = self.get_object(pk)
         faq_id = faq.id
         faq.delete()
-        delete_faq_from_chroma(faq_id)
+        # Fallback idempotent gỡ vector khỏi Chroma DB
+        try:
+            delete_faq_from_chroma(faq_id)
+        except Exception as e:
+            logger.warning(f"[AdminFAQ] Lỗi gỡ vector FAQ #{faq_id}: {e}")
 
         return Response({
             "status": "success",
             "message": "Đã xóa FAQ và gỡ bỏ embedding khỏi Vector DB thành công."
         }, status=status.HTTP_200_OK)
+
+
+class AdminFAQSingleSyncView(APIView):
+    """
+    POST /api/admin/faqs/<pk>/sync/ - Đồng bộ lại vector embedding cho riêng 1 bản ghi FAQ
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        faq = get_object_or_404(FAQEntry, pk=pk)
+        try:
+            doc_id = index_faq_entry(faq)
+            faq.refresh_from_db()
+            return Response({
+                "status": "success",
+                "message": f"Đã đồng bộ vector embedding cho FAQ #{faq.id} thành công.",
+                "data": AdminFAQSerializer(faq).data
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({
+                "status": "error",
+                "message": f"Lỗi khi đồng bộ vector vào Chroma DB: {str(e)}"
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class AdminFAQSyncChromaView(APIView):

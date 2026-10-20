@@ -223,3 +223,45 @@ class AdminFAQTestCase(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data['status'], 'success')
         self.assertIn('synced_count', resp.data)
+
+    # -------------------------------------------------------------------------
+    # TEST 8: PHÂN TRANG VÀ TRƯỜNG IS_SYNCED
+    # -------------------------------------------------------------------------
+    def test_08_pagination_and_is_synced(self):
+        """Kiểm tra phân trang linh hoạt và trường is_synced phản ánh vector status."""
+        for i in range(5):
+            FAQEntry.objects.create(
+                topic=FAQTopicEnum.VISA,
+                language='vi',
+                content=f'Nội dung kiểm tra phân trang câu số {i+1} đủ dài 10 ký tự.',
+                created_by=self.admin_user
+            )
+
+        resp = self.client.get('/api/admin/faqs/?page=1&page_size=3')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn('pagination', resp.data)
+        self.assertEqual(resp.data['pagination']['page'], 1)
+        self.assertEqual(resp.data['pagination']['page_size'], 3)
+        self.assertLessEqual(len(resp.data['data']), 3)
+
+        # Kiểm tra trường is_synced có trong serializer
+        first_item = resp.data['data'][0]
+        self.assertIn('is_synced', first_item)
+        self.assertIsInstance(first_item['is_synced'], bool)
+
+    # -------------------------------------------------------------------------
+    # TEST 9: ENDPOINT ĐỒNG BỘ ĐƠN LẺ TỪNG BẢN GHI FAQ
+    # -------------------------------------------------------------------------
+    def test_09_single_sync_faq_endpoint(self):
+        """POST /api/admin/faqs/<pk>/sync/ đồng bộ vector cho riêng 1 bản ghi."""
+        faq = FAQEntry.objects.create(
+            topic=FAQTopicEnum.TAM_TRU,
+            language='vi',
+            content='Nội dung kiểm thử đồng bộ đơn lẻ cho một câu FAQ.',
+            created_by=self.admin_user
+        )
+
+        resp = self.client.post(f'/api/admin/faqs/{faq.id}/sync/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['status'], 'success')
+        self.assertTrue(resp.data['data']['is_synced'])

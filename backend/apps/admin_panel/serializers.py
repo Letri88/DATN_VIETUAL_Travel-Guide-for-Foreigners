@@ -166,6 +166,7 @@ from apps.chatbot.models import FAQEntry, FAQTopicEnum
 class AdminFAQSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     topic_display = serializers.CharField(source='get_topic_display', read_only=True)
+    is_synced = serializers.SerializerMethodField()
 
     class Meta:
         model = FAQEntry
@@ -176,11 +177,15 @@ class AdminFAQSerializer(serializers.ModelSerializer):
             'language',
             'content',
             'embedding_id',
+            'is_synced',
             'created_by',
             'created_by_name',
             'updated_at'
         ]
-        read_only_fields = ['id', 'embedding_id', 'created_by', 'created_by_name', 'updated_at']
+        read_only_fields = ['id', 'embedding_id', 'is_synced', 'created_by', 'created_by_name', 'updated_at']
+
+    def get_is_synced(self, obj):
+        return bool(obj.embedding_id and str(obj.embedding_id).strip())
 
     def get_created_by_name(self, obj):
         if obj.created_by:

@@ -34,3 +34,8 @@ export const syncChromaFaqs = async () => {
   const response = await apiClient.post('/api/admin/faqs/sync-chroma/');
   return response.data;
 };
+
+export const syncSingleFaq = async (id) => {
+  const response = await apiClient.post(`/api/admin/faqs/${id}/sync/`);
+  return response.data;
+};
