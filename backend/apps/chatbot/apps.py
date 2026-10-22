@@ -6,3 +6,6 @@ class ChatbotConfig(AppConfig):
     name = 'apps.chatbot'
     label = 'chatbot'
     verbose_name = 'Trợ lý AI & RAG Chatbot'
+
+    def ready(self):
+        import apps.chatbot.signals  # noqa

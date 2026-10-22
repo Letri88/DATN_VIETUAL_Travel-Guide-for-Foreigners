@@ -9,8 +9,10 @@ import {
   rejectService 
 } from '../../api/adminServices';
 import AdminServiceReviewModal from '../../components/AdminServiceReviewModal';
+import AdminFAQManagement from '../../components/AdminFAQManagement';
+import AdminCategoryRegionManagement from '../../components/AdminCategoryRegionManagement';
 import { 
-  ShieldCheck, CheckCircle2, XCircle, Clock, Filter, 
+  ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
@@ -342,6 +344,48 @@ export default function AdminDashboard() {
                   {serviceCounts.pending_review}
                 </span>
               )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('faqs')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'faqs' ? '#2563eb' : 'transparent',
+                color: activeTab === 'faqs' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <Database size={16} />
+              Quản lý FAQ cho RAG
+            </button>
+
+            <button
+              onClick={() => setActiveTab('categories_regions')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'categories_regions' ? '#2563eb' : 'transparent',
+                color: activeTab === 'categories_regions' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <FolderTree size={16} />
+              Danh mục & Khu vực
             </button>
 
             <button
@@ -1124,6 +1168,24 @@ export default function AdminDashboard() {
               </div>
             )}
           </main>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 3: QUẢN LÝ NGUỒN FAQ CHO RAG */}
+      {/* ========================================================================= */}
+      {activeTab === 'faqs' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminFAQManagement />
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 4: QUẢN LÝ DANH MỤC & KHU VỰC DÙNG CHUNG */}
+      {/* ========================================================================= */}
+      {activeTab === 'categories_regions' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminCategoryRegionManagement />
         </div>
       )}
 

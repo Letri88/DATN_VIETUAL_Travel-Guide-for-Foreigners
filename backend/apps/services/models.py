@@ -19,6 +19,7 @@ class ServiceStatus(models.TextChoices):
     PENDING_REVIEW = 'pending_review', 'Chờ duyệt'
     PUBLISHED = 'published', 'Đã xuất bản'
     REJECTED = 'rejected', 'Bị từ chối'
+    HIDDEN = 'hidden', 'Tạm ẩn'
 
 
 class Service(models.Model):
