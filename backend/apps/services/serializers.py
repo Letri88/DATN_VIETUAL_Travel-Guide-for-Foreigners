@@ -84,6 +84,38 @@ class ServiceSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Giá dịch vụ không được nhỏ hơn 0.")
         return value
 
+    def validate_category(self, value):
+        if not value.is_active:
+            raise serializers.ValidationError("Danh mục dịch vụ này hiện đang ngưng hoạt động, không thể chọn.")
+        return value
+
+    def validate_region(self, value):
+        if not value.is_active:
+            raise serializers.ValidationError("Khu vực địa lý này hiện đang ngưng hoạt động, không thể chọn.")
+        return value
+
+    def validate(self, attrs):
+        category = attrs.get('category') or (self.instance.category if self.instance else None)
+        service_type = attrs.get('service_type') or (self.instance.service_type if self.instance else None)
+
+        if category and service_type:
+            cat_type = str(category.service_type).lower()
+            bookable_types = {'bookable', 'tour'}
+            listing_types = {'listing', 'house', 'vehicle', 'sim', 'job'}
+
+            if service_type == ServiceType.TOUR:
+                if cat_type not in bookable_types:
+                    raise serializers.ValidationError({
+                        "category": f"Danh mục '{category.name}' không áp dụng cho Tour du lịch (cần danh mục dạng Bookable/Tour)."
+                    })
+            else:
+                if cat_type not in listing_types:
+                    raise serializers.ValidationError({
+                        "category": f"Danh mục '{category.name}' không áp dụng cho dịch vụ tin đăng '{service_type}' (cần danh mục dạng Listing)."
+                    })
+
+        return super().validate(attrs)
+
     def create(self, validated_data):
         tour_detail_data = validated_data.pop('tour_detail', None)
         listing_detail_data = validated_data.pop('listing_detail', None)

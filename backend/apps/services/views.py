@@ -88,8 +88,8 @@ class ProviderServiceMetaView(APIView):
     permission_classes = [IsProvider | IsAdmin]
 
     def get(self, request):
-        categories = Category.objects.all().values('id', 'name', 'service_type')
-        regions = Region.objects.all().values('id', 'name', 'province')
+        categories = Category.objects.filter(is_active=True).values('id', 'name', 'service_type')
+        regions = Region.objects.filter(is_active=True).values('id', 'name', 'province')
         service_types = [
             {'value': choice[0], 'label': choice[1]}
             for choice in ServiceType.choices
@@ -226,7 +226,9 @@ class PublicServiceListView(APIView):
             page_size = 12
 
         queryset = Service.objects.filter(
-            status=ServiceStatus.PUBLISHED
+            status=ServiceStatus.PUBLISHED,
+            category__is_active=True,
+            region__is_active=True
         ).select_related(
             'provider', 'category', 'region'
         ).prefetch_related(
@@ -317,7 +319,7 @@ class PublicServiceDetailView(APIView):
                 'provider', 'category', 'region'
             ).prefetch_related(
                 'media_files', 'tour_detail__departures'
-            ).get(pk=pk, status=ServiceStatus.PUBLISHED)
+            ).get(pk=pk, status=ServiceStatus.PUBLISHED, category__is_active=True, region__is_active=True)
         except Service.DoesNotExist:
             return Response(
                 {"error": "Dịch vụ không tồn tại hoặc chưa được xuất bản công khai."},
@@ -338,8 +340,8 @@ class PublicServiceMetaView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        categories = Category.objects.all().values('id', 'name', 'service_type')
-        regions = Region.objects.all().values('id', 'name', 'province')
+        categories = Category.objects.filter(is_active=True).values('id', 'name', 'service_type')
+        regions = Region.objects.filter(is_active=True).values('id', 'name', 'province')
         service_types = [
             {'value': choice[0], 'label': choice[1]}
             for choice in ServiceType.choices

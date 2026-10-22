@@ -1,4 +1,4 @@
-"""
+﻿"""
 URL Configuration for Vietual project.
 """
 from django.contrib import admin
@@ -51,6 +51,7 @@ urlpatterns = [
 
     # Admin Panel Endpoints
     path('api/admin/', include('apps.admin_panel.urls')),
+    path('api/common/', include('apps.common.urls')),
 
     # Service Endpoints (Chuc nang #17 CRUD dich vu Provider)
     path('api/', include('apps.services.urls')),
@@ -64,3 +65,4 @@ urlpatterns = [
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+

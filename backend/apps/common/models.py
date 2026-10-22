@@ -19,6 +19,7 @@ class Category(models.Model):
         choices=ServiceTypeEnum.choices,
         verbose_name="Loại hình dịch vụ"
     )
+    is_active = models.BooleanField(default=True, verbose_name="Đang hoạt động")
 
     class Meta:
         verbose_name = "Danh mục dịch vụ"
@@ -34,6 +35,7 @@ class Region(models.Model):
     """
     name = models.CharField(max_length=150, verbose_name="Tên địa phương / Quận huyện")
     province = models.CharField(max_length=150, verbose_name="Tỉnh / Thành phố trực thuộc trung ương")
+    is_active = models.BooleanField(default=True, verbose_name="Đang hoạt động")
 
     class Meta:
         verbose_name = "Khu vực địa lý"
