@@ -69,6 +69,7 @@ class ChatMessage(models.Model):
 class FAQTopicEnum(models.TextChoices):
     VISA = 'visa', 'Thị thực & Xuất nhập cảnh (Visa)'
     TAM_TRU = 'tam_tru', 'Đăng ký tạm trú & Cư trú (Tạm trú)'
+    LUAT_DOISONG = 'luat_doisong', 'Pháp luật & Đời sống (Giao thông, Bằng lái, Ngân hàng, Lao động)'
 
 
 class FAQEntry(models.Model):

@@ -57,14 +57,15 @@ INTENT_CLASSIFICATION_PROMPT = """Phân loại câu hỏi sau của người dù
 Chỉ trả về đúng tên nhãn, không giải thích thêm.
 
 Danh sách nhãn:
-- FAQ_VISA: câu hỏi về visa, thị thực nhập cảnh
-- FAQ_TAMTRU: câu hỏi về thủ tục tạm trú, đăng ký cư trú
-- TOUR: câu hỏi liên quan tìm kiếm/đặt tour du lịch
-- NHATHUE: câu hỏi liên quan tìm nhà/phòng cho thuê
-- XE: câu hỏi liên quan thuê xe máy/ô tô
-- SIM: câu hỏi liên quan mua SIM/gói cước
+- FAQ_VISA: câu hỏi về visa, thị thực, e-visa, xuất nhập cảnh, hộ chiếu
+- FAQ_TAMTRU: CHỈ là thủ tục hành chính khai báo tạm trú, đăng ký cư trú với công an, mẫu CT07, CT08 (KHÔNG áp dụng cho việc tìm thuê nhà)
+- FAQ_LUAT_DOISONG: câu hỏi về quy định pháp luật và đời sống cho người nước ngoài (luật giao thông, quy định điều khiển xe máy/ô tô, xử phạt, bằng lái xe quốc tế IDP, đổi bằng lái, mở tài khoản ngân hàng, giấy phép lao động work permit)
+- TOUR: câu hỏi liên quan tìm kiếm/đặt tour du lịch, địa điểm tham quan, đi chơi, khám phá thiên nhiên, ngắm cảnh, danh lam thắng cảnh (ví dụ: "chỗ nào đi chơi thiên nhiên", "chỗ nào tham quan đẹp", "đi chơi ở đâu")
+- NHATHUE: câu hỏi liên quan tìm kiếm/thuê nhà, căn hộ, phòng trọ, tìm chỗ ở dịch vụ (kể cả câu hỏi "tôi không biết thuê nhà ở đâu", "ở đâu cho thuê phòng", "tìm chỗ ở")
+- XE: câu hỏi liên quan tìm kiếm dịch vụ THUÊ xe máy/ô tô, mướn xe, giá thuê xe (KHÔNG áp dụng cho câu hỏi về quy định luật giao thông hay điều khiển phương tiện)
+- SIM: câu hỏi liên quan mua SIM/eSIM/gói cước
 - VIECLAM: câu hỏi liên quan tìm việc làm
-- KHAC: câu hỏi chung, trò chuyện thông thường, hoặc không thuộc các nhóm trên
+- KHAC: câu hỏi chung, trò chuyện thông thường, chào hỏi tán gẫu, hoặc không thuộc các nhóm trên
 
 {ngữ_cảnh_lịch_sử}
 Câu hỏi của người dùng: "{câu_hỏi}"
@@ -74,6 +75,7 @@ Nhãn:"""
 VALID_INTENTS = {
     'FAQ_VISA',
     'FAQ_TAMTRU',
+    'FAQ_LUAT_DOISONG',
     'TOUR',
     'NHATHUE',
     'XE',

@@ -47,6 +47,28 @@ SEED_FAQS = [
             "Người nước ngoài cần xuất trình hộ chiếu và thị thực (visa) còn giá trị cho chủ cơ sở lưu trú để làm thủ tục."
         )
     },
+    {
+        'topic': FAQTopicEnum.LUAT_DOISONG,
+        'language': 'vi',
+        'content': (
+            "Quy định pháp luật về người nước ngoài lái xe tại Việt Nam: Người nước ngoài muốn điều khiển xe máy hoặc ô tô tại Việt Nam "
+            "bắt buộc phải có Giấy phép lái xe quốc tế (IDP - International Driving Permit) được cấp theo Công ước Vienna 1968 "
+            "và phải luôn mang kèm Giấy phép lái xe quốc gia còn thời hạn cùng hộ chiếu. "
+            "Lưu ý: Bằng lái quốc tế cấp theo Công ước Geneva 1949 (ví dụ của Mỹ, Úc) không được chấp nhận trực tiếp tại Việt Nam. "
+            "Trường hợp cư trú từ 03 tháng trở lên, người nước ngoài có thể làm thủ tục chuyển đổi sang Giấy phép lái xe Việt Nam tương ứng "
+            "tại Tổng cục Đường bộ Việt Nam hoặc Sở Giao thông Vận tải các tỉnh/thành phố."
+        )
+    },
+    {
+        'topic': FAQTopicEnum.LUAT_DOISONG,
+        'language': 'vi',
+        'content': (
+            "Thủ tục mở tài khoản ngân hàng cho người nước ngoài tại Việt Nam: Theo quy định của Ngân hàng Nhà nước, "
+            "người nước ngoài được phép mở tài khoản thanh toán tại các ngân hàng thương mại ở Việt Nam nếu đáp ứng điều kiện: "
+            "Cư trú hợp pháp tại Việt Nam từ 12 tháng trở lên (xuất trình Hộ chiếu còn hạn và Thị thực/Thẻ tạm trú/Thẻ thường trú "
+            "hoặc Giấy phép lao động còn hiệu lực tối thiểu 12 tháng). Tài khoản có thể dùng để nhận lương, thanh toán nội địa và chi tiêu qua thẻ."
+        )
+    },
 
     # -------------------------------------------------------------------------
     # ENGLISH (EN)
@@ -81,6 +103,17 @@ SEED_FAQS = [
             "within 12 hours of arrival. Accommodation hosts (hotels, landlords) must submit the declaration online via the "
             "Immigration Department web portal or directly to the local ward/commune police station (Công an phường/xã). "
             "Foreigners must provide their valid passport and visa to the host to complete the declaration."
+        )
+    },
+    {
+        'topic': FAQTopicEnum.LUAT_DOISONG,
+        'language': 'en',
+        'content': (
+            "Driving Regulations & Driver's License for Foreigners in Vietnam: Foreigners driving motorbikes or cars in Vietnam "
+            "must hold an International Driving Permit (IDP) issued under the 1968 Vienna Convention accompanied by their original home country license. "
+            "Note that 1949 Geneva Convention IDPs (such as those issued in the USA and Australia) are NOT directly accepted. "
+            "Foreigners residing in Vietnam for 3 months or longer can apply to convert their foreign driving license into a Vietnamese driving license "
+            "at the local Department of Transport."
         )
     },
 

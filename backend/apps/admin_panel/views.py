@@ -554,21 +554,59 @@ class AdminChatbotReviewListView(APIView):
             queryset = queryset.filter(needs_review=False)
         # 'all' -> khong loc theo needs_review
 
-        # Loc theo chuyen muc Phap luat (Visa hoac Tam tru)
-        if legal_topic in ('visa', 'tam_tru'):
+        # Loc theo phan loai Tag (Ca 3 cum: Phap luat, Dich vu, Khac)
+        if legal_topic in ('visa', 'tam_tru', 'luat_doisong', 'nhathue', 'xe', 'tour', 'sim', 'vieclam', 'khac'):
             if legal_topic == 'visa':
-                visa_keywords = ['visa', 'thị thực', 'thi thuc', 'nhập cảnh', 'nhap canh', 'xuất cảnh', 'xuat canh', 'hộ chiếu', 'ho chieu', 'passport', 'e-visa', 'evisa', 'lao động', 'lao dong', 'work permit']
-                q_topic = Q()
-                for kw in visa_keywords:
-                    q_topic |= Q(content__icontains=kw)
+                keywords = ['visa', 'thị thực', 'thi thuc', 'nhập cảnh', 'nhap canh', 'xuất cảnh', 'xuat canh', 'hộ chiếu', 'ho chieu', 'passport', 'e-visa', 'evisa', 'gia hạn', 'gia han']
+            elif legal_topic == 'tam_tru':
+                keywords = ['tạm trú', 'tam tru', 'thường trú', 'thuong tru', 'cư trú', 'cu tru', 'khai báo', 'khai bao', 'residence', 'temporary residence', 'sổ tạm trú', 'so tam tru', 'ct07', 'ct08']
+            elif legal_topic == 'luat_doisong':
+                keywords = [
+                    'lái xe', 'lai xe', 'điều khiển', 'dieu khien', 'tham gia giao thông',
+                    'bằng lái', 'bang lai', 'giấy phép lái xe', 'giay phep lai xe',
+                    'bằng quốc tế', 'bang quoc te', 'idp', 'luật giao thông', 'luat giao thong',
+                    'luật lái xe', 'luat lai xe', 'đổi bằng', 'doi bang',
+                    'nồng độ cồn', 'mũ bảo hiểm', 'vi phạm giao thông', 'bị phạt',
+                    'ngân hàng', 'ngan hang', 'mở tài khoản', 'mo tai khoan',
+                    'giấy phép lao động', 'giay phep lao dong', 'work permit',
+                    'driving license', 'driver license', 'traffic law'
+                ]
+            elif legal_topic == 'nhathue':
+                keywords = [
+                    'thuê nhà', 'thue nha', 'nhà thuê', 'nha thue', 'phòng trọ', 'phong tro',
+                    'không biết thuê', 'khong biet thue', 'thuê phòng ở đâu', 'thuê nhà ở đâu',
+                    'ở đâu cho thuê', 'chỗ nào cho thuê', 'chỗ ở', 'nơi ở',
+                    'căn hộ', 'can ho', 'chung cư', 'chung cu', 'tìm nhà', 'tim nha', 'tìm phòng',
+                    'apartment', 'house for rent', 'room for rent', 'where to rent'
+                ]
+            elif legal_topic == 'xe':
+                keywords = [
+                    'thuê xe', 'thue xe', 'mướn xe', 'muon xe',
+                    'thuê xe máy', 'thue xe may', 'thuê ô tô', 'thue o to',
+                    'thuê xe ga', 'thuê xe số', 'đặt xe', 'dat xe', 'giá thuê xe',
+                    'motorbike rental', 'scooter rental', 'car rental', 'rent a car', 'rent a bike'
+                ]
+            elif legal_topic == 'tour':
+                keywords = [
+                    'tour', 'du lịch', 'du lich', 'tham quan', 'đi chơi', 'di choi',
+                    'thiên nhiên', 'thien nhien', 'ngắm cảnh', 'ngam canh',
+                    'check-in', 'check in', 'khám phá', 'kham pha',
+                    'bà nà', 'sơn trà', 'hội an', 'ngũ hành sơn',
+                    'travel', 'trip', 'sightseeing', 'nature', 'places to visit'
+                ]
+            elif legal_topic == 'sim':
+                keywords = ['sim', 'esim', '4g', '5g', 'gói cước', 'goi cuoc', 'viễn thông', 'viettel', 'data sim']
+            elif legal_topic == 'vieclam':
+                keywords = ['việc làm', 'viec lam', 'tìm việc', 'tim viec', 'tuyển dụng', 'job', 'work in vietnam']
             else:
-                tam_tru_keywords = ['tạm trú', 'tam tru', 'thường trú', 'thuong tru', 'cư trú', 'cu tru', 'khai báo', 'khai bao', 'công an', 'cong an', 'residence', 'temporary residence', 'sổ tạm trú', 'so tam tru']
-                q_topic = Q()
-                for kw in tam_tru_keywords:
-                    q_topic |= Q(content__icontains=kw)
+                keywords = []
 
-            conv_ids_with_topic = ChatMessage.objects.filter(role='user').filter(q_topic).values_list('conversation_id', flat=True)
-            queryset = queryset.filter(conversation_id__in=conv_ids_with_topic)
+            if keywords:
+                q_topic = Q()
+                for kw in keywords:
+                    q_topic |= Q(content__icontains=kw)
+                conv_ids_with_topic = ChatMessage.objects.filter(role='user').filter(q_topic).values_list('conversation_id', flat=True)
+                queryset = queryset.filter(conversation_id__in=conv_ids_with_topic)
 
         if search:
             # Tim kiem trong noi dung phan hoi cua bot hoac noi dung cau hoi user trong cung phien chat

@@ -17,7 +17,8 @@ import {
 
 const TOPIC_OPTIONS = [
   { value: 'visa', label: 'Thủ tục & Thị thực (Visa)' },
-  { value: 'tam_tru', label: 'Đăng ký Tạm trú & Cư trú' }
+  { value: 'tam_tru', label: 'Đăng ký Tạm trú & Cư trú' },
+  { value: 'luat_doisong', label: 'Pháp luật & Đời sống (Giao thông, Bằng lái, Ngân hàng)' }
 ];
 
 const LANGUAGE_OPTIONS = [
@@ -393,9 +394,22 @@ export default function AdminChatbotReviewManagement({ onNavigateToFaqs }) {
               cursor: 'pointer'
             }}
           >
-            <option value="">Tất cả chuyên mục pháp luật</option>
-            <option value="visa">🛂 Thị thực & Visa</option>
-            <option value="tam_tru">🏛️ Đăng ký Tạm trú & Cư trú</option>
+            <option value="">Tất cả phân loại</option>
+            <optgroup label="Cụm I: Pháp luật & Thủ tục (FAQ)">
+              <option value="visa">🛂 Thị thực & Visa</option>
+              <option value="tam_tru">🏛️ Đăng ký Tạm trú & Cư trú</option>
+              <option value="luat_doisong">⚖️ Pháp luật & Đời sống</option>
+            </optgroup>
+            <optgroup label="Cụm II: Dịch vụ & Tiện ích">
+              <option value="nhathue">🏠 Dịch vụ: Thuê nhà & Căn hộ</option>
+              <option value="xe">🛵 Dịch vụ: Thuê xe</option>
+              <option value="tour">✈️ Dịch vụ: Tour du lịch</option>
+              <option value="sim">📱 Dịch vụ: SIM & 4G/5G</option>
+              <option value="vieclam">💼 Dịch vụ: Việc làm</option>
+            </optgroup>
+            <optgroup label="Cụm III: Khác">
+              <option value="khac">💬 Trò chuyện thông thường</option>
+            </optgroup>
           </select>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -542,11 +556,24 @@ export default function AdminChatbotReviewManagement({ onNavigateToFaqs }) {
                           borderRadius: '6px',
                           fontSize: '0.74rem',
                           fontWeight: '700',
-                          backgroundColor: item.legal_topic.code === 'tam_tru' ? '#f5f3ff' : '#e0f2fe',
-                          color: item.legal_topic.code === 'tam_tru' ? '#7c3aed' : '#0369a1',
-                          border: `1px solid ${item.legal_topic.code === 'tam_tru' ? '#ddd6fe' : '#bae6fd'}`
+                          backgroundColor: 
+                            item.legal_topic.cluster === 'service' ? '#f0fdf4' :
+                            item.legal_topic.code === 'tam_tru' ? '#f5f3ff' :
+                            item.legal_topic.code === 'luat_doisong' ? '#fffbeb' :
+                            item.legal_topic.code === 'visa' ? '#e0f2fe' : '#f1f5f9',
+                          color: 
+                            item.legal_topic.cluster === 'service' ? '#15803d' :
+                            item.legal_topic.code === 'tam_tru' ? '#7c3aed' :
+                            item.legal_topic.code === 'luat_doisong' ? '#b45309' :
+                            item.legal_topic.code === 'visa' ? '#0369a1' : '#475569',
+                          border: `1px solid ${
+                            item.legal_topic.cluster === 'service' ? '#bbf7d0' :
+                            item.legal_topic.code === 'tam_tru' ? '#ddd6fe' :
+                            item.legal_topic.code === 'luat_doisong' ? '#fde68a' :
+                            item.legal_topic.code === 'visa' ? '#bae6fd' : '#cbd5e1'
+                          }`
                         }}>
-                          {item.legal_topic.code === 'tam_tru' ? '🏛️' : '🛂'} {item.legal_topic.name}
+                          {item.legal_topic.icon || '🏷️'} {item.legal_topic.name}
                         </span>
                       </div>
                     )}

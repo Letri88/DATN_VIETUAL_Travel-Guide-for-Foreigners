@@ -274,3 +274,40 @@ class AdminChatbotReviewTestCase(TestCase):
         # Kiem tra: tin phap luat can ra soat van DUOC BAO LUU TUYET DOI
         self.assertTrue(ChatMessage.objects.filter(id=old_review_msg.id).exists())
 
+    def test_12_luat_doisong_and_service_routing(self):
+        """Kiem tra phan loai chuan 3 cum: luat lai xe vao luat_doisong va thue nha o dau vao NHATHUE"""
+        from apps.chatbot.services import fast_classify_intent
+
+        # 1. Fast classify regex
+        intent_driving = fast_classify_intent("Luật Việt Nam quy định như thế nào với người nước ngoài lái xe")
+        self.assertEqual(intent_driving, 'FAQ_LUAT_DOISONG')
+
+        intent_rent = fast_classify_intent("tôi không biết thuê nhà ở đâu")
+        self.assertEqual(intent_rent, 'NHATHUE')
+
+        # 2. Test serializer legal_topic for driving laws
+        conv_driving = Conversation.objects.create(user=self.user, summary="Hoi ve luat lai xe")
+        msg_u_drv = ChatMessage.objects.create(
+            conversation=conv_driving,
+            role='user',
+            content="Quy dinh ve bang lai xe quoc te IDP khi lai xe tai Viet Nam nhu the nao?"
+        )
+        msg_a_drv = ChatMessage.objects.create(
+            conversation=conv_driving,
+            role='assistant',
+            content="Fallback tra loi chua co du lieu",
+            needs_review=True
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.get(f'/api/admin/chatbot-reviews/?legal_topic=luat_doisong')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = [x['id'] for x in res.data['results']]
+        self.assertIn(msg_a_drv.id, ids)
+
+        item = next((x for x in res.data['results'] if x['id'] == msg_a_drv.id), None)
+        self.assertIsNotNone(item)
+        self.assertEqual(item['legal_topic']['code'], 'luat_doisong')
+        self.assertEqual(item['legal_topic']['name'], 'Pháp luật & Đời sống')
+
+
