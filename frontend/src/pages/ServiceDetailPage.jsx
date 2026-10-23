@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
+import { createBooking, getBookingPaymentQR } from '../api/bookings';
+import BookingPaymentModal from '../components/BookingPaymentModal';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -57,6 +59,11 @@ export default function ServiceDetailPage() {
   const [ticketQuantity, setTicketQuantity] = useState(1);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
+
+  // Payment QR Modal State (Chức năng #8)
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentData, setPaymentData] = useState(null);
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -128,7 +135,7 @@ export default function ServiceDetailPage() {
   const TypeIcon = typeConf.icon;
   const fallbackImg = CATEGORY_FALLBACKS[service.service_type] || CATEGORY_FALLBACKS.default;
 
-  const handleBookTour = () => {
+  const handleBookTour = async () => {
     if (!isAuthenticated) {
       toast.info('Vui lòng đăng nhập để tiến hành đặt tour.');
       navigate('/login', { state: { from: `/services/${id}` } });
@@ -138,7 +145,50 @@ export default function ServiceDetailPage() {
       toast.warning('Vui lòng chọn ngày khởi hành chuyến tour.');
       return;
     }
-    toast.success(`Đã chọn đặt ${ticketQuantity} vé cho chuyến ngày ${selectedDeparture.departure_date}. Hệ thống sẽ điều hướng tới cổng xác nhận đơn.`);
+    if (ticketQuantity < 1) {
+      toast.warning('Số lượng vé đặt phải từ 1 trở lên.');
+      return;
+    }
+    if (selectedDeparture.seats_available < ticketQuantity) {
+      toast.error(`Rất tiếc, chuyến này chỉ còn lại ${selectedDeparture.seats_available} chỗ trống.`);
+      return;
+    }
+
+    setBookingSubmitting(true);
+    try {
+      // 1. Tạo đơn đặt chỗ và trừ tồn kho trực tiếp trong transaction
+      const res = await createBooking({
+        tour_departure_id: selectedDeparture.id,
+        quantity: ticketQuantity
+      });
+      const newBooking = res.data;
+
+      // 2. Lấy mã QR thanh toán VietQR Escrow
+      const qrRes = await getBookingPaymentQR(newBooking.id);
+      setPaymentData(qrRes.data);
+      setIsPaymentModalOpen(true);
+      toast.success('Đã giữ chỗ thành công! Vui lòng quét mã VietQR để hoàn tất.');
+
+      // 3. Cập nhật số chỗ còn lại trên giao diện tức thì
+      if (service && service.departures) {
+        const updatedDepartures = service.departures.map(d =>
+          d.id === selectedDeparture.id
+            ? { ...d, seats_available: Math.max(0, d.seats_available - ticketQuantity) }
+            : d
+        );
+        setService({ ...service, departures: updatedDepartures });
+        setSelectedDeparture(prev => ({
+          ...prev,
+          seats_available: Math.max(0, prev.seats_available - ticketQuantity)
+        }));
+      }
+    } catch (err) {
+      console.error('Lỗi khi đặt tour:', err);
+      const errMsg = err.response?.data?.message || err.response?.data?.error || 'Có lỗi xảy ra khi tạo đơn đặt tour.';
+      toast.error(errMsg);
+    } finally {
+      setBookingSubmitting(false);
+    }
   };
 
   const handleSendContact = (e) => {
@@ -604,16 +654,17 @@ export default function ServiceDetailPage() {
                   <button
                     type="button"
                     onClick={handleBookTour}
+                    disabled={bookingSubmitting}
                     style={{
                       width: '100%',
                       padding: '14px',
-                      backgroundColor: '#0284c7',
+                      backgroundColor: bookingSubmitting ? '#94a3b8' : '#0284c7',
                       color: '#ffffff',
                       border: 'none',
                       borderRadius: '10px',
                       fontSize: '15px',
                       fontWeight: '800',
-                      cursor: 'pointer',
+                      cursor: bookingSubmitting ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -622,7 +673,15 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <CreditCard size={18} /> Đặt Tour ngay (VietQR)
+                    {bookingSubmitting ? (
+                      <>
+                        <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} /> Đang xử lý giữ chỗ...
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard size={18} /> Đặt Tour ngay (VietQR)
+                      </>
+                    )}
                   </button>
                 </div>
               ) : (
@@ -887,6 +946,16 @@ export default function ServiceDetailPage() {
             </div>
           </div>
         )}
+
+        {/* MODAL THANH TOÁN VIETQR THEO MÔ HÌNH TRUNG GIAN ESCROW (CHỨC NĂNG #8) */}
+        <BookingPaymentModal
+          isOpen={isPaymentModalOpen}
+          onClose={() => setIsPaymentModalOpen(false)}
+          paymentData={paymentData}
+          onPaymentConfirmed={() => {
+            // Optional callback
+          }}
+        />
 
       </div>
     </div>

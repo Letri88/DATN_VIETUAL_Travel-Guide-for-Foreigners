@@ -1,0 +1,300 @@
+import datetime
+from decimal import Decimal
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.common.models import Category, Region
+from apps.interactions.models import Booking, BookingStatus, PayoutStatus
+from apps.services.models import Service, ServiceType, ServiceStatus, TourDetail, TourDeparture
+from apps.users.models import ProviderProfile, UserRole
+
+User = get_user_model()
+
+
+class TourBookingVietQRTests(TestCase):
+    """
+    Bộ kiểm thử toàn diện Chức năng #8:
+    - Tìm kiếm Tour theo khu vực, giá, ngày khởi hành.
+    - Đặt chỗ có khóa tồn kho chống Overbooking (transactional locking).
+    - Sinh URL mã QR VietQR theo tài khoản Nền tảng (Escrow Model).
+    - Tự động chuyển trạng thái sang AWAITING_PAYMENT ở lần gọi đầu tiên.
+    - Bảo mật và phân quyền truy cập.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+
+        # 1. Tạo người dùng khách du lịch (Customer)
+        self.customer = User.objects.create_user(
+            username='john_traveler',
+            email='john@travel.com',
+            password='Password123!',
+            role=UserRole.FOREIGNER,
+            is_active=True
+        )
+
+        # 2. Tạo người dùng khách khác để test bảo mật
+        self.other_customer = User.objects.create_user(
+            username='alice_traveler',
+            email='alice@travel.com',
+            password='Password123!',
+            role=UserRole.FOREIGNER,
+            is_active=True
+        )
+
+        # 3. Tạo tài khoản Admin
+        self.admin_user = User.objects.create_user(
+            username='admin_boss',
+            email='admin@vietual.com',
+            password='Password123!',
+            role=UserRole.ADMIN,
+            is_staff=True,
+            is_active=True
+        )
+
+        # 4. Tạo Provider
+        self.provider_user = User.objects.create_user(
+            username='danang_tours',
+            email='contact@danangtours.com',
+            password='Password123!',
+            role=UserRole.PROVIDER,
+            is_active=True
+        )
+        self.provider_profile = ProviderProfile.objects.create(
+            user=self.provider_user,
+            business_name="Danang Green Tours Co.",
+            bank_code="ICB",
+            bank_account_no="1029384756",
+            bank_account_holder="CONG TY TNHH DANANG GREEN TOURS"
+        )
+
+        # 5. Khu vực & Danh mục
+        self.region = Region.objects.create(name="Đà Nẵng", province="Đà Nẵng", is_active=True)
+        self.category = Category.objects.create(name="Tour Trải Nghiệm", service_type=ServiceType.TOUR, is_active=True)
+
+        # 6. Dịch vụ Tour đã xuất bản (Published)
+        self.tour_service = Service.objects.create(
+            provider=self.provider_profile,
+            category=self.category,
+            region=self.region,
+            service_type=ServiceType.TOUR,
+            title="Tour Khám Phá Bán Đảo Sơn Trà & Chùa Linh Ứng",
+            price=Decimal('500000.00'),
+            description="Tour nửa ngày khám phá thiên nhiên Sơn Trà",
+            status=ServiceStatus.PUBLISHED
+        )
+        self.tour_detail = TourDetail.objects.create(
+            service=self.tour_service,
+            max_seats_per_departure=20,
+            itinerary=[{"time": "08:00", "activity": "Đón khách"}, {"time": "11:30", "activity": "Viếng Chùa Linh Ứng"}]
+        )
+
+        # 7. Các chuyến khởi hành (Departures)
+        self.tomorrow = timezone.now().date() + datetime.timedelta(days=1)
+        self.departure_valid = TourDeparture.objects.create(
+            tour_detail=self.tour_detail,
+            departure_date=self.tomorrow,
+            seats_available=5
+        )
+
+        self.yesterday = timezone.now().date() - datetime.timedelta(days=1)
+        self.departure_expired = TourDeparture.objects.create(
+            tour_detail=self.tour_detail,
+            departure_date=self.yesterday,
+            seats_available=10
+        )
+
+    # -------------------------------------------------------------------------
+    # TEST 1: TÌM KIẾM TOUR THEO KHU VỰC, GIÁ & NGÀY KHỞI HÀNH
+    # -------------------------------------------------------------------------
+    def test_search_tour_by_departure_date_and_region(self):
+        url = f"/api/public/services/?service_type=tour&region_id={self.region.id}&departure_date={self.tomorrow.isoformat()}"
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data['results']
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]['id'], self.tour_service.id)
+        self.assertEqual(results[0]['seats_available'], 5)
+
+    def test_search_tour_by_non_existent_departure_date(self):
+        future_date = (timezone.now().date() + datetime.timedelta(days=30)).isoformat()
+        url = f"/api/public/services/?service_type=tour&departure_date={future_date}"
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['results']), 0)
+
+    # -------------------------------------------------------------------------
+    # TEST 2: ĐẶT TOUR THÀNH CÔNG VỚI TRỪ TỒN KHO TRANSACTION (STATUS = PENDING)
+    # -------------------------------------------------------------------------
+    def test_create_booking_success(self):
+        self.client.force_authenticate(user=self.customer)
+        url = "/api/bookings/"
+        payload = {
+            "tour_departure_id": self.departure_valid.id,
+            "quantity": 2
+        }
+
+        response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        data = response.data['data']
+
+        self.assertEqual(data['quantity'], 2)
+        self.assertEqual(data['status'], BookingStatus.PENDING)
+        self.assertEqual(Decimal(str(data['total_amount'])), Decimal('1000000.00'))
+        self.assertEqual(Decimal(str(data['commission_amount'])), Decimal('100000.00'))  # 10%
+        self.assertEqual(Decimal(str(data['provider_payout_amount'])), Decimal('900000.00'))  # 90%
+
+        # Kiểm tra tồn kho đã bị trừ đúng 2 chỗ
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 3)
+
+    # -------------------------------------------------------------------------
+    # TEST 3: ĐẶT TOUR THẤT BẠI KHI KHÔNG ĐỦ CHỖ (OVERBOOKING PREVENTION)
+    # -------------------------------------------------------------------------
+    def test_create_booking_insufficient_seats(self):
+        self.client.force_authenticate(user=self.customer)
+        url = "/api/bookings/"
+        payload = {
+            "tour_departure_id": self.departure_valid.id,
+            "quantity": 10  # Chỉ có 5 chỗ
+        }
+
+        response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Rất tiếc, chuyến khởi hành chỉ còn lại 5 chỗ trống.", response.data['message'])
+
+        # Tồn kho không bị trừ
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 5)
+
+    def test_create_booking_expired_departure(self):
+        self.client.force_authenticate(user=self.customer)
+        url = "/api/bookings/"
+        payload = {
+            "tour_departure_id": self.departure_expired.id,
+            "quantity": 1
+        }
+
+        response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    # -------------------------------------------------------------------------
+    # TEST 4: SINH MÃ THANH TOÁN VIETQR & ĐỔI SANG AWAITING_PAYMENT LẦN ĐẦU
+    # -------------------------------------------------------------------------
+    def test_get_payment_qr_first_time_switches_status(self):
+        self.client.force_authenticate(user=self.customer)
+
+        # Tạo booking ban đầu ở trạng thái PENDING
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_rate=Decimal('0.10'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.PENDING
+        )
+
+        url = f"/api/bookings/{booking.id}/payment-qr/"
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        qr_data = response.data['data']
+
+        # 1. Trạng thái phải chuyển thành awaiting_payment
+        self.assertEqual(qr_data['status'], BookingStatus.AWAITING_PAYMENT)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.AWAITING_PAYMENT)
+
+        # 2. Thông tin ngân hàng của Sàn trung gian
+        self.assertEqual(qr_data['bank_code'], settings.PLATFORM_BANK_CODE)
+        self.assertEqual(qr_data['bank_account_no'], settings.PLATFORM_BANK_ACCOUNT_NO)
+        self.assertEqual(qr_data['transfer_content'], f"VIETUAL BOOKING {booking.id}")
+        self.assertIn("img.vietqr.io", qr_data['qr_url'])
+        self.assertIn("1000000", qr_data['qr_url'])
+
+        # Lần gọi thứ 2 giữ nguyên awaiting_payment
+        response_second = self.client.get(url)
+        self.assertEqual(response_second.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_second.data['data']['status'], BookingStatus.AWAITING_PAYMENT)
+
+    # -------------------------------------------------------------------------
+    # TEST 5: BẢO MẬT PHÂN QUYỀN TRUY CẬP ĐƠN VÀ MÃ THANH TOÁN
+    # -------------------------------------------------------------------------
+    def test_other_user_cannot_access_payment_qr(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=1,
+            total_amount=Decimal('500000.00'),
+            status=BookingStatus.PENDING
+        )
+
+        # Alice cố truy cập mã thanh toán của John
+        self.client.force_authenticate(user=self.other_customer)
+        url = f"/api/bookings/{booking.id}/payment-qr/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # -------------------------------------------------------------------------
+    # TEST 6: HỦY ĐƠN VÀ HOÀN TRẢ SỐ CHỖ TỒN KHO
+    # -------------------------------------------------------------------------
+    def test_cancel_booking_restores_inventory(self):
+        self.client.force_authenticate(user=self.customer)
+        self.departure_valid.seats_available = 10
+        self.departure_valid.save()
+
+        # Đặt 3 chỗ
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=3,
+            total_amount=Decimal('1500000.00'),
+            status=BookingStatus.PENDING
+        )
+        self.departure_valid.seats_available = 7
+        self.departure_valid.save()
+
+        # Khách hủy đơn
+        cancel_url = f"/api/bookings/{booking.id}/cancel/"
+        response = self.client.patch(cancel_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+
+        # Kiểm tra tồn kho được hoàn trả lại thành 10
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 10)
+
+    # -------------------------------------------------------------------------
+    # TEST 7: ADMIN XÁC NHẬN TIỀN VÀ KÍCH HOẠT ĐIỀU KIỆN QUYẾT TOÁN PROVIDER
+    # -------------------------------------------------------------------------
+    def test_admin_confirm_payment_activates_payout(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.AWAITING_PAYMENT,
+            payout_status=PayoutStatus.PENDING
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        confirm_url = f"/api/admin/bookings/{booking.id}/confirm-payment/"
+        response = self.client.post(confirm_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+        self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
+        self.assertIsNotNone(booking.paid_at)

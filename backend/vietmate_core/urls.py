@@ -1,4 +1,4 @@
-﻿"""
+"""
 URL Configuration for Vietual project.
 """
 from django.contrib import admin
@@ -55,6 +55,9 @@ urlpatterns = [
 
     # Service Endpoints (Chuc nang #17 CRUD dich vu Provider)
     path('api/', include('apps.services.urls')),
+
+    # Interactions & Booking Endpoints (Chuc nang #8 Dat Tour & Thanh toan VietQR)
+    path('api/', include('apps.interactions.urls')),
 
     # Business App Endpoints
     path('api/v1/core/', include('apps.core.urls')),

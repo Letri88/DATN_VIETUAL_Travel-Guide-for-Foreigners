@@ -8,14 +8,22 @@ from apps.services.models import Service, TourDeparture
 
 class BookingStatus(models.TextChoices):
     PENDING = 'pending', 'Chờ xác nhận'
+    AWAITING_PAYMENT = 'awaiting_payment', 'Chờ thanh toán'
     CONFIRMED = 'confirmed', 'Đã xác nhận'
     COMPLETED = 'completed', 'Hoàn tất'
     CANCELLED = 'cancelled', 'Đã hủy'
 
 
+class PayoutStatus(models.TextChoices):
+    PENDING = 'pending', 'Chờ giải ngân'
+    ELIGIBLE = 'eligible', 'Đủ điều kiện thanh toán'
+    PAID = 'paid', 'Đã thanh toán cho Đối tác'
+    REFUNDED = 'refunded', 'Đã hoàn tiền cho Khách'
+
+
 class Booking(models.Model):
     """
-    Đơn đặt chỗ chỉ dành cho Tour.
+    Đơn đặt chỗ Tour du lịch (Mô hình Escrow Sàn giữ tiền trung gian).
     """
     user = models.ForeignKey(
         User,
@@ -36,6 +44,51 @@ class Booking(models.Model):
         default=BookingStatus.PENDING,
         verbose_name="Trạng thái đặt chỗ"
     )
+
+    # -------------------------------------------------------------------------
+    # Các trường tài chính & Mô hình trung gian giữ tiền (Escrow & Commission)
+    # -------------------------------------------------------------------------
+    total_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Tổng tiền khách thanh toán cho Sàn (VND)"
+    )
+    commission_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0.10,
+        verbose_name="Tỷ lệ hoa hồng sàn (mặc định 10%)"
+    )
+    commission_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Tiền hoa hồng sàn giữ lại (VND)"
+    )
+    provider_payout_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Tiền thực nhận của Provider sau khi trừ phí (VND)"
+    )
+    payout_status = models.CharField(
+        max_length=20,
+        choices=PayoutStatus.choices,
+        default=PayoutStatus.PENDING,
+        verbose_name="Trạng thái quyết toán cho Đối tác"
+    )
+    paid_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm sàn xác nhận đã nhận tiền từ khách"
+    )
+    payout_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm sàn chuyển tiền quyết toán cho Provider"
+    )
+
     booked_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian đặt")
     cancelled_at = models.DateTimeField(blank=True, null=True, verbose_name="Thời gian hủy")
 

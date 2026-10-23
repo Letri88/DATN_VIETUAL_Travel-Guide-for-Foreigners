@@ -274,6 +274,16 @@ class PublicServiceListView(APIView):
                 Q(provider__business_name__icontains=search_query)
             )
 
+        departure_date = request.query_params.get('departure_date')
+        if departure_date:
+            try:
+                queryset = queryset.filter(
+                    tour_detail__departures__departure_date=departure_date,
+                    tour_detail__departures__seats_available__gt=0
+                ).distinct()
+            except Exception:
+                pass
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',

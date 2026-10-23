@@ -51,6 +51,7 @@ export default function ServicesPage() {
   const paramSearch = searchParams.get('q') || '';
   const selectedRegion = searchParams.get('region') || '';
   const priceRange = searchParams.get('price_range') || '';
+  const departureDate = searchParams.get('departure_date') || '';
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -141,6 +142,11 @@ export default function ServicesPage() {
           params.max_price = 15000000;
         } else if (priceRange === 'above_15m') {
           params.min_price = 15000000;
+        }
+
+        // Lọc theo ngày khởi hành (Chức năng #8)
+        if (departureDate && (activeType === 'tour' || activeType === 'all')) {
+          params.departure_date = departureDate;
         }
 
         const res = await getPublicServices(params);
@@ -375,6 +381,48 @@ export default function ServicesPage() {
                 <option value="above_15m">Trên 15 triệu đ</option>
               </select>
             </div>
+
+            {/* Lọc theo Ngày khởi hành (Dành cho Tour du lịch) */}
+            {(activeType === 'tour' || activeType === 'all') && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Calendar size={16} color="#64748b" />
+                <input
+                  type="date"
+                  value={departureDate}
+                  onChange={(e) => updateParams({ departure_date: e.target.value, page: 1 })}
+                  title="Lọc theo ngày khởi hành"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: departureDate ? '#e0f2fe' : '#f8fafc',
+                    fontSize: '13px',
+                    color: departureDate ? '#0369a1' : '#334155',
+                    fontWeight: departureDate ? '700' : '500',
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                />
+                {departureDate && (
+                  <button
+                    type="button"
+                    onClick={() => updateParams({ departure_date: '', page: 1 })}
+                    title="Xóa lọc ngày"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: '2px',
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Sap xep */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

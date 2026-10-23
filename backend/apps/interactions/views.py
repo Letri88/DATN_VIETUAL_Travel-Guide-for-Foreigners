@@ -1,0 +1,315 @@
+import math
+import urllib.parse
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.interactions.models import Booking, BookingStatus, PayoutStatus
+from apps.interactions.serializers import (
+    BookingCreateSerializer,
+    BookingDetailSerializer,
+    BookingPaymentQRSerializer
+)
+from apps.services.models import TourDeparture, ServiceStatus
+
+
+class BookingListCreateView(APIView):
+    """
+    API Quản lý Đơn đặt Tour (Booking) của người dùng:
+    - POST /api/bookings/: Đặt vé Tour với cơ chế Transaction Locking (Chống Overbooking).
+    - GET  /api/bookings/: Xem danh sách đơn đặt chỗ của chính mình.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = BookingCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        departure_id = serializer.validated_data['tour_departure_id']
+        quantity = serializer.validated_data['quantity']
+
+        # Khóa dòng TourDeparture bằng SELECT FOR UPDATE để loại bỏ triệt để Race Condition
+        try:
+            departure = TourDeparture.objects.select_for_update().select_related(
+                'tour_detail__service__provider'
+            ).get(pk=departure_id)
+        except TourDeparture.DoesNotExist:
+            return Response({
+                "status": "error",
+                "message": "Chuyến khởi hành không tồn tại."
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        service = departure.tour_detail.service
+        if service.status != ServiceStatus.PUBLISHED:
+            return Response({
+                "status": "error",
+                "message": "Tour du lịch này hiện không mở nhận đặt chỗ."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if departure.departure_date < timezone.now().date():
+            return Response({
+                "status": "error",
+                "message": "Chuyến khởi hành này đã quá hạn đặt vé."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra tồn kho chỗ ngồi
+        if departure.seats_available < quantity:
+            return Response({
+                "status": "error",
+                "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống.",
+                "seats_available": departure.seats_available
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # 1. Trừ số lượng chỗ còn lại trong database
+        departure.seats_available -= quantity
+        departure.save(update_fields=['seats_available'])
+
+        # 2. Tính toán tài chính theo mô hình Escrow (Sàn giữ tiền trung gian)
+        unit_price = Decimal(str(service.price or 0))
+        total_amount = unit_price * Decimal(quantity)
+        commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
+        commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
+        provider_payout_amount = total_amount - commission_amount
+
+        # 3. Tạo bản ghi Booking với trạng thái khởi tạo PENDING
+        booking = Booking.objects.create(
+            user=request.user,
+            tour_departure=departure,
+            quantity=quantity,
+            status=BookingStatus.PENDING,
+            total_amount=total_amount,
+            commission_rate=commission_rate,
+            commission_amount=commission_amount,
+            provider_payout_amount=provider_payout_amount,
+            payout_status=PayoutStatus.PENDING
+        )
+
+        return Response({
+            "status": "success",
+            "message": "Đặt tour giữ chỗ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_201_CREATED)
+
+    def get(self, request):
+        status_param = request.query_params.get('status', '').strip().lower()
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(max(1, int(request.query_params.get('page_size', 10))), 50)
+        except (ValueError, TypeError):
+            page_size = 10
+
+        queryset = Booking.objects.filter(user=request.user).select_related(
+            'tour_departure__tour_detail__service__region',
+            'tour_departure__tour_detail__service__provider'
+        )
+
+        if status_param and status_param in BookingStatus.values:
+            queryset = queryset.filter(status=status_param)
+
+        queryset = queryset.order_by('-booked_at')
+
+        total_count = queryset.count()
+        total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
+
+        start = (page - 1) * page_size
+        end = start + page_size
+        items = queryset[start:end]
+
+        return Response({
+            "status": "success",
+            "count": total_count,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": page_size,
+            "results": BookingDetailSerializer(items, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class BookingDetailView(APIView):
+    """
+    API Xem chi tiết & Hủy đơn đặt Tour:
+    - GET   /api/bookings/<id>/: Xem chi tiết đơn đặt vé.
+    - PATCH /api/bookings/<id>/cancel/: Hủy đơn và tự động hoàn trả số chỗ vào TourDeparture.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self, pk, user):
+        booking = get_object_or_404(
+            Booking.objects.select_related(
+                'tour_departure__tour_detail__service__region',
+                'tour_departure__tour_detail__service__provider'
+            ),
+            pk=pk
+        )
+        if booking.user != user and getattr(user, 'role', '') != 'admin':
+            return None
+        return booking
+
+    def get(self, request, pk):
+        booking = self.get_object(pk, request.user)
+        if not booking:
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền truy cập đơn đặt tour này."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        return Response({
+            "status": "success",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        """Hủy đơn và hoàn trả chỗ ngồi"""
+        booking = self.get_object(pk, request.user)
+        if not booking:
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền thao tác trên đơn này."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        if booking.status in [BookingStatus.COMPLETED, BookingStatus.CANCELLED]:
+            return Response({
+                "status": "error",
+                "message": f"Không thể hủy đơn đặt tour đang ở trạng thái '{booking.get_status_display()}'."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Hoàn lại số chỗ trống cho chuyến khởi hành
+        departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+        departure.seats_available += booking.quantity
+        departure.save(update_fields=['seats_available'])
+
+        booking.status = BookingStatus.CANCELLED
+        booking.cancelled_at = timezone.now()
+        if booking.status == BookingStatus.CONFIRMED:
+            booking.payout_status = PayoutStatus.REFUNDED
+        booking.save()
+
+        return Response({
+            "status": "success",
+            "message": "Đã hủy đơn đặt tour và hoàn lại số chỗ thành công.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class BookingPaymentQRView(APIView):
+    """
+    API GET /api/bookings/<id>/payment-qr/
+    Sinh URL mã QR VietQR theo mô hình Trung gian giữ tiền (Escrow):
+    - Tiền chuyển về Tài khoản Ngân hàng của Hệ thống Vietual.
+    - Tự động chuyển trạng thái Booking từ PENDING sang AWAITING_PAYMENT khi được gọi lần đầu.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        booking = get_object_or_404(
+            Booking.objects.select_related(
+                'tour_departure__tour_detail__service__region',
+                'tour_departure__tour_detail__service__provider'
+            ),
+            pk=pk
+        )
+
+        # Kiểm tra bảo mật: Chỉ chính chủ đơn đặt (hoặc admin) mới được lấy mã thanh toán
+        if booking.user != request.user and getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền truy cập mã thanh toán của đơn này."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        # 1. Chuyển trạng thái sang AWAITING_PAYMENT khi được gọi lần đầu
+        if booking.status == BookingStatus.PENDING:
+            booking.status = BookingStatus.AWAITING_PAYMENT
+            booking.save(update_fields=['status'])
+
+        # 2. Thông tin ngân hàng của Sàn trung gian (Escrow Account)
+        bank_code = getattr(settings, 'PLATFORM_BANK_CODE', 'MB')
+        bank_account_no = getattr(settings, 'PLATFORM_BANK_ACCOUNT_NO', '0358967246')
+        bank_account_holder = getattr(settings, 'PLATFORM_ACCOUNT_HOLDER', 'CONG TY CO PHAN VIETUAL VIET NAM')
+
+        # 3. Nội dung chuyển khoản chuẩn hóa
+        transfer_content = f"VIETUAL BOOKING {booking.id}"
+        amount_int = int(booking.total_amount)
+
+        # 4. Sinh URL mã QR VietQR động (chuẩn Napas)
+        encoded_content = urllib.parse.quote(transfer_content)
+        encoded_holder = urllib.parse.quote(bank_account_holder)
+        qr_url = (
+            f"https://img.vietqr.io/image/{bank_code}-{bank_account_no}-compact2.png"
+            f"?amount={amount_int}&addInfo={encoded_content}&accountName={encoded_holder}"
+        )
+
+        data = {
+            "booking_id": booking.id,
+            "status": booking.status,
+            "tour_title": booking.tour_departure.tour_detail.service.title,
+            "departure_date": booking.tour_departure.departure_date,
+            "quantity": booking.quantity,
+            "total_amount": booking.total_amount,
+            "bank_code": bank_code,
+            "bank_account_no": bank_account_no,
+            "bank_account_holder": bank_account_holder,
+            "transfer_content": transfer_content,
+            "qr_url": qr_url,
+            "escrow_notice": (
+                "Khoản thanh toán của bạn được Nền tảng Vietual tạm giữ an toàn (Escrow). "
+                "Tiền chỉ được giải ngân cho Đơn vị tổ chức sau khi chuyến tour kết thúc thuận lợi."
+            )
+        }
+
+        serializer = BookingPaymentQRSerializer(data)
+        return Response({
+            "status": "success",
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminConfirmBookingPaymentView(APIView):
+    """
+    API POST /api/admin/bookings/<id>/confirm-payment/
+    Dành cho Quản trị viên: Xác nhận hệ thống đã nhận được tiền chuyển khoản từ khách hàng.
+    Chuyển trạng thái Booking sang CONFIRMED và kích hoạt chế độ sẵn sàng giải ngân cho Provider.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên hệ thống mới có quyền xác nhận thanh toán."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        booking = get_object_or_404(Booking, pk=pk)
+        if booking.status == BookingStatus.CONFIRMED:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt tour này đã được xác nhận thanh toán trước đó."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.status = BookingStatus.CONFIRMED
+        booking.paid_at = timezone.now()
+        booking.payout_status = PayoutStatus.ELIGIBLE
+        booking.save(update_fields=['status', 'paid_at', 'payout_status'])
+
+        return Response({
+            "status": "success",
+            "message": f"Đã xác nhận thanh toán thành công cho đơn Booking #{booking.id}.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
