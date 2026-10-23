@@ -104,7 +104,11 @@ class BookingListCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
     def get(self, request):
+        from django.db.models import Q
         status_param = request.query_params.get('status', '').strip().lower()
+        search_param = request.query_params.get('search', '').strip()
+        scope_param = request.query_params.get('scope', '').strip().lower()
+
         try:
             page = max(1, int(request.query_params.get('page', 1)))
         except (ValueError, TypeError):
@@ -115,13 +119,43 @@ class BookingListCreateView(APIView):
         except (ValueError, TypeError):
             page_size = 10
 
-        queryset = Booking.objects.filter(user=request.user).select_related(
-            'tour_departure__tour_detail__service__region',
-            'tour_departure__tour_detail__service__provider'
-        )
+        is_admin = getattr(request.user, 'role', '') == 'admin'
+        if is_admin and scope_param == 'all':
+            base_qs = Booking.objects.all().select_related(
+                'user',
+                'tour_departure__tour_detail__service__region',
+                'tour_departure__tour_detail__service__provider'
+            ).prefetch_related('tour_departure__tour_detail__service__media_files')
+        else:
+            base_qs = Booking.objects.filter(user=request.user).select_related(
+                'tour_departure__tour_detail__service__region',
+                'tour_departure__tour_detail__service__provider'
+            ).prefetch_related('tour_departure__tour_detail__service__media_files')
 
+        counts = {
+            'all': base_qs.count(),
+            'pending': base_qs.filter(status=BookingStatus.PENDING).count(),
+            'awaiting_payment': base_qs.filter(status=BookingStatus.AWAITING_PAYMENT).count(),
+            'confirmed': base_qs.filter(status=BookingStatus.CONFIRMED).count(),
+            'cancelled': base_qs.filter(status=BookingStatus.CANCELLED).count(),
+        }
+
+        queryset = base_qs
         if status_param and status_param in BookingStatus.values:
             queryset = queryset.filter(status=status_param)
+
+        if search_param:
+            if search_param.isdigit():
+                queryset = queryset.filter(
+                    Q(id=int(search_param)) |
+                    Q(tour_departure__tour_detail__service__title__icontains=search_param) |
+                    Q(user__email__icontains=search_param)
+                )
+            else:
+                queryset = queryset.filter(
+                    Q(tour_departure__tour_detail__service__title__icontains=search_param) |
+                    Q(user__email__icontains=search_param)
+                )
 
         queryset = queryset.order_by('-booked_at')
 
@@ -135,6 +169,7 @@ class BookingListCreateView(APIView):
         return Response({
             "status": "success",
             "count": total_count,
+            "counts": counts,
             "total_pages": total_pages,
             "current_page": page,
             "page_size": page_size,

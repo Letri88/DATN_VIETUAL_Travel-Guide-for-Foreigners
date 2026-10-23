@@ -12,6 +12,7 @@ import AdminServiceReviewModal from '../../components/AdminServiceReviewModal';
 import AdminFAQManagement from '../../components/AdminFAQManagement';
 import AdminCategoryRegionManagement from '../../components/AdminCategoryRegionManagement';
 import AdminChatbotReviewManagement from '../../components/AdminChatbotReviewManagement';
+import AdminBookingEscrowManagement from '../../components/AdminBookingEscrowManagement';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
@@ -470,6 +471,27 @@ export default function AdminDashboard() {
                   {verifications.length}
                 </span>
               )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('bookings_escrow')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'bookings_escrow' ? '#2563eb' : 'transparent',
+                color: activeTab === 'bookings_escrow' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <CreditCard size={16} />
+              Đặt tour & Escrow
             </button>
           </nav>
         </div>
@@ -1248,6 +1270,15 @@ export default function AdminDashboard() {
           <AdminChatbotReviewManagement 
             onNavigateToFaqs={() => setActiveTab('faqs')} 
           />
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 6: QUẢN LÝ ĐẶT TOUR & THANH TOÁN ESCROW (CHỨC NĂNG #8) */}
+      {/* ========================================================================= */}
+      {activeTab === 'bookings_escrow' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminBookingEscrowManagement />
         </div>
       )}
 

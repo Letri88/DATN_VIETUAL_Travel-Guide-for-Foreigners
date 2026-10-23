@@ -23,6 +23,7 @@ import ArticleDetailPage from './pages/ArticleDetailPage';
 import EmergencyPage from './pages/EmergencyPage';
 import ServicesPage from './pages/ServicesPage';
 import ServiceDetailPage from './pages/ServiceDetailPage';
+import MyBookingsPage from './pages/MyBookingsPage';
 
 export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
@@ -71,6 +72,16 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Customer Bookings Route */}
+            <Route
+              path="/my-bookings"
+              element={
+                <ProtectedRoute>
+                  <MyBookingsPage />
                 </ProtectedRoute>
               }
             />

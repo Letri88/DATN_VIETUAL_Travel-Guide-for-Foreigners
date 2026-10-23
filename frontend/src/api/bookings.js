@@ -36,3 +36,23 @@ export async function cancelBooking(bookingId) {
   const res = await apiClient.patch(`/api/bookings/${bookingId}/cancel/`);
   return res.data;
 }
+
+/**
+ * API Lấy chi tiết đơn đặt tour
+ * @param {number|string} bookingId
+ */
+export async function getBookingDetail(bookingId) {
+  const res = await apiClient.get(`/api/bookings/${bookingId}/`);
+  return res.data;
+}
+
+/**
+ * API Quản trị viên Sàn xác nhận đã nhận tiền chuyển khoản (Admin Confirm)
+ * Chuyển trạng thái sang confirmed và payout sang eligible
+ * @param {number|string} bookingId
+ */
+export async function confirmBookingPayment(bookingId) {
+  const res = await apiClient.post(`/api/admin/bookings/${bookingId}/confirm-payment/`);
+  return res.data;
+}
+

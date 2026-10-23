@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, Bot, Moon, Sun, User as UserIcon, LogIn, LogOut } from 'lucide-react';
+import { ShieldAlert, Bot, Moon, Sun, User as UserIcon, LogIn, LogOut, Receipt } from 'lucide-react';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +53,14 @@ export default function Navbar({ onOpenEmergency }) {
               <span>{t('nav.chat', 'Trợ lý AI')}</span>
             </Link>
           </li>
+          {isAuthenticated && (
+            <li>
+              <Link to="/my-bookings" className={`nav-link ${location.pathname === '/my-bookings' ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Receipt size={16} />
+                <span>{t('nav.my_bookings', 'Đơn của tôi')}</span>
+              </Link>
+            </li>
+          )}
           <li>
             <Link to="/emergency" className={`nav-link ${location.pathname === '/emergency' ? 'active' : ''}`}>
               {t('nav.emergency')}

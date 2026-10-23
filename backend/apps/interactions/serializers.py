@@ -45,6 +45,23 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     unit_price = serializers.DecimalField(source='tour_departure.tour_detail.service.price', max_digits=12, decimal_places=2, read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payout_status_display = serializers.CharField(source='get_payout_status_display', read_only=True)
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    user_name = serializers.SerializerMethodField()
+    tour_image = serializers.SerializerMethodField()
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'foreigner_profile', None)
+        return (profile.full_name if profile and profile.full_name else '') or obj.user.username or obj.user.email
+
+    def get_tour_image(self, obj):
+        try:
+            service = obj.tour_departure.tour_detail.service
+            primary = service.media_files.filter(is_primary=True).first() or service.media_files.first()
+            if primary and primary.file:
+                return primary.file.url
+        except Exception:
+            pass
+        return None
 
     class Meta:
         model = Booking
@@ -52,6 +69,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'id',
             'tour_id',
             'tour_title',
+            'tour_image',
             'tour_region_name',
             'provider_business_name',
             'departure_date',
@@ -65,6 +83,8 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'status_display',
             'payout_status',
             'payout_status_display',
+            'user_email',
+            'user_name',
             'booked_at',
             'paid_at',
             'cancelled_at'
