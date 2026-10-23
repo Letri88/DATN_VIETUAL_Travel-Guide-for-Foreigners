@@ -11,12 +11,14 @@ import {
 import AdminServiceReviewModal from '../../components/AdminServiceReviewModal';
 import AdminFAQManagement from '../../components/AdminFAQManagement';
 import AdminCategoryRegionManagement from '../../components/AdminCategoryRegionManagement';
+import AdminChatbotReviewManagement from '../../components/AdminChatbotReviewManagement';
+import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -73,6 +75,22 @@ export default function AdminDashboard() {
   const [reviewingService, setReviewingService] = useState(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
+
+  // Chatbot Review State (Chức năng #28)
+  const [botReviewUnresolvedCount, setBotReviewUnresolvedCount] = useState(0);
+
+  const fetchReviewStats = async () => {
+    try {
+      const res = await getChatbotReviewStats();
+      setBotReviewUnresolvedCount(res.total_unresolved || 0);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  useEffect(() => {
+    fetchReviewStats();
+  }, [activeTab]);
 
   // Auth Guard
   useEffect(() => {
@@ -386,6 +404,39 @@ export default function AdminDashboard() {
             >
               <FolderTree size={16} />
               Danh mục & Khu vực
+            </button>
+
+            <button
+              onClick={() => setActiveTab('chatbot_reviews')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeTab === 'chatbot_reviews' ? '#2563eb' : 'transparent',
+                color: activeTab === 'chatbot_reviews' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s'
+              }}
+            >
+              <BotOff size={16} />
+              Rà soát Chatbot
+              {botReviewUnresolvedCount > 0 && (
+                <span style={{
+                  backgroundColor: '#ef4444',
+                  color: '#fff',
+                  borderRadius: '12px',
+                  padding: '2px 7px',
+                  fontSize: '11px',
+                  fontWeight: '800'
+                }}>
+                  {botReviewUnresolvedCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -1186,6 +1237,17 @@ export default function AdminDashboard() {
       {activeTab === 'categories_regions' && (
         <div style={{ flex: 1, padding: '24px 32px' }}>
           <AdminCategoryRegionManagement />
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 5: RÀ SOÁT LOG CHATBOT & BỔ SUNG FAQ (CHỨC NĂNG #28) */}
+      {/* ========================================================================= */}
+      {activeTab === 'chatbot_reviews' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminChatbotReviewManagement 
+            onNavigateToFaqs={() => setActiveTab('faqs')} 
+          />
         </div>
       )}
 

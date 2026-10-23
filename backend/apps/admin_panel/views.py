@@ -506,3 +506,279 @@ class AdminFAQSyncChromaView(APIView):
             "message": f"Đồng bộ thành công {count} bản ghi FAQ vào Vector DB.",
             "synced_count": count
         }, status=status.HTTP_200_OK)
+
+
+# ==========================================
+# VIEWS RAT SOAT LOG CHATBOT (CHUC NANG #28)
+# ==========================================
+from apps.chatbot.models import ChatMessage, Conversation
+from .serializers import (
+    AdminChatMessageReviewSerializer,
+    AdminConversationContextMessageSerializer,
+    AdminCreateFAQFromMessageSerializer,
+    AdminBulkResolveReviewSerializer
+)
+
+
+class AdminChatbotReviewListView(APIView):
+    """
+    GET /api/admin/chatbot-reviews/
+    Lay danh sach cac tin nhan ChatMessage co cờ needs_review (mac dinh la True).
+    Ho tro loc theo needs_review (true/false/all), search, date_from, date_to va phan trang.
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        needs_review_param = request.query_params.get('needs_review', 'true').strip().lower()
+        search = request.query_params.get('search', '').strip()
+        legal_topic = request.query_params.get('legal_topic', '').strip().lower()
+        date_from = request.query_params.get('date_from', '').strip()
+        date_to = request.query_params.get('date_to', '').strip()
+
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(max(1, int(request.query_params.get('page_size', 15))), 100)
+        except (ValueError, TypeError):
+            page_size = 15
+
+        # Chi xet tin nhan phan hoi cua assistant
+        queryset = ChatMessage.objects.filter(role='assistant').select_related('conversation__user')
+
+        if needs_review_param == 'true':
+            queryset = queryset.filter(needs_review=True)
+        elif needs_review_param == 'false':
+            queryset = queryset.filter(needs_review=False)
+        # 'all' -> khong loc theo needs_review
+
+        # Loc theo phan loai Tag (Ca 3 cum: Phap luat, Dich vu, Khac)
+        if legal_topic in ('visa', 'tam_tru', 'luat_doisong', 'nhathue', 'xe', 'tour', 'sim', 'vieclam', 'khac'):
+            if legal_topic == 'visa':
+                keywords = ['visa', 'thị thực', 'thi thuc', 'nhập cảnh', 'nhap canh', 'xuất cảnh', 'xuat canh', 'hộ chiếu', 'ho chieu', 'passport', 'e-visa', 'evisa', 'gia hạn', 'gia han']
+            elif legal_topic == 'tam_tru':
+                keywords = ['tạm trú', 'tam tru', 'thường trú', 'thuong tru', 'cư trú', 'cu tru', 'khai báo', 'khai bao', 'residence', 'temporary residence', 'sổ tạm trú', 'so tam tru', 'ct07', 'ct08']
+            elif legal_topic == 'luat_doisong':
+                keywords = [
+                    'lái xe', 'lai xe', 'điều khiển', 'dieu khien', 'tham gia giao thông',
+                    'bằng lái', 'bang lai', 'giấy phép lái xe', 'giay phep lai xe',
+                    'bằng quốc tế', 'bang quoc te', 'idp', 'luật giao thông', 'luat giao thong',
+                    'luật lái xe', 'luat lai xe', 'đổi bằng', 'doi bang',
+                    'nồng độ cồn', 'mũ bảo hiểm', 'vi phạm giao thông', 'bị phạt',
+                    'ngân hàng', 'ngan hang', 'mở tài khoản', 'mo tai khoan',
+                    'giấy phép lao động', 'giay phep lao dong', 'work permit',
+                    'driving license', 'driver license', 'traffic law'
+                ]
+            elif legal_topic == 'nhathue':
+                keywords = [
+                    'thuê nhà', 'thue nha', 'nhà thuê', 'nha thue', 'phòng trọ', 'phong tro',
+                    'không biết thuê', 'khong biet thue', 'thuê phòng ở đâu', 'thuê nhà ở đâu',
+                    'ở đâu cho thuê', 'chỗ nào cho thuê', 'chỗ ở', 'nơi ở',
+                    'căn hộ', 'can ho', 'chung cư', 'chung cu', 'tìm nhà', 'tim nha', 'tìm phòng',
+                    'apartment', 'house for rent', 'room for rent', 'where to rent'
+                ]
+            elif legal_topic == 'xe':
+                keywords = [
+                    'thuê xe', 'thue xe', 'mướn xe', 'muon xe',
+                    'thuê xe máy', 'thue xe may', 'thuê ô tô', 'thue o to',
+                    'thuê xe ga', 'thuê xe số', 'đặt xe', 'dat xe', 'giá thuê xe',
+                    'motorbike rental', 'scooter rental', 'car rental', 'rent a car', 'rent a bike'
+                ]
+            elif legal_topic == 'tour':
+                keywords = [
+                    'tour', 'du lịch', 'du lich', 'tham quan', 'đi chơi', 'di choi',
+                    'thiên nhiên', 'thien nhien', 'ngắm cảnh', 'ngam canh',
+                    'check-in', 'check in', 'khám phá', 'kham pha',
+                    'bà nà', 'sơn trà', 'hội an', 'ngũ hành sơn',
+                    'travel', 'trip', 'sightseeing', 'nature', 'places to visit'
+                ]
+            elif legal_topic == 'sim':
+                keywords = ['sim', 'esim', '4g', '5g', 'gói cước', 'goi cuoc', 'viễn thông', 'viettel', 'data sim']
+            elif legal_topic == 'vieclam':
+                keywords = ['việc làm', 'viec lam', 'tìm việc', 'tim viec', 'tuyển dụng', 'job', 'work in vietnam']
+            else:
+                keywords = []
+
+            if keywords:
+                q_topic = Q()
+                for kw in keywords:
+                    q_topic |= Q(content__icontains=kw)
+                conv_ids_with_topic = ChatMessage.objects.filter(role='user').filter(q_topic).values_list('conversation_id', flat=True)
+                queryset = queryset.filter(conversation_id__in=conv_ids_with_topic)
+
+        if search:
+            # Tim kiem trong noi dung phan hoi cua bot hoac noi dung cau hoi user trong cung phien chat
+            conv_ids_with_user_match = ChatMessage.objects.filter(
+                role='user',
+                content__icontains=search
+            ).values_list('conversation_id', flat=True)
+            queryset = queryset.filter(
+                Q(content__icontains=search) | Q(conversation_id__in=conv_ids_with_user_match)
+            )
+
+        if date_from:
+            try:
+                queryset = queryset.filter(created_at__date__gte=date_from)
+            except Exception:
+                pass
+
+        if date_to:
+            try:
+                queryset = queryset.filter(created_at__date__lte=date_to)
+            except Exception:
+                pass
+
+        queryset = queryset.order_by('-created_at')
+
+        total_count = queryset.count()
+        total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
+
+        start = (page - 1) * page_size
+        end = start + page_size
+        page_items = queryset[start:end]
+
+        serializer = AdminChatMessageReviewSerializer(page_items, many=True)
+
+        return Response({
+            "count": total_count,
+            "total_pages": total_pages,
+            "current_page": page,
+            "page_size": page_size,
+            "results": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminChatbotReviewStatsView(APIView):
+    """
+    GET /api/admin/chatbot-reviews/stats/
+    Thong ke tong so cau hoi can ra soat, da xu ly va tong so luot can ho tro.
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        unresolved = ChatMessage.objects.filter(role='assistant', needs_review=True).count()
+        resolved = ChatMessage.objects.filter(role='assistant', needs_review=False).count()
+        total = unresolved + resolved
+
+        return Response({
+            "total_unresolved": unresolved,
+            "total_resolved": resolved,
+            "total_messages": total
+        }, status=status.HTTP_200_OK)
+
+
+class AdminChatbotReviewContextView(APIView):
+    """
+    GET /api/admin/chatbot-reviews/<pk>/context/
+    Xem toan bo chuoi tin nhan trong phien hoi thoai cua tin nhan duoc chon.
+    """
+    permission_classes = [IsAdmin]
+
+    def get(self, request, pk):
+        message = get_object_or_404(ChatMessage, pk=pk)
+        conversation = message.conversation
+        all_messages = conversation.messages.all().order_by('created_at')
+
+        serializer = AdminConversationContextMessageSerializer(all_messages, many=True)
+        user = conversation.user
+
+        return Response({
+            "target_message_id": message.id,
+            "conversation": {
+                "id": conversation.id,
+                "summary": conversation.summary,
+                "created_at": conversation.created_at,
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email,
+                    "full_name": user.get_full_name() or user.username,
+                    "role": getattr(user, 'role', None)
+                }
+            },
+            "messages": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminChatbotReviewResolveView(APIView):
+    """
+    POST /api/admin/chatbot-reviews/<pk>/resolve/
+    Danh dau mot tin nhan la da ra soat (needs_review = False).
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        message = get_object_or_404(ChatMessage, pk=pk)
+        message.needs_review = False
+        message.save(update_fields=['needs_review'])
+
+        return Response({
+            "status": "success",
+            "message": f"Da danh dau tin nhan #{message.id} la da xu ly / ra soat.",
+            "data": AdminChatMessageReviewSerializer(message).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminChatbotReviewBulkResolveView(APIView):
+    """
+    POST /api/admin/chatbot-reviews/bulk-resolve/
+    Danh dau hang loat tin nhan la da ra soat (needs_review = False).
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        serializer = AdminBulkResolveReviewSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        message_ids = serializer.validated_data['message_ids']
+        affected = ChatMessage.objects.filter(id__in=message_ids, needs_review=True).update(needs_review=False)
+
+        return Response({
+            "status": "success",
+            "message": f"Da danh dau {affected} tin nhan la da xu ly.",
+            "affected_count": affected
+        }, status=status.HTTP_200_OK)
+
+
+class AdminChatbotReviewCreateFAQView(APIView):
+    """
+    POST /api/admin/chatbot-reviews/<pk>/create-faq/
+    Tao nhanh mot muc FAQEntry tu tin nhan chua duoc tra loi cua chatbot.
+    Tu dong danh dau tin nhan do la needs_review = False va dong bo vector vao Chroma DB.
+    """
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        message = get_object_or_404(ChatMessage, pk=pk)
+        serializer = AdminCreateFAQFromMessageSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        validated = serializer.validated_data
+        faq = FAQEntry.objects.create(
+            topic=validated['topic'],
+            language=validated['language'],
+            content=validated['content'],
+            created_by=request.user
+        )
+
+        # Dong bo hoa vector vao Chroma DB
+        try:
+            doc_id = index_faq_entry(faq)
+            faq.refresh_from_db()
+        except Exception as e:
+            pass
+
+        # Danh dau tin nhan da xu ly
+        message.needs_review = False
+        message.save(update_fields=['needs_review'])
+
+        return Response({
+            "status": "success",
+            "message": f"Da tao FAQ #{faq.id} va danh dau giai quyet tin nhan #{message.id} thanh cong.",
+            "faq": AdminFAQSerializer(faq).data,
+            "message_id": message.id
+        }, status=status.HTTP_201_CREATED)

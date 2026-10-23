@@ -110,6 +110,7 @@ INTENT_FAST_PATTERNS = [
     ('FAQ_VISA', [
         r'\bvisa\b', r'\be-visa\b', r'\bevisa\b', r'thị thực', r'hộ chiếu', r'passport',
         r'xuất nhập cảnh', r'nhập cảnh', r'cục quản lý xuất nhập cảnh',
+        r'gia hạn visa', r'thẻ thường trú', r'giấy phép lao động', r'work permit', r'miễn thị thực',
         r'виз', r'загранпаспорт', r'въезд', r'иммиграц',
         r'签证', r'护照', r'入境',
         r'査証', r'パスポート', r'入国',
@@ -117,33 +118,64 @@ INTENT_FAST_PATTERNS = [
     ]),
     ('FAQ_TAMTRU', [
         r'tạm trú', r'đăng ký tạm trú', r'khai báo tạm trú', r'công an phường', r'công an xã',
+        r'thẻ tạm trú', r'sổ tạm trú', r'thường trú', r'đăng ký cư trú',
         r'residence', r'temporary residence', r'registration', r'police',
         r'регистрац', r'временн.*проживан', r'уведомлен.*мвд',
         r'暂住', r'临时居留', r'申报',
         r'一時滞在', r'居住登録',
         r'임시 거주', r'체류 신고', r'거주 등록'
     ]),
+    ('FAQ_LUAT_DOISONG', [
+        r'lái xe', r'lai xe', r'điều khiển.*xe', r'dieu khien.*xe', r'điều khiển phương tiện',
+        r'chạy xe', r'chay xe', r'tham gia giao thông', r'luật.*xe', r'quy định.*xe',
+        r'xe máy.*quy định', r'xe máy.*luật', r'xe máy.*bằng lái', r'xe máy.*điều khiển',
+        r'bằng lái', r'bang lai', r'giấy phép lái xe', r'giay phep lai xe',
+        r'bằng quốc tế', r'bang quoc te', r'\bidp\b', r'luật giao thông', r'luat giao thong',
+        r'luật lái xe', r'luat lai xe', r'đổi bằng lái', r'doi bang lai',
+        r'nồng độ cồn', r'mũ bảo hiểm', r'vi phạm giao thông', r'bị phạt',
+        r'tài khoản ngân hàng', r'tai khoan ngan hang', r'mở tài khoản', r'mo tai khoan',
+        r'giấy phép lao động', r'giay phep lao dong', r'work permit',
+        r'driving license', r'driver license', r'international driving permit', r'traffic law', r'bank account',
+        r'водительск.*удостоверен', r'права.*водител', r'банковск.*счет',
+        r'驾照', r'驾驶证', r'银行账户',
+        r'運転免許', r'銀行口座',
+        r'운전면허', r'은행 계좌'
+    ]),
     ('TOUR', [
-        r'\btour\b', r'\btours\b', r'du lịch', r'tham quan', r'dẫn tour', r'hướng dẫn viên',
-        r'travel', r'trip', r'sightseeing',
-        r'экскурси', r'тур\b', r'путешеств',
-        r'旅游', r'一日游', r'导游',
-        r'ツアー', r'観光',
-        r'투어', r'관광', r'여행'
+        r'\btour\b', r'\btours\b', r'du lịch', r'du lich', r'tham quan', r'dẫn tour', r'hướng dẫn viên',
+        r'đi chơi', r'di choi', r'thiên nhiên', r'thien nhien', r'ngắm cảnh', r'ngam canh',
+        r'check[- ]in', r'danh lam', r'thắng cảnh', r'thang canh', r'khám phá', r'kham pha',
+        r'địa điểm', r'dia diem', r'vui chơi', r'vui choi', r'bà nà', r'sơn trà', r'hội an', r'ngũ hành sơn',
+        r'travel', r'trip', r'sightseeing', r'attractions?', r'nature', r'places? to visit',
+        r'экскурси', r'тур\b', r'путешеств', r'природ',
+        r'旅游', r'一日游', r'导游', r'景点', r'自然',
+        r'ツアー', r'観光', r'自然',
+        r'투어', r'관광', r'여행', r'자연'
     ]),
     ('NHATHUE', [
-        r'nhà thuê', r'thuê nhà', r'căn hộ', r'phòng trọ', r'chung cư', r'homestay', r'khách sạn',
-        r'apartment', r'house for rent', r'room for rent', r'accommodation',
+        r'thuê nhà', r'thue nha', r'nhà thuê', r'nha thue',
+        r'không biết thuê', r'khong biet thue', r'không biết tìm.*nhà', r'khong biet tim.*nha',
+        r'thuê nhà ở đâu', r'thue nha o dau', r'tìm nhà ở đâu', r'tim nha o dau',
+        r'thuê phòng ở đâu', r'thue phong o dau', r'tìm căn hộ', r'tim can ho',
+        r'thuê.*ở đâu', r'thue.*o dau', r'tìm.*ở đâu', r'tim.*o dau',
+        r'chỗ nào.*thuê', r'ở đâu.*thuê', r'cần thuê', r'can thue',
+        r'căn hộ', r'can ho', r'phòng trọ', r'phong tro', r'chung cư', r'chung cu',
+        r'homestay', r'khách sạn', r'chỗ ở', r'cho o',
+        r'apartment', r'house for rent', r'room for rent', r'accommodation', r'where to rent',
         r'аренд.*жиль', r'квартир', r'жилье', r'комнат',
         r'租房', r'公寓', r'民宿',
         r'賃貸', r'アパート', r'マンション',
         r'방 구하기', r'아파트', r'원룸', r'주택 임대'
     ]),
     ('XE', [
-        r'thuê xe', r'xe máy', r'xe ô tô', r'ô tô', r'xe số', r'xe ga',
-        r'motorbike', r'motorcycle', r'scooter', r'car rental', r'rent a car', r'rent a bike',
-        r'аренд.*авто', r'аренд.*байк', r'мотоцикл', r'машин',
-        r'租车', r'摩托车', r'汽车',
+        r'thuê xe', r'thue xe', r'mướn xe', r'muon xe',
+        r'thuê.*xe máy', r'thue.*xe may', r'thuê.*ô tô', r'thue.*o to',
+        r'thuê.*xe ga', r'thuê.*xe số', r'tìm xe', r'tim xe', r'đặt xe', r'dat xe',
+        r'giá thuê.*xe', r'bảng giá xe',
+        r'motorbike rental', r'motorcycle rental', r'scooter rental', r'car rental', r'rent a car', r'rent a bike',
+        r'rent.*motorbike', r'rent.*scooter',
+        r'аренд.*авто', r'аренд.*байк', r'прокат.*авто', r'прокат.*байк',
+        r'租车', r'租摩托车', r'租汽车',
         r'レンタカー', r'バイクレンタル',
         r'렌터카', r'오토바이 대여'
     ]),
@@ -229,13 +261,26 @@ class ChatPipeline:
 
         reply = ""
         needs_review = False
+        legal_topic = None
         suggested_services: List[Dict[str, Any]] = []
 
         # ---------------------------------------------------------------------
         # BƯỚC 2: Nhánh FAQ (Visa / Tạm trú) -> Vector DB + RAG hoặc Fallback
+        #
+        # RÀNG BUỘC PHẠM VI NGHIỆP VỤ (CHỨC NĂNG #28):
+        # needs_review = True CHỈ VÀ CHỈ KHI câu hỏi thuộc Cụm I: Pháp luật & Thủ tục hành chính
+        # (FAQ_VISA, FAQ_TAMTRU, FAQ_LUAT_DOISONG) và RAG không tìm đủ thông tin xác thực trong DB (retrieval.is_fallback == True).
+        # Mục đích: Phục vụ Admin rà soát và bổ sung câu hỏi/trả lời vào kho tri thức FAQ pháp lý.
+        # Các câu hỏi Cụm II Dịch vụ (Tour, Nhà, Xe, Sim...) và Cụm III (KHAC) TUYỆT ĐỐI GIỮ needs_review = False.
         # ---------------------------------------------------------------------
-        if intent in ('FAQ_VISA', 'FAQ_TAMTRU'):
-            topic = 'visa' if intent == 'FAQ_VISA' else 'tam_tru'
+        if intent in ('FAQ_VISA', 'FAQ_TAMTRU', 'FAQ_LUAT_DOISONG'):
+            if intent == 'FAQ_VISA':
+                topic = 'visa'
+            elif intent == 'FAQ_TAMTRU':
+                topic = 'tam_tru'
+            else:
+                topic = 'luat_doisong'
+            legal_topic = topic
             retrieval = retrieve_faq(self.message, topic=topic)
 
             if retrieval.is_fallback:
@@ -246,7 +291,7 @@ class ChatPipeline:
                 )
                 reply = call_llm(fallback_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
                 needs_review = True
-                logger.info("[Step 2 - FAQ Fallback] Score: %.4f < Ngưỡng. Kích hoạt Fallback, needs_review=True", retrieval.top_score)
+                logger.info("[Step 2 - FAQ Fallback] Score: %.4f < Ngưỡng. Kích hoạt Fallback pháp lý, needs_review=True (topic=%s)", retrieval.top_score, topic)
             else:
                 rag_prompt = format_rag_prompt(
                     self.message,
@@ -391,6 +436,7 @@ class ChatPipeline:
         return {
             "reply": reply,
             "needs_review": needs_review,
+            "legal_topic": legal_topic,
             "suggested_services": suggested_services,
             "intent": intent,
         }

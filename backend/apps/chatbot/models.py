@@ -59,6 +59,7 @@ class ChatMessage(models.Model):
         verbose_name_plural = "Danh sách tin nhắn hội thoại"
         indexes = [
             models.Index(fields=['conversation', 'created_at'], name='idx_chat_msg_conv_created'),
+            models.Index(fields=['needs_review', '-created_at'], name='idx_chat_msg_needs_rev'),
         ]
 
     def __str__(self):
@@ -68,6 +69,7 @@ class ChatMessage(models.Model):
 class FAQTopicEnum(models.TextChoices):
     VISA = 'visa', 'Thị thực & Xuất nhập cảnh (Visa)'
     TAM_TRU = 'tam_tru', 'Đăng ký tạm trú & Cư trú (Tạm trú)'
+    LUAT_DOISONG = 'luat_doisong', 'Pháp luật & Đời sống (Giao thông, Bằng lái, Ngân hàng, Lao động)'
 
 
 class FAQEntry(models.Model):

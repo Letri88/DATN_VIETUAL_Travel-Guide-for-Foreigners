@@ -10,7 +10,13 @@ from .views import (
     AdminServiceModerationListView,
     AdminServiceModerationDetailView,
     AdminServiceApproveView,
-    AdminServiceRejectView
+    AdminServiceRejectView,
+    AdminChatbotReviewListView,
+    AdminChatbotReviewStatsView,
+    AdminChatbotReviewContextView,
+    AdminChatbotReviewResolveView,
+    AdminChatbotReviewBulkResolveView,
+    AdminChatbotReviewCreateFAQView
 )
 
 app_name = 'admin_panel'
@@ -32,4 +38,12 @@ urlpatterns = [
     path('faqs/<int:pk>/', AdminFAQDetailView.as_view(), name='faq-detail'),
     path('faqs/sync-chroma/', AdminFAQSyncChromaView.as_view(), name='faq-sync-chroma'),
     path('faqs/<int:pk>/sync/', AdminFAQSingleSyncView.as_view(), name='faq-single-sync'),
+
+    # 4. Ra soat log chatbot tra loi sai / fallback (Chuc nang #28)
+    path('chatbot-reviews/', AdminChatbotReviewListView.as_view(), name='chatbot-review-list'),
+    path('chatbot-reviews/stats/', AdminChatbotReviewStatsView.as_view(), name='chatbot-review-stats'),
+    path('chatbot-reviews/bulk-resolve/', AdminChatbotReviewBulkResolveView.as_view(), name='chatbot-review-bulk-resolve'),
+    path('chatbot-reviews/<int:pk>/context/', AdminChatbotReviewContextView.as_view(), name='chatbot-review-context'),
+    path('chatbot-reviews/<int:pk>/resolve/', AdminChatbotReviewResolveView.as_view(), name='chatbot-review-resolve'),
+    path('chatbot-reviews/<int:pk>/create-faq/', AdminChatbotReviewCreateFAQView.as_view(), name='chatbot-review-create-faq'),
 ]

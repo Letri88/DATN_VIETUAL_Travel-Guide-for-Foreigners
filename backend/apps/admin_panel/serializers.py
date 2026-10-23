@@ -1,3 +1,4 @@
+import re
 from rest_framework import serializers
 from apps.users.models import ProviderServiceCategory, ProviderProfile
 from apps.services.models import (
@@ -204,3 +205,263 @@ class AdminFAQSerializer(serializers.ModelSerializer):
         if val not in valid_langs:
             raise serializers.ValidationError(f"Mã ngôn ngữ không hợp lệ. Phải là một trong: {', '.join(valid_langs)}")
         return val
+
+
+# ==========================================
+# SERIALIZERS RAT SOAT LOG CHATBOT (CHUC NANG #28)
+# ==========================================
+from apps.chatbot.models import ChatMessage, Conversation
+
+
+class AdminChatMessageReviewSerializer(serializers.ModelSerializer):
+    conversation_id = serializers.IntegerField(source='conversation.id', read_only=True)
+    user_info = serializers.SerializerMethodField()
+    user_question = serializers.SerializerMethodField()
+    legal_topic = serializers.SerializerMethodField()
+    assistant_response = serializers.CharField(source='content', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = [
+            'id',
+            'conversation_id',
+            'user_info',
+            'user_question',
+            'assistant_response',
+            'legal_topic',
+            'needs_review',
+            'created_at'
+        ]
+
+    def get_user_info(self, obj):
+        user = getattr(obj.conversation, 'user', None)
+        if not user:
+            return None
+        return {
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'full_name': user.get_full_name() or user.username,
+            'role': getattr(user, 'role', None)
+        }
+
+    def get_user_question(self, obj):
+        if getattr(obj, 'role', None) == 'user':
+            return getattr(obj, 'content', '') or getattr(obj, 'message', '')
+        if not hasattr(obj, 'conversation_id') or not hasattr(obj, 'created_at'):
+            return getattr(obj, 'content', '') or getattr(obj, 'message', '')
+        # Tim tin nhan user ngay truoc tin nhan assistant nay
+        prev_user_msg = ChatMessage.objects.filter(
+            conversation_id=obj.conversation_id,
+            role='user',
+            created_at__lte=obj.created_at
+        ).order_by('-created_at').first()
+        if prev_user_msg:
+            return prev_user_msg.content
+        return None
+
+    def get_legal_topic(self, obj):
+        """
+        Trích xuất phân loại Tag đầy đủ theo chuẩn 3 Cụm ý định:
+        - Cụm I (Pháp luật & Thủ tục FAQ): visa, tam_tru, luat_doisong
+        - Cụm II (Dịch vụ & Tiện ích đối tác): nhathue, xe, tour, sim, vieclam
+        - Cụm III (Khác): khac
+        CHỈ DỰA TRÊN CÂU HỎI NGƯỜI DÙNG (user_text), tuyệt đối không quét bot_text.
+        """
+        prev_user_msg = self.get_user_question(obj)
+        user_text = (prev_user_msg or "").lower()
+
+        # -------------------------------------------------------------
+        # CỤM I: PHÁP LUẬT & THỦ TỤC HÀNH CHÍNH (FAQ RAG)
+        # -------------------------------------------------------------
+        # 1. Thị thực & Xuất nhập cảnh
+        visa_keywords = [
+            'visa', 'thị thực', 'thi thuc', 'nhập cảnh', 'nhap canh', 'xuất cảnh', 'xuat canh',
+            'hộ chiếu', 'ho chieu', 'passport', 'e-visa', 'evisa', 'gia hạn visa', 'gia han visa',
+            'miễn thị thực', 'mien thi thuc', 'виз', '签证'
+        ]
+        if any(kw in user_text for kw in visa_keywords):
+            return {
+                'code': 'visa',
+                'name': 'Thị thực & Xuất nhập cảnh',
+                'cluster': 'faq',
+                'icon': '🛂'
+            }
+
+        # 2. Đăng ký Tạm trú & Cư trú
+        tam_tru_keywords = [
+            'tạm trú', 'tam tru', 'thường trú', 'thuong tru', 'cư trú', 'cu tru',
+            'khai báo tạm trú', 'khai bao tam tru', 'sổ tạm trú', 'so tam tru',
+            'công an phường', 'cong an phuong', 'công an xã', 'cong an xa',
+            'residence', 'temporary residence', 'регистрац', 'ct07', 'ct08'
+        ]
+        if any(kw in user_text for kw in tam_tru_keywords):
+            return {
+                'code': 'tam_tru',
+                'name': 'Đăng ký Tạm trú & Cư trú',
+                'cluster': 'faq',
+                'icon': '🏛️'
+            }
+
+        # 3. Pháp luật & Đời sống (Luật lái xe, điều khiển phương tiện, bằng IDP, ngân hàng, giấy phép lao động)
+        luat_doisong_keywords = [
+            'lái xe', 'lai xe', 'điều khiển xe', 'dieu khien xe', 'điều khiển phương tiện',
+            'chạy xe', 'chay xe', 'tham gia giao thông', 'bằng lái', 'bang lai',
+            'giấy phép lái xe', 'giay phep lai xe', 'bằng quốc tế', 'bang quoc te', 'idp',
+            'luật giao thông', 'luat giao thong', 'luật lái xe', 'luat lai xe',
+            'đổi bằng lái', 'doi bang lai', 'đổi bằng', 'doi bang',
+            'nồng độ cồn', 'mũ bảo hiểm', 'vi phạm giao thông', 'bị phạt',
+            'ngân hàng', 'ngan hang', 'mở tài khoản', 'mo tai khoan', 'tài khoản ngân hàng',
+            'giấy phép lao động', 'giay phep lao dong', 'work permit',
+            'driving license', 'driver license', 'international driving permit', 'traffic law', 'bank account'
+        ]
+        is_legal_vehicle = (
+            any(kw in user_text for kw in luat_doisong_keywords) or
+            bool(re.search(r'(luật|quy định|điều khiển).*(xe|ô tô|phương tiện|giao thông)', user_text)) or
+            bool(re.search(r'xe (máy|ô tô).*(quy định|luật|điều khiển|bằng lái|phạt)', user_text))
+        )
+        if is_legal_vehicle:
+            return {
+                'code': 'luat_doisong',
+                'name': 'Pháp luật & Đời sống',
+                'cluster': 'faq',
+                'icon': '⚖️'
+            }
+
+        # -------------------------------------------------------------
+        # CỤM II: DỊCH VỤ & TIỆN ÍCH THƯƠNG MẠI
+        # -------------------------------------------------------------
+        # 4. Thuê nhà & Căn hộ
+        nhathue_keywords = [
+            'thuê nhà', 'thue nha', 'nhà thuê', 'nha thue', 'thuê phòng', 'thue phong',
+            'không biết thuê', 'khong biet thue', 'không biết tìm nhà', 'khong biet tim nha',
+            'thuê nhà ở đâu', 'thue nha o dau', 'thuê phòng ở đâu', 'thue phong o dau',
+            'tìm nhà ở đâu', 'tim nha o dau', 'ở đâu cho thuê', 'chỗ nào cho thuê',
+            'phòng trọ', 'phong tro', 'chung cư', 'chung cu',
+            'tìm nhà', 'tim nha', 'tìm phòng', 'tim phong', 'homestay', 'chỗ ở', 'nơi ở',
+            'thuê căn hộ', 'thue can ho', 'tìm căn hộ', 'tim can ho', 'căn hộ',
+            'apartment', 'house for rent', 'room for rent', 'accommodation', 'where to rent'
+        ]
+        if any(kw in user_text for kw in nhathue_keywords) or re.search(r'\bcan ho\b', user_text):
+            return {
+                'code': 'nhathue',
+                'name': 'Dịch vụ: Thuê nhà & Căn hộ',
+                'cluster': 'service',
+                'icon': '🏠'
+            }
+
+        # 5. Thuê xe máy & Ô tô (Chỉ dành cho dịch vụ thuê mướn xe)
+        xe_keywords = [
+            'thuê xe', 'thue xe', 'mướn xe', 'muon xe',
+            'thuê xe máy', 'thue xe may', 'thuê ô tô', 'thue o to',
+            'thuê xe ga', 'thuê xe số', 'tìm xe', 'tim xe', 'đặt xe', 'dat xe',
+            'giá thuê xe', 'bảng giá xe',
+            'motorbike rental', 'motorcycle rental', 'scooter rental', 'car rental', 'rent a car', 'rent a bike'
+        ]
+        is_rent_vehicle = (
+            any(kw in user_text for kw in xe_keywords) or
+            bool(re.search(r'(thuê|mướn|đặt|giá thuê).*(xe|ô tô|scooter|motorbike)', user_text))
+        )
+        if is_rent_vehicle:
+            return {
+                'code': 'xe',
+                'name': 'Dịch vụ: Thuê xe máy & Ô tô',
+                'cluster': 'service',
+                'icon': '🛵'
+            }
+
+        # 6. Tour du lịch & Điểm đến tham quan, thiên nhiên
+        tour_keywords = [
+            'tour', 'du lịch', 'du lich', 'tham quan', 'dẫn tour', 'hướng dẫn viên',
+            'đi chơi', 'di choi', 'thiên nhiên', 'thien nhien', 'ngắm cảnh', 'ngam canh',
+            'check-in', 'check in', 'danh lam', 'thắng cảnh', 'thang canh',
+            'khám phá', 'kham pha', 'địa điểm', 'dia diem', 'vui chơi', 'vui choi',
+            'bà nà', 'sơn trà', 'hội an', 'ngũ hành sơn',
+            'travel', 'trip', 'sightseeing', 'attraction', 'nature', 'places to visit'
+        ]
+        if any(kw in user_text for kw in tour_keywords):
+            return {
+                'code': 'tour',
+                'name': 'Dịch vụ: Tour du lịch',
+                'cluster': 'service',
+                'icon': '✈️'
+            }
+
+        # 7. SIM & Viễn thông
+        sim_keywords = [
+            'sim', 'esim', '4g', '5g', 'gói cước', 'goi cuoc', 'viễn thông', 'vien thong',
+            'viettel', 'vinaphone', 'mobifone', 'data sim'
+        ]
+        if any(kw in user_text for kw in sim_keywords):
+            return {
+                'code': 'sim',
+                'name': 'Dịch vụ: SIM & 4G/5G',
+                'cluster': 'service',
+                'icon': '📱'
+            }
+
+        # 8. Việc làm
+        vieclam_keywords = [
+            'việc làm', 'viec lam', 'tìm việc', 'tim viec', 'tuyển dụng', 'tuyen dung',
+            'lương', 'luong', 'job', 'jobs', 'career', 'internship', 'work in vietnam'
+        ]
+        if any(kw in user_text for kw in vieclam_keywords):
+            return {
+                'code': 'vieclam',
+                'name': 'Dịch vụ: Việc làm',
+                'cluster': 'service',
+                'icon': '💼'
+            }
+
+        # -------------------------------------------------------------
+        # CỤM III: TRÒ CHUYỆN THÔNG THƯỜNG / KHÁC
+        # -------------------------------------------------------------
+        return {
+            'code': 'khac',
+            'name': 'Trò chuyện thông thường',
+            'cluster': 'other',
+            'icon': '💬'
+        }
+
+
+class AdminConversationContextMessageSerializer(serializers.ModelSerializer):
+    role_display = serializers.CharField(source='get_role_display', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = ['id', 'role', 'role_display', 'content', 'needs_review', 'created_at']
+
+
+class AdminCreateFAQFromMessageSerializer(serializers.Serializer):
+    topic = serializers.ChoiceField(choices=FAQTopicEnum.choices, default=FAQTopicEnum.VISA)
+    language = serializers.CharField(max_length=10, default='vi')
+    question = serializers.CharField(required=False, allow_blank=True)
+    answer = serializers.CharField(required=False, allow_blank=True)
+    content = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        content = attrs.get('content', '').strip()
+        question = attrs.get('question', '').strip()
+        answer = attrs.get('answer', '').strip()
+
+        if not content:
+            if not question or not answer:
+                raise serializers.ValidationError("Vui long cung cap 'content' day du hoac ca 'question' va 'answer'.")
+            attrs['content'] = f"Q: {question}\nA: {answer}"
+
+        if len(attrs['content']) < 10:
+            raise serializers.ValidationError("Noi dung FAQ phai co toi thieu 10 ky tu.")
+
+        valid_langs = ['vi', 'en', 'ko', 'ja', 'zh', 'ru']
+        if attrs.get('language', 'vi').lower() not in valid_langs:
+            raise serializers.ValidationError(f"Ngon ngu khong hop le. Chon mot trong: {', '.join(valid_langs)}")
+
+        return attrs
+
+
+class AdminBulkResolveReviewSerializer(serializers.Serializer):
+    message_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        allow_empty=False,
+        help_text="Danh sach cac ID tin nhan can danh dau da xu ly"
+    )
