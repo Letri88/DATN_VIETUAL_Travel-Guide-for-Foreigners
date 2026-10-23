@@ -204,3 +204,141 @@ class AdminFAQSerializer(serializers.ModelSerializer):
         if val not in valid_langs:
             raise serializers.ValidationError(f"Mã ngôn ngữ không hợp lệ. Phải là một trong: {', '.join(valid_langs)}")
         return val
+
+
+# ==========================================
+# SERIALIZERS RAT SOAT LOG CHATBOT (CHUC NANG #28)
+# ==========================================
+from apps.chatbot.models import ChatMessage, Conversation
+
+
+class AdminChatMessageReviewSerializer(serializers.ModelSerializer):
+    conversation_id = serializers.IntegerField(source='conversation.id', read_only=True)
+    user_info = serializers.SerializerMethodField()
+    user_question = serializers.SerializerMethodField()
+    legal_topic = serializers.SerializerMethodField()
+    assistant_response = serializers.CharField(source='content', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = [
+            'id',
+            'conversation_id',
+            'user_info',
+            'user_question',
+            'assistant_response',
+            'legal_topic',
+            'needs_review',
+            'created_at'
+        ]
+
+    def get_user_info(self, obj):
+        user = getattr(obj.conversation, 'user', None)
+        if not user:
+            return None
+        return {
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'full_name': user.get_full_name() or user.username,
+            'role': getattr(user, 'role', None)
+        }
+
+    def get_user_question(self, obj):
+        # Tim tin nhan user ngay truoc tin nhan assistant nay
+        prev_user_msg = ChatMessage.objects.filter(
+            conversation_id=obj.conversation_id,
+            role='user',
+            created_at__lte=obj.created_at
+        ).order_by('-created_at').first()
+        if prev_user_msg:
+            return prev_user_msg.content
+        return None
+
+    def get_legal_topic(self, obj):
+        """
+        Trích xuất phân loại cụm Pháp luật (Visa hoặc Tạm trú) phục vụ việc hiển thị
+        và tự động gán danh mục FAQ khi Admin tạo mới từ câu hỏi chưa trả lời được.
+        """
+        prev_user_msg = self.get_user_question(obj)
+        user_text = (prev_user_msg or "").lower()
+        bot_text = (obj.content or "").lower()
+        combined = f"{user_text} {bot_text}"
+
+        tam_tru_keywords = [
+            'tạm trú', 'tam tru', 'thường trú', 'thuong tru', 'cư trú', 'cu tru',
+            'khai báo tạm trú', 'khai bao tam tru', 'sổ tạm trú', 'so tam tru',
+            'công an phường', 'cong an phuong', 'công an xã', 'cong an xa',
+            'công an', 'cong an', 'residence', 'temporary residence',
+            'регистрац', '暂住', '居留', 'ct07', 'ct08'
+        ]
+        if any(kw in user_text for kw in tam_tru_keywords):
+            return {
+                'code': 'tam_tru',
+                'name': 'Đăng ký Tạm trú & Cư trú'
+            }
+
+        visa_keywords = [
+            'visa', 'thị thực', 'thi thuc', 'nhập cảnh', 'nhap canh', 'xuất cảnh', 'xuat canh',
+            'hộ chiếu', 'ho chieu', 'passport', 'e-visa', 'evisa', 'lao động', 'lao dong',
+            'work permit', 'gia hạn', 'gia han', 'виз', '签证'
+        ]
+        if any(kw in user_text for kw in visa_keywords):
+            return {
+                'code': 'visa',
+                'name': 'Thị thực & Xuất nhập cảnh'
+            }
+
+        if any(kw in combined for kw in tam_tru_keywords):
+            return {
+                'code': 'tam_tru',
+                'name': 'Đăng ký Tạm trú & Cư trú'
+            }
+
+        return {
+            'code': 'visa',
+            'name': 'Thị thực & Xuất nhập cảnh'
+        }
+
+
+class AdminConversationContextMessageSerializer(serializers.ModelSerializer):
+    role_display = serializers.CharField(source='get_role_display', read_only=True)
+
+    class Meta:
+        model = ChatMessage
+        fields = ['id', 'role', 'role_display', 'content', 'needs_review', 'created_at']
+
+
+class AdminCreateFAQFromMessageSerializer(serializers.Serializer):
+    topic = serializers.ChoiceField(choices=FAQTopicEnum.choices, default=FAQTopicEnum.VISA)
+    language = serializers.CharField(max_length=10, default='vi')
+    question = serializers.CharField(required=False, allow_blank=True)
+    answer = serializers.CharField(required=False, allow_blank=True)
+    content = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        content = attrs.get('content', '').strip()
+        question = attrs.get('question', '').strip()
+        answer = attrs.get('answer', '').strip()
+
+        if not content:
+            if not question or not answer:
+                raise serializers.ValidationError("Vui long cung cap 'content' day du hoac ca 'question' va 'answer'.")
+            attrs['content'] = f"Q: {question}\nA: {answer}"
+
+        if len(attrs['content']) < 10:
+            raise serializers.ValidationError("Noi dung FAQ phai co toi thieu 10 ky tu.")
+
+        valid_langs = ['vi', 'en', 'ko', 'ja', 'zh', 'ru']
+        if attrs.get('language', 'vi').lower() not in valid_langs:
+            raise serializers.ValidationError(f"Ngon ngu khong hop le. Chon mot trong: {', '.join(valid_langs)}")
+
+        return attrs
+
+
+class AdminBulkResolveReviewSerializer(serializers.Serializer):
+    message_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        allow_empty=False,
+        help_text="Danh sach cac ID tin nhan can danh dau da xu ly"
+    )

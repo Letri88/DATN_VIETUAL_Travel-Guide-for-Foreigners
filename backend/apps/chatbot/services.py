@@ -110,6 +110,7 @@ INTENT_FAST_PATTERNS = [
     ('FAQ_VISA', [
         r'\bvisa\b', r'\be-visa\b', r'\bevisa\b', r'thị thực', r'hộ chiếu', r'passport',
         r'xuất nhập cảnh', r'nhập cảnh', r'cục quản lý xuất nhập cảnh',
+        r'gia hạn visa', r'thẻ thường trú', r'giấy phép lao động', r'work permit', r'miễn thị thực',
         r'виз', r'загранпаспорт', r'въезд', r'иммиграц',
         r'签证', r'护照', r'入境',
         r'査証', r'パスポート', r'入国',
@@ -117,6 +118,7 @@ INTENT_FAST_PATTERNS = [
     ]),
     ('FAQ_TAMTRU', [
         r'tạm trú', r'đăng ký tạm trú', r'khai báo tạm trú', r'công an phường', r'công an xã',
+        r'thẻ tạm trú', r'sổ tạm trú', r'thường trú', r'đăng ký cư trú',
         r'residence', r'temporary residence', r'registration', r'police',
         r'регистрац', r'временн.*проживан', r'уведомлен.*мвд',
         r'暂住', r'临时居留', r'申报',
@@ -229,13 +231,22 @@ class ChatPipeline:
 
         reply = ""
         needs_review = False
+        legal_topic = None
         suggested_services: List[Dict[str, Any]] = []
 
         # ---------------------------------------------------------------------
         # BƯỚC 2: Nhánh FAQ (Visa / Tạm trú) -> Vector DB + RAG hoặc Fallback
+        #
+        # RÀNG BUỘC PHẠM VI NGHIỆP VỤ (CHỨC NĂNG #28):
+        # needs_review = True CHỈ VÀ CHỈ KHI câu hỏi thuộc cụm Pháp luật & Thủ tục hành chính (FAQ_VISA, FAQ_TAMTRU)
+        # và RAG không tìm đủ thông tin xác thực trong DB (retrieval.is_fallback == True).
+        # Mục đích: Phục vụ Admin rà soát và bổ sung câu hỏi/trả lời vào kho tri thức FAQ pháp lý.
+        # Các câu hỏi dịch vụ (Tour, Nhà, Xe, Sim...) dù thiếu địa điểm hoặc chưa có nhà cung cấp,
+        # và các câu trò chuyện thông thường (KHAC) TUYỆT ĐỐI GIỮ needs_review = False.
         # ---------------------------------------------------------------------
         if intent in ('FAQ_VISA', 'FAQ_TAMTRU'):
             topic = 'visa' if intent == 'FAQ_VISA' else 'tam_tru'
+            legal_topic = topic
             retrieval = retrieve_faq(self.message, topic=topic)
 
             if retrieval.is_fallback:
@@ -246,7 +257,7 @@ class ChatPipeline:
                 )
                 reply = call_llm(fallback_prompt, system_instruction=system_instruction, timeout=15.0, lang_code=lang_code)
                 needs_review = True
-                logger.info("[Step 2 - FAQ Fallback] Score: %.4f < Ngưỡng. Kích hoạt Fallback, needs_review=True", retrieval.top_score)
+                logger.info("[Step 2 - FAQ Fallback] Score: %.4f < Ngưỡng. Kích hoạt Fallback pháp lý, needs_review=True (topic=%s)", retrieval.top_score, topic)
             else:
                 rag_prompt = format_rag_prompt(
                     self.message,
@@ -391,6 +402,7 @@ class ChatPipeline:
         return {
             "reply": reply,
             "needs_review": needs_review,
+            "legal_topic": legal_topic,
             "suggested_services": suggested_services,
             "intent": intent,
         }

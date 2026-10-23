@@ -59,6 +59,7 @@ class ChatMessage(models.Model):
         verbose_name_plural = "Danh sách tin nhắn hội thoại"
         indexes = [
             models.Index(fields=['conversation', 'created_at'], name='idx_chat_msg_conv_created'),
+            models.Index(fields=['needs_review', '-created_at'], name='idx_chat_msg_needs_rev'),
         ]
 
     def __str__(self):
