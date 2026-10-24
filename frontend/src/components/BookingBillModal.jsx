@@ -2,8 +2,9 @@ import React from 'react';
 import { 
   X, CheckCircle2, Clock, XCircle, ShieldCheck, 
   Printer, Calendar, Users, MapPin, Building2, 
-  Receipt, CreditCard, Download, ExternalLink 
+  Receipt, CreditCard, Download, ExternalLink, Copy 
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function BookingBillModal({ booking, isOpen, onClose, onOpenPaymentQR }) {
   if (!isOpen || !booking) return null;
@@ -18,6 +19,13 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleCopy = (text, label) => {
+    if (navigator.clipboard && text) {
+      navigator.clipboard.writeText(text);
+      toast.success(`Đã sao chép ${label}!`);
+    }
   };
 
   return (
@@ -108,30 +116,91 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             justifyContent: 'space-between',
             padding: '12px 16px',
             borderRadius: '10px',
-            backgroundColor: isConfirmed ? '#ecfdf5' : (isCancelled ? '#fef2f2' : '#fefce8'),
-            border: isConfirmed ? '1px solid #a7f3d0' : (isCancelled ? '1px solid #fecaca' : '1px solid #fef08a'),
-            marginBottom: '20px'
+            backgroundColor: isConfirmed ? '#ecfdf5' : (isCancelled ? '#fef2f2' : (booking.status === 'refunded' ? '#f5f3ff' : '#fefce8')),
+            border: isConfirmed ? '1px solid #a7f3d0' : (isCancelled ? '1px solid #fecaca' : (booking.status === 'refunded' ? '1px solid #ddd6fe' : '1px solid #fef08a')),
+            marginBottom: '16px'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               {isConfirmed ? (
                 <CheckCircle2 size={18} color="#059669" />
               ) : isCancelled ? (
                 <XCircle size={18} color="#dc2626" />
+              ) : booking.status === 'refunded' ? (
+                <CheckCircle2 size={18} color="#7c3aed" />
               ) : (
                 <Clock size={18} color="#d97706" />
               )}
               <span style={{
                 fontSize: '0.88rem',
                 fontWeight: 700,
-                color: isConfirmed ? '#065f46' : (isCancelled ? '#991b1b' : '#854d0e')
+                color: isConfirmed ? '#065f46' : (isCancelled ? '#991b1b' : (booking.status === 'refunded' ? '#5b21b6' : '#854d0e'))
               }}>
-                {booking.status_display || (isConfirmed ? 'Đã xác nhận & Thanh toán' : (isCancelled ? 'Đã hủy' : 'Chờ thanh toán qua VietQR'))}
+                {booking.status === 'refunded' ? 'Đã hoàn tiền cho khách' : (booking.status_display || (isConfirmed ? 'Đã xác nhận & Thanh toán' : (isCancelled ? 'Đã hủy' : 'Chờ thanh toán qua VietQR')))}
               </span>
             </div>
 
             <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
               {booking.paid_at ? `Thanh toán: ${new Date(booking.paid_at).toLocaleDateString('vi-VN')}` : `Đặt lúc: ${new Date(booking.booked_at).toLocaleDateString('vi-VN')}`}
             </span>
+          </div>
+
+          {/* Refund reason if refunded */}
+          {booking.status === 'refunded' && (
+            <div style={{
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: '10px',
+              padding: '12px 14px',
+              marginBottom: '16px'
+            }}>
+              <strong style={{ color: '#991b1b', fontSize: '0.85rem' }}>Đã hoàn tiền do sự cố / khiếu nại:</strong>
+              <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#b91c1c' }}>
+                Lý do: {booking.refund_reason || 'Đã xử lý hoàn tiền theo thỏa thuận.'}
+              </p>
+            </div>
+          )}
+
+          {/* Transfer Memo Box for Easy Auditing */}
+          <div style={{
+            backgroundColor: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '12px',
+            padding: '12px 16px',
+            marginBottom: '20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px'
+          }}>
+            <div>
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#1e40af', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                NỘI DUNG CHUYỂN KHOẢN ĐỐI SOÁT (TRANSFER MEMO)
+              </span>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#1d4ed8', letterSpacing: '0.5px', marginTop: '2px' }}>
+                {booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}
+              </div>
+              <span style={{ fontSize: '0.72rem', color: '#60a5fa' }}>
+                Khách chuyển đúng nội dung này để hệ thống đối soát khớp đơn
+              </span>
+            </div>
+            <button
+              onClick={() => handleCopy(booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`, 'Nội dung chuyển khoản')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: '1px solid #93c5fd',
+                backgroundColor: '#ffffff',
+                color: '#1d4ed8',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Sao chép
+            </button>
           </div>
 
           {/* Tour Service Card */}

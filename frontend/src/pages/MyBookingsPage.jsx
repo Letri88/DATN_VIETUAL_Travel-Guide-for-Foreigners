@@ -173,6 +173,7 @@ export default function MyBookingsPage() {
               { id: 'all', label: 'Tất cả đơn', count: counts.all },
               { id: 'awaiting_payment', label: 'Chờ thanh toán', count: (counts.awaiting_payment || 0) + (counts.pending || 0) },
               { id: 'confirmed', label: 'Đã xác nhận', count: counts.confirmed },
+              { id: 'refunded', label: 'Đã hoàn tiền', count: counts.refunded },
               { id: 'cancelled', label: 'Đã hủy', count: counts.cancelled },
             ].map((tab) => (
               <button
@@ -331,14 +332,37 @@ export default function MyBookingsPage() {
                         borderRadius: '20px',
                         fontSize: '0.78rem',
                         fontWeight: 700,
-                        backgroundColor: isConfirmed ? '#ecfdf5' : (isCancelled ? '#fef2f2' : '#fefce8'),
-                        color: isConfirmed ? '#059669' : (isCancelled ? '#dc2626' : '#d97706'),
-                        border: isConfirmed ? '1px solid #a7f3d0' : (isCancelled ? '1px solid #fecaca' : '1px solid #fef08a')
+                        backgroundColor: isConfirmed 
+                          ? '#ecfdf5' 
+                          : (booking.status === 'refunded'
+                            ? '#f5f3ff'
+                            : (isCancelled 
+                              ? '#fef2f2' 
+                              : (booking.customer_transferred_at ? '#eff6ff' : '#fefce8'))),
+                        color: isConfirmed 
+                          ? '#059669' 
+                          : (booking.status === 'refunded'
+                            ? '#7c3aed'
+                            : (isCancelled 
+                              ? '#dc2626' 
+                              : (booking.customer_transferred_at ? '#1d4ed8' : '#d97706'))),
+                        border: isConfirmed 
+                          ? '1px solid #a7f3d0' 
+                          : (booking.status === 'refunded'
+                            ? '1px solid #ddd6fe'
+                            : (isCancelled 
+                              ? '1px solid #fecaca' 
+                              : (booking.customer_transferred_at ? '1px solid #bfdbfe' : '1px solid #fef08a')))
                       }}>
                         {isConfirmed && <CheckCircle2 size={12} />}
+                        {booking.status === 'refunded' && <CheckCircle2 size={12} />}
                         {isAwaiting && <Clock size={12} />}
                         {isCancelled && <XCircle size={12} />}
-                        {booking.status_display || (isConfirmed ? 'Đã thanh toán' : (isCancelled ? 'Đã hủy' : 'Chờ thanh toán'))}
+                        {booking.status === 'refunded' 
+                          ? 'Đã hoàn tiền' 
+                          : (isAwaiting && booking.customer_transferred_at 
+                            ? 'Đang chờ đối soát ngân hàng' 
+                            : (booking.status_display || (isConfirmed ? 'Đã thanh toán' : (isCancelled ? 'Đã hủy' : 'Chờ thanh toán'))))}
                       </span>
                     </div>
                   </div>
@@ -398,6 +422,10 @@ export default function MyBookingsPage() {
                           <Users size={14} color="#059669" /> {booking.quantity} khách
                         </span>
                       </div>
+
+                      <div style={{ marginTop: '6px', fontSize: '0.78rem', color: '#1d4ed8', fontWeight: 600 }}>
+                        Nội dung chuyển khoản: <strong style={{ color: '#1e40af' }}>{booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}</strong>
+                      </div>
                     </div>
 
                     {/* Price & Actions */}
@@ -446,7 +474,7 @@ export default function MyBookingsPage() {
                                 boxShadow: '0 2px 4px rgba(225, 29, 72, 0.2)'
                               }}
                             >
-                              <CreditCard size={14} /> Trả VietQR
+                              <CreditCard size={14} /> Quét mã VietQR
                             </button>
 
                             <button

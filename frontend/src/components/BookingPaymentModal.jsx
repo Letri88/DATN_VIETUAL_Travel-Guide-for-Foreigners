@@ -1,28 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, Check, Copy, ShieldCheck, CreditCard, Calendar, 
-  Users, QrCode, Download, AlertCircle, Clock, CheckCircle2 
+  Users, QrCode, Download, AlertCircle, Clock, CheckCircle2,
+  RefreshCw, ArrowRight 
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { getBookingPaymentQR, markBookingTransferred } from '../api/bookings';
 
-export default function BookingPaymentModal({ isOpen, onClose, paymentData, onPaymentConfirmed }) {
+export default function BookingPaymentModal({ 
+  isOpen, 
+  onClose, 
+  paymentData: initialPaymentData, 
+  booking, 
+  onPaymentConfirmed 
+}) {
+  const [paymentData, setPaymentData] = useState(initialPaymentData || null);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
+  const [isTransferredSuccess, setIsTransferredSuccess] = useState(false);
 
-  if (!isOpen || !paymentData) return null;
+  // Sync or fetch QR data when modal opens
+  useEffect(() => {
+    if (!isOpen) {
+      setIsTransferredSuccess(false);
+      return;
+    }
 
-  const {
-    booking_id,
-    tour_title,
-    departure_date,
-    quantity,
-    total_amount,
-    bank_code,
-    bank_account_no,
-    bank_account_holder,
-    transfer_content,
-    qr_url,
-    escrow_notice
-  } = paymentData;
+    if (initialPaymentData) {
+      setPaymentData(initialPaymentData);
+      setIsTransferredSuccess(false);
+    } else if (booking && booking.id) {
+      const fetchQR = async () => {
+        try {
+          setLoading(true);
+          const res = await getBookingPaymentQR(booking.id);
+          setPaymentData(res.data || res);
+        } catch (err) {
+          toast.error('Không thể tạo mã VietQR thanh toán. Vui lòng thử lại sau.');
+          onClose();
+        } finally {
+          setLoading(false);
+        }
+      };
+      fetchQR();
+    }
+  }, [isOpen, initialPaymentData, booking]);
+
+  if (!isOpen) return null;
 
   const handleCopy = (text, fieldName) => {
     if (navigator.clipboard && text) {
@@ -34,10 +59,10 @@ export default function BookingPaymentModal({ isOpen, onClose, paymentData, onPa
   };
 
   const handleDownloadQR = () => {
-    if (!qr_url) return;
+    if (!paymentData?.qr_url) return;
     const link = document.createElement('a');
-    link.href = qr_url;
-    link.download = `VietQR_Booking_${booking_id}.png`;
+    link.href = paymentData.qr_url;
+    link.download = `VietQR_Booking_${paymentData.booking_id}.png`;
     link.target = '_blank';
     document.body.appendChild(link);
     link.click();
@@ -45,7 +70,22 @@ export default function BookingPaymentModal({ isOpen, onClose, paymentData, onPa
     toast.success('Đang tải ảnh mã QR xuống thiết bị...');
   };
 
-  const formattedAmount = Number(total_amount).toLocaleString('vi-VN') + ' đ';
+  const handleConfirmTransfer = async () => {
+    if (!paymentData?.booking_id) return;
+    try {
+      setSubmitting(true);
+      await markBookingTransferred(paymentData.booking_id);
+      setIsTransferredSuccess(true);
+      toast.success('Đã ghi nhận thông tin chuyển khoản! Hệ thống đang tiến hành đối soát.');
+      if (onPaymentConfirmed) onPaymentConfirmed();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Có lỗi khi ghi nhận yêu cầu. Vui lòng thử lại.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const formattedAmount = Number(paymentData?.total_amount || 0).toLocaleString('vi-VN') + ' đ';
 
   return (
     <div style={{
@@ -106,7 +146,7 @@ export default function BookingPaymentModal({ isOpen, onClose, paymentData, onPa
                 Thanh Toán VietQR An Toàn
               </h3>
               <span style={{ fontSize: '12px', color: '#64748b' }}>
-                Đơn đặt chỗ #{booking_id} • Trạng thái: <strong style={{ color: '#d97706' }}>Chờ thanh toán</strong>
+                Đơn đặt chỗ #{paymentData?.booking_id || booking?.id} • Trạng thái: <strong style={{ color: '#d97706' }}>Chờ thanh toán</strong>
               </span>
             </div>
           </div>
@@ -122,309 +162,375 @@ export default function BookingPaymentModal({ isOpen, onClose, paymentData, onPa
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              color: '#64748b',
-              transition: 'all 0.15s ease'
+              color: '#64748b'
             }}
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
         {/* Content */}
-        <div style={{ padding: '24px' }}>
-          {/* Escrow Banner */}
-          <div style={{
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            borderRadius: '12px',
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '12px',
-            marginBottom: '20px'
-          }}>
-            <ShieldCheck size={22} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <div style={{ fontSize: '13px', fontWeight: '700', color: '#15803d' }}>
-                Bảo Vệ Thanh Toán Trung Gian (Vietual Escrow Guarantee)
-              </div>
-              <div style={{ fontSize: '12px', color: '#166534', marginTop: '2px', lineHeight: '1.4' }}>
-                {escrow_notice || 'Khoản tiền được chuyển về tài khoản Sàn Vietual để tạm giữ an toàn. Chỉ giải ngân cho đơn vị tổ chức sau khi bạn hoàn thành chuyến đi thuận lợi.'}
-              </div>
-            </div>
+        {loading || !paymentData ? (
+          <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
+            <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 12px', display: 'block', color: '#0284c7' }} />
+            Đang tạo mã VietQR bảo mật...
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
-            {/* Cột Trái: Mã QR Code */}
+        ) : isTransferredSuccess ? (
+          /* MÀN HÌNH XÁC NHẬN RÕ RÀNG KHI KHÁCH ĐÃ BẤM CHUYỂN KHOẢN */
+          <div style={{ padding: '40px 32px', textAlign: 'center' }}>
             <div style={{
+              width: '72px',
+              height: '72px',
+              borderRadius: '50%',
+              backgroundColor: '#ecfdf5',
+              border: '2px solid #a7f3d0',
               display: 'flex',
-              flexDirection: 'column',
               alignItems: 'center',
-              backgroundColor: '#f8fafc',
-              padding: '20px',
-              borderRadius: '16px',
-              border: '1px solid #e2e8f0',
-              textAlign: 'center'
+              justifyContent: 'center',
+              margin: '0 auto 20px',
+              color: '#059669'
             }}>
-              <div style={{
-                backgroundColor: '#ffffff',
-                padding: '12px',
-                borderRadius: '12px',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
-                marginBottom: '14px',
-                display: 'inline-block'
-              }}>
-                <img
-                  src={qr_url}
-                  alt="Mã VietQR Thanh toán Tour"
-                  style={{ width: '220px', height: '220px', objectFit: 'contain', display: 'block' }}
-                />
-              </div>
+              <CheckCircle2 size={40} />
+            </div>
+            <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
+              Đã ghi nhận yêu cầu chuyển khoản!
+            </h3>
+            <p style={{ margin: '10px auto 24px', fontSize: '0.92rem', color: '#475569', lineHeight: 1.6, maxWidth: '520px' }}>
+              Vietual đang tiến hành đối soát giao dịch ngân hàng với nội dung 
+              <strong style={{ color: '#1d4ed8' }}> "{paymentData.transfer_content}"</strong>. 
+              Ngay khi hệ thống ghi nhận tiền vào tài khoản trung gian, đơn của bạn sẽ được kích hoạt sang trạng thái 
+              <strong style={{ color: '#059669' }}> ĐÃ XÁC NHẬN & GIỮ CHỖ THÀNH CÔNG</strong>.
+            </p>
 
-              <div style={{ fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                Quét mã bằng App Ngân hàng hoặc Ví điện tử
+            <div style={{
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '12px',
+              padding: '16px 20px',
+              maxWidth: '460px',
+              margin: '0 auto 28px',
+              textAlign: 'left'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
+                <span style={{ color: '#64748b' }}>Mã đơn hàng:</span>
+                <strong style={{ color: '#0f172a' }}>#{paymentData.booking_id}</strong>
               </div>
-              <div style={{ fontSize: '11.5px', color: '#64748b', marginBottom: '14px' }}>
-                Hỗ trợ Napas 24/7, VCB, MB, Techcombank, VPBank, MoMo...
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
+                <span style={{ color: '#64748b' }}>Nội dung chuyển khoản:</span>
+                <strong style={{ color: '#1d4ed8' }}>{paymentData.transfer_content}</strong>
               </div>
-
-              <button
-                type="button"
-                onClick={handleDownloadQR}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 16px',
-                  backgroundColor: '#ffffff',
-                  color: '#0284c7',
-                  border: '1px solid #bae6fd',
-                  borderRadius: '8px',
-                  fontSize: '12.5px',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <Download size={14} /> Tải mã QR về máy
-              </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+                <span style={{ color: '#64748b' }}>Số tiền thanh toán:</span>
+                <strong style={{ color: '#e11d48', fontSize: '1rem' }}>{formattedAmount}</strong>
+              </div>
             </div>
 
-            {/* Cột Phải: Thông tin Chuyển khoản chi tiết */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* Tóm tắt Tour */}
-              <div style={{
-                backgroundColor: '#f8fafc',
-                borderRadius: '12px',
-                padding: '14px',
-                border: '1px solid #e2e8f0'
-              }}>
-                <div style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', marginBottom: '6px' }}>
-                  {tour_title}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '12px', color: '#64748b' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Calendar size={13} color="#0284c7" /> Khởi hành: <strong>{departure_date}</strong>
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Users size={13} color="#0284c7" /> Số lượng: <strong>{quantity} vé</strong>
-                  </span>
-                </div>
-              </div>
-
-              {/* Chi tiết tài khoản nhận tiền */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {/* Ngân hàng */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                  <span style={{ color: '#64748b' }}>Ngân hàng thụ hưởng:</span>
-                  <span style={{ fontWeight: '700', color: '#0f172a' }}>{bank_code} (Napas 247)</span>
-                </div>
-
-                {/* Số tài khoản */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  backgroundColor: '#f1f5f9',
-                  padding: '10px 12px',
-                  borderRadius: '8px'
-                }}>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>Số tài khoản Sàn:</div>
-                    <div style={{ fontSize: '15px', fontWeight: '800', color: '#0284c7', letterSpacing: '0.5px' }}>
-                      {bank_account_no}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleCopy(bank_account_no, 'Số tài khoản')}
-                    style={{
-                      border: 'none',
-                      background: '#ffffff',
-                      color: copiedField === 'Số tài khoản' ? '#16a34a' : '#475569',
-                      padding: '6px 10px',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    {copiedField === 'Số tài khoản' ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedField === 'Số tài khoản' ? 'Đã chép' : 'Sao chép'}
-                  </button>
-                </div>
-
-                {/* Chủ tài khoản */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                  <span style={{ color: '#64748b' }}>Chủ tài khoản:</span>
-                  <span style={{ fontWeight: '700', color: '#0f172a', textAlign: 'right' }}>{bank_account_holder}</span>
-                </div>
-
-                {/* Số tiền */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  backgroundColor: '#e0f2fe',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #bae6fd'
-                }}>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#0369a1' }}>Tổng tiền cần chuyển:</div>
-                    <div style={{ fontSize: '17px', fontWeight: '900', color: '#0284c7' }}>
-                      {formattedAmount}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleCopy(String(parseInt(total_amount)), 'Số tiền')}
-                    style={{
-                      border: 'none',
-                      background: '#ffffff',
-                      color: copiedField === 'Số tiền' ? '#16a34a' : '#0284c7',
-                      padding: '6px 10px',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    {copiedField === 'Số tiền' ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedField === 'Số tiền' ? 'Đã chép' : 'Sao chép'}
-                  </button>
-                </div>
-
-                {/* Nội dung chuyển khoản (Bắt buộc) */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  backgroundColor: '#fef3c7',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #fde68a'
-                }}>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#92400e', fontWeight: '700' }}>
-                      Nội dung chuyển khoản (BẮT BUỘC):
-                    </div>
-                    <div style={{ fontSize: '14px', fontWeight: '800', color: '#b45309', letterSpacing: '0.5px' }}>
-                      {transfer_content}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleCopy(transfer_content, 'Nội dung chuyển khoản')}
-                    style={{
-                      border: 'none',
-                      background: '#ffffff',
-                      color: copiedField === 'Nội dung chuyển khoản' ? '#16a34a' : '#b45309',
-                      padding: '6px 10px',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    {copiedField === 'Nội dung chuyển khoản' ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedField === 'Nội dung chuyển khoản' ? 'Đã chép' : 'Sao chép'}
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#b45309' }}>
-                <AlertCircle size={14} style={{ flexShrink: 0 }} />
-                <span>Vui lòng giữ nguyên nội dung chuyển khoản để hệ thống tự động ghi nhận thanh toán nhanh nhất.</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div style={{
-          padding: '16px 24px',
-          borderTop: '1px solid #f1f5f9',
-          backgroundColor: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderBottomLeftRadius: '20px',
-          borderBottomRightRadius: '20px'
-        }}>
-          <span style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Clock size={14} /> Đơn đặt chỗ sẽ được giữ trong 24 giờ
-          </span>
-          <div style={{ display: 'flex', gap: '10px' }}>
             <button
-              type="button"
               onClick={onClose}
               style={{
-                padding: '9px 18px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
-                fontSize: '13px',
-                fontWeight: '600',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '11px 28px',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: '#0f172a',
+                color: '#ffffff',
+                fontSize: '0.92rem',
+                fontWeight: 700,
                 cursor: 'pointer'
               }}
             >
-              Đóng lại
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                toast.success('Hệ thống đã ghi nhận thông tin chuyển khoản của bạn. Đơn đang chờ kiểm tra đối soát!');
-                if (onPaymentConfirmed) onPaymentConfirmed();
-                onClose();
-              }}
-              style={{
-                padding: '9px 20px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: '#0284c7',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: '700',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)'
-              }}
-            >
-              <CheckCircle2 size={16} /> Tôi đã chuyển khoản thành công
+              Xem đơn của tôi <ArrowRight size={16} />
             </button>
           </div>
-        </div>
+        ) : (
+          <div style={{ padding: '24px' }}>
+            {/* Trust Banner */}
+            <div style={{
+              backgroundColor: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              borderRadius: '12px',
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '12px',
+              marginBottom: '20px'
+            }}>
+              <ShieldCheck size={24} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div style={{ fontSize: '13px', color: '#166534', lineHeight: 1.5 }}>
+                <strong>Cơ chế Thanh toán Trung gian (Escrow):</strong> {paymentData.escrow_notice}
+              </div>
+            </div>
+
+            {/* Split Grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(280px, 320px) 1fr',
+              gap: '24px',
+              alignItems: 'start'
+            }}>
+              {/* QR Code Column */}
+              <div style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '16px',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center'
+              }}>
+                <div style={{
+                  backgroundColor: '#ffffff',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid #cbd5e1',
+                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+                  width: '240px',
+                  height: '240px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: '16px'
+                }}>
+                  {paymentData.qr_url ? (
+                    <img 
+                      src={paymentData.qr_url} 
+                      alt="VietQR Payment Code" 
+                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    />
+                  ) : (
+                    <QrCode size={180} color="#94a3b8" />
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadQR}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#334155',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+                  }}
+                >
+                  <Download size={15} /> Tải mã QR về máy
+                </button>
+
+                <div style={{ marginTop: '12px', fontSize: '12px', color: '#64748b' }}>
+                  Quét bằng App Ngân hàng hoặc Ví MoMo, ZaloPay
+                </div>
+              </div>
+
+              {/* Transfer Details Column */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{
+                  padding: '14px 16px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px'
+                }}>
+                  <h4 style={{ margin: '0 0 6px 0', fontSize: '15px', color: '#0f172a', fontWeight: '700' }}>
+                    {paymentData.tour_title}
+                  </h4>
+                  <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: '#64748b' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Calendar size={14} /> {new Date(paymentData.departure_date).toLocaleDateString('vi-VN')}
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Users size={14} /> {paymentData.quantity} khách
+                    </span>
+                  </div>
+                </div>
+
+                {/* Account Details Box */}
+                <div style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}>
+                  {/* Bank Name */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '13px', color: '#64748b' }}>Ngân hàng thụ hưởng:</span>
+                    <strong style={{ fontSize: '14px', color: '#0f172a' }}>{paymentData.bank_code} (MB Bank)</strong>
+                  </div>
+
+                  {/* Account No */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '13px', color: '#64748b' }}>Số tài khoản sàn:</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <strong style={{ fontSize: '15px', color: '#0f172a', letterSpacing: '0.5px' }}>
+                        {paymentData.bank_account_no}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(paymentData.bank_account_no, 'Số tài khoản')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: copiedField === 'Số tài khoản' ? '#16a34a' : '#0284c7',
+                          cursor: 'pointer',
+                          padding: '4px'
+                        }}
+                      >
+                        {copiedField === 'Số tài khoản' ? <Check size={16} /> : <Copy size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Account Holder */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '13px', color: '#64748b' }}>Tên người thụ hưởng:</span>
+                    <strong style={{ fontSize: '13px', color: '#0f172a', textAlign: 'right' }}>
+                      {paymentData.bank_account_holder}
+                    </strong>
+                  </div>
+
+                  {/* Amount */}
+                  <div style={{
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    backgroundColor: '#fff1f2',
+                    borderRadius: '8px',
+                    border: '1px solid #fecdd3'
+                  }}>
+                    <span style={{ fontSize: '13px', color: '#9f1239', fontWeight: '600' }}>Số tiền chính xác:</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <strong style={{ fontSize: '18px', color: '#e11d48', fontWeight: '800' }}>
+                        {formattedAmount}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(paymentData.total_amount, 'Số tiền')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: copiedField === 'Số tiền' ? '#16a34a' : '#e11d48',
+                          cursor: 'pointer',
+                          padding: '4px'
+                        }}
+                      >
+                        {copiedField === 'Số tiền' ? <Check size={16} /> : <Copy size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Transfer Content */}
+                  <div style={{
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    padding: '10px 12px',
+                    backgroundColor: '#eff6ff',
+                    borderRadius: '8px',
+                    border: '1px solid #bfdbfe'
+                  }}>
+                    <div>
+                      <span style={{ fontSize: '12px', color: '#1e40af', fontWeight: '700', display: 'block' }}>
+                        NỘI DUNG CHUYỂN KHOẢN (BẮT BUỘC):
+                      </span>
+                      <strong style={{ fontSize: '15px', color: '#1d4ed8', letterSpacing: '0.5px' }}>
+                        {paymentData.transfer_content}
+                      </strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(paymentData.transfer_content, 'Nội dung chuyển khoản')}
+                      style={{
+                        padding: '6px 12px',
+                        backgroundColor: '#ffffff',
+                        border: '1px solid #93c5fd',
+                        borderRadius: '6px',
+                        color: copiedField === 'Nội dung chuyển khoản' ? '#16a34a' : '#1d4ed8',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        fontWeight: '700',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      {copiedField === 'Nội dung chuyển khoản' ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedField === 'Nội dung chuyển khoản' ? 'Đã chép' : 'Sao chép'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Footer */}
+        {!isTransferredSuccess && (
+          <div style={{
+            padding: '16px 24px',
+            borderTop: '1px solid #f1f5f9',
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottomLeftRadius: '20px',
+            borderBottomRightRadius: '20px'
+          }}>
+            <span style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Clock size={14} /> Đơn đặt chỗ sẽ được giữ trong 24 giờ
+            </span>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={onClose}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer'
+                }}
+              >
+                Đóng lại
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleConfirmTransfer}
+                style={{
+                  padding: '9px 20px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#0284c7',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)'
+                }}
+              >
+                <CheckCircle2 size={16} /> 
+                {submitting ? 'Đang gửi...' : 'Tôi đã chuyển khoản thành công'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

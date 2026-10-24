@@ -56,3 +56,41 @@ export async function confirmBookingPayment(bookingId) {
   return res.data;
 }
 
+/**
+ * API Khách hàng bấm 'Tôi đã chuyển khoản xong' trên popup VietQR
+ * @param {number|string} bookingId
+ */
+export async function markBookingTransferred(bookingId) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/mark-transferred/`);
+  return res.data;
+}
+
+/**
+ * API Quản trị viên Sàn giải ngân chuyển tiền (90%) cho Provider
+ * @param {number|string} bookingId
+ */
+export async function payoutBooking(bookingId) {
+  const res = await apiClient.post(`/api/admin/bookings/${bookingId}/payout/`);
+  return res.data;
+}
+
+/**
+ * API Quản trị viên Sàn hoàn tiền cho Khách hàng khi có khiếu nại / hủy tour
+ * @param {number|string} bookingId
+ * @param {string} reason
+ */
+export async function refundBooking(bookingId, reason) {
+  const res = await apiClient.post(`/api/admin/bookings/${bookingId}/refund/`, { reason });
+  return res.data;
+}
+
+/**
+ * API Nhà cung cấp (Provider) xem danh sách khách đặt tour và doanh thu thực nhận
+ * @param {Object} params { status, tour_id, departure_date }
+ */
+export async function getProviderBookings(params = {}) {
+  const res = await apiClient.get('/api/provider/bookings/', { params });
+  return res.data;
+}
+
+
