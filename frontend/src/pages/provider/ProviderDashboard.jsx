@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import TourRouteMap from '../../components/TourRouteMap';
 import LocationPickerInput from '../../components/LocationPickerInput';
 import ServicePreviewModal from '../../components/ServicePreviewModal';
+import ProviderBookingManagement from '../../components/ProviderBookingManagement';
 import { 
   getProviderServices, 
   createProviderService, 
@@ -71,6 +72,7 @@ export default function ProviderDashboard() {
   const [services, setServices] = useState([]);
   const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
   const [loading, setLoading] = useState(true);
+  const [activeMainTab, setActiveMainTab] = useState('services'); // 'services' | 'bookings'
   
   // Filters
   const [filterType, setFilterType] = useState('');
@@ -644,7 +646,63 @@ export default function ProviderDashboard() {
         </div>
       </div>
 
-      {/* THÔNG BÁO NỔI BẬT NẾU CÓ BÀI BỊ ADMIN TỪ CHỐI (YÊU CẦU 3) */}
+      {/* Tab Điều hướng chính */}
+      <div style={{
+        display: 'flex',
+        gap: '12px',
+        marginBottom: '24px',
+        borderBottom: '2px solid #e2e8f0',
+        paddingBottom: '2px'
+      }}>
+        <button
+          type="button"
+          onClick={() => setActiveMainTab('services')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px 20px',
+            border: 'none',
+            borderBottom: activeMainTab === 'services' ? '3px solid #2563eb' : '3px solid transparent',
+            backgroundColor: 'transparent',
+            color: activeMainTab === 'services' ? '#2563eb' : '#64748b',
+            fontWeight: activeMainTab === 'services' ? '700' : '600',
+            fontSize: '15px',
+            cursor: 'pointer',
+            marginBottom: '-2px',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <FileText size={18} /> Quản lý Dịch vụ & Bài đăng ({services.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveMainTab('bookings')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '12px 20px',
+            border: 'none',
+            borderBottom: activeMainTab === 'bookings' ? '3px solid #059669' : '3px solid transparent',
+            backgroundColor: 'transparent',
+            color: activeMainTab === 'bookings' ? '#059669' : '#64748b',
+            fontWeight: activeMainTab === 'bookings' ? '700' : '600',
+            fontSize: '15px',
+            cursor: 'pointer',
+            marginBottom: '-2px',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <Users size={18} /> Khách đặt tour & Doanh thu
+        </button>
+      </div>
+
+      {activeMainTab === 'bookings' ? (
+        <ProviderBookingManagement providerProfile={profile} />
+      ) : (
+        <>
+          {/* THÔNG BÁO NỔI BẬT NẾU CÓ BÀI BỊ ADMIN TỪ CHỐI (YÊU CẦU 3) */}
       {services.filter(s => s.status === 'rejected').length > 0 && (
         <div style={{
           backgroundColor: '#fef2f2',
@@ -1006,6 +1064,8 @@ export default function ProviderDashboard() {
             );
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* MODAL TẠO MỚI / CHỈNH SỬA DỊCH VỤ */}
