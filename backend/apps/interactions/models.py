@@ -12,6 +12,7 @@ class BookingStatus(models.TextChoices):
     CONFIRMED = 'confirmed', 'Đã xác nhận'
     COMPLETED = 'completed', 'Hoàn tất'
     CANCELLED = 'cancelled', 'Đã hủy'
+    REFUNDED = 'refunded', 'Đã hoàn tiền'
 
 
 class PayoutStatus(models.TextChoices):
@@ -87,6 +88,25 @@ class Booking(models.Model):
         blank=True,
         null=True,
         verbose_name="Thời điểm sàn chuyển tiền quyết toán cho Provider"
+    )
+
+    # Dấu mốc khách hàng báo đã chuyển tiền
+    customer_transferred_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm khách báo đã chuyển khoản ngân hàng"
+    )
+
+    # Xử lý khiếu nại / hoàn tiền (Refund)
+    refunded_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm sàn thực hiện hoàn tiền cho khách"
+    )
+    refund_reason = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Lý do hoàn tiền khiếu nại / hủy tour"
     )
 
     booked_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian đặt")

@@ -20,11 +20,38 @@ from apps.interactions.serializers import (
 from apps.services.models import TourDeparture, ServiceStatus
 
 
+def auto_expire_unpaid_bookings():
+    """
+    Tự động hủy các đơn đặt tour quá hạn thanh toán (24 giờ kể từ khi đặt)
+    hoặc đã qua ngày khởi hành mà chưa được xác nhận thanh toán.
+    Tự động hoàn trả số chỗ trống (seats_available) vào TourDeparture trong transaction.
+    """
+    cutoff_time = timezone.now() - timezone.timedelta(hours=24)
+    expired_bookings = Booking.objects.filter(
+        status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT],
+        booked_at__lt=cutoff_time
+    ).select_related('tour_departure')
+
+    for booking in expired_bookings:
+        try:
+            with transaction.atomic():
+                departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+                departure.seats_available += booking.quantity
+                departure.save(update_fields=['seats_available'])
+
+                booking.status = BookingStatus.CANCELLED
+                booking.cancelled_at = timezone.now()
+                booking.refund_reason = 'Hệ thống tự động hủy đơn do quá hạn thanh toán 24h.'
+                booking.save(update_fields=['status', 'cancelled_at', 'refund_reason'])
+        except Exception:
+            continue
+
+
 class BookingListCreateView(APIView):
     """
     API Quản lý Đơn đặt Tour (Booking) của người dùng:
     - POST /api/bookings/: Đặt vé Tour với cơ chế Transaction Locking (Chống Overbooking).
-    - GET  /api/bookings/: Xem danh sách đơn đặt chỗ của chính mình.
+    - GET  /api/bookings/: Xem danh sách đơn đặt chỗ của chính mình hoặc toàn hệ thống (Admin).
     """
     permission_classes = [IsAuthenticated]
 
@@ -104,10 +131,14 @@ class BookingListCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
     def get(self, request):
-        from django.db.models import Q
+        from django.db.models import Q, Sum
+        # Tự động hủy đơn quá hạn 24h
+        auto_expire_unpaid_bookings()
+
         status_param = request.query_params.get('status', '').strip().lower()
         search_param = request.query_params.get('search', '').strip()
         scope_param = request.query_params.get('scope', '').strip().lower()
+        provider_id_param = request.query_params.get('provider_id', '').strip()
 
         try:
             page = max(1, int(request.query_params.get('page', 1)))
@@ -120,12 +151,54 @@ class BookingListCreateView(APIView):
             page_size = 10
 
         is_admin = getattr(request.user, 'role', '') == 'admin'
+        provider_debt_summary = None
+        providers_list = []
+
         if is_admin and scope_param == 'all':
             base_qs = Booking.objects.all().select_related(
                 'user',
                 'tour_departure__tour_detail__service__region',
                 'tour_departure__tour_detail__service__provider'
             ).prefetch_related('tour_departure__tour_detail__service__media_files')
+
+            # Trích xuất danh sách Provider có đơn để làm bộ lọc cho Admin
+            distinct_providers = base_qs.values(
+                'tour_departure__tour_detail__service__provider__id',
+                'tour_departure__tour_detail__service__provider__business_name',
+                'tour_departure__tour_detail__service__provider__bank_code',
+                'tour_departure__tour_detail__service__provider__bank_account_no',
+                'tour_departure__tour_detail__service__provider__bank_account_holder',
+            ).distinct()
+
+            for p in distinct_providers:
+                if p['tour_departure__tour_detail__service__provider__id']:
+                    providers_list.append({
+                        "id": p['tour_departure__tour_detail__service__provider__id'],
+                        "business_name": p['tour_departure__tour_detail__service__provider__business_name'],
+                        "bank_code": p['tour_departure__tour_detail__service__provider__bank_code'],
+                        "bank_account_no": p['tour_departure__tour_detail__service__provider__bank_account_no'],
+                        "bank_account_holder": p['tour_departure__tour_detail__service__provider__bank_account_holder'],
+                    })
+
+            # Lọc theo Nhà cung cấp cụ thể
+            if provider_id_param and provider_id_param.isdigit():
+                p_id = int(provider_id_param)
+                base_qs = base_qs.filter(tour_departure__tour_detail__service__provider__id=p_id)
+
+                # Tính công nợ sàn đang còn nợ nhà cung cấp này
+                confirmed_p_qs = base_qs.filter(status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED])
+                unpaid_amount = sum(b.provider_payout_amount for b in confirmed_p_qs.filter(payout_status=PayoutStatus.ELIGIBLE))
+                paid_amount = sum(b.provider_payout_amount for b in confirmed_p_qs.filter(payout_status=PayoutStatus.PAID))
+                total_revenue = sum(b.total_amount for b in confirmed_p_qs)
+
+                matched_provider = next((item for item in providers_list if item["id"] == p_id), None)
+                provider_debt_summary = {
+                    "provider_id": p_id,
+                    "provider_info": matched_provider,
+                    "unpaid_amount": unpaid_amount,
+                    "paid_amount": paid_amount,
+                    "total_revenue": total_revenue,
+                }
         else:
             base_qs = Booking.objects.filter(user=request.user).select_related(
                 'tour_departure__tour_detail__service__region',
@@ -138,6 +211,7 @@ class BookingListCreateView(APIView):
             'awaiting_payment': base_qs.filter(status=BookingStatus.AWAITING_PAYMENT).count(),
             'confirmed': base_qs.filter(status=BookingStatus.CONFIRMED).count(),
             'cancelled': base_qs.filter(status=BookingStatus.CANCELLED).count(),
+            'refunded': base_qs.filter(status=BookingStatus.REFUNDED).count(),
         }
 
         queryset = base_qs
@@ -173,6 +247,8 @@ class BookingListCreateView(APIView):
             "total_pages": total_pages,
             "current_page": page,
             "page_size": page_size,
+            "providers_list": providers_list,
+            "provider_debt_summary": provider_debt_summary,
             "results": BookingDetailSerializer(items, many=True).data
         }, status=status.HTTP_200_OK)
 
@@ -348,3 +424,185 @@ class AdminConfirmBookingPaymentView(APIView):
             "message": f"Đã xác nhận thanh toán thành công cho đơn Booking #{booking.id}.",
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
+
+
+class BookingMarkTransferredView(APIView):
+    """
+    API POST /api/bookings/<id>/mark-transferred/
+    Khách hàng bấm xác nhận 'Tôi đã chuyển khoản xong' trên popup VietQR.
+    Ghi nhận customer_transferred_at và chuyển trạng thái sang AWAITING_PAYMENT.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking, pk=pk, user=request.user)
+        if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REFUNDED]:
+            return Response({
+                "status": "error",
+                "message": f"Đơn đặt tour đang ở trạng thái '{booking.get_status_display()}', không thể cập nhật."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.customer_transferred_at = timezone.now()
+        if booking.status == BookingStatus.PENDING:
+            booking.status = BookingStatus.AWAITING_PAYMENT
+        booking.save(update_fields=['customer_transferred_at', 'status'])
+
+        return Response({
+            "status": "success",
+            "message": "Đã ghi nhận thông tin chuyển khoản! Hệ thống đang tiến hành đối soát biến động số dư.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminPayoutBookingView(APIView):
+    """
+    API POST /api/admin/bookings/<id>/payout/
+    Admin xác nhận đã giải ngân chuyển khoản số tiền (90%) cho Provider sau khi tour hoàn thành.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền thực hiện giải ngân."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        booking = get_object_or_404(
+            Booking.objects.select_related('tour_departure__tour_detail__service__provider'),
+            pk=pk
+        )
+
+        if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "error",
+                "message": "Chỉ có thể giải ngân cho đơn tour đã được khách thanh toán xác nhận."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.payout_status == PayoutStatus.PAID:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt tour này đã được giải ngân cho đối tác trước đó."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.payout_status = PayoutStatus.PAID
+        booking.payout_at = timezone.now()
+        booking.status = BookingStatus.COMPLETED
+        booking.save(update_fields=['payout_status', 'payout_at', 'status'])
+
+        provider_name = booking.tour_departure.tour_detail.service.provider.business_name
+        return Response({
+            "status": "success",
+            "message": f"Đã giải ngân thành công số tiền {int(booking.provider_payout_amount):,} ₫ cho đối tác {provider_name}.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminRefundBookingView(APIView):
+    """
+    API POST /api/admin/bookings/<id>/refund/
+    Admin xác nhận hoàn tiền cho khách hàng khi có khiếu nại, tranh chấp hoặc hủy chuyến.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền hoàn tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        booking = get_object_or_404(Booking, pk=pk)
+        reason = request.data.get('reason', '').strip()
+        if not reason:
+            return Response({
+                "status": "error",
+                "message": "Vui lòng nhập lý do hoàn tiền để lưu vết hồ sơ khiếu nại."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.payout_status == PayoutStatus.REFUNDED or booking.status == BookingStatus.REFUNDED:
+            return Response({
+                "status": "error",
+                "message": "Đơn này đã được hoàn tiền trước đó."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Hoàn trả lại số chỗ trống nếu ngày khởi hành chưa qua
+        departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+        if departure.departure_date >= timezone.now().date():
+            departure.seats_available += booking.quantity
+            departure.save(update_fields=['seats_available'])
+
+        booking.status = BookingStatus.REFUNDED
+        booking.payout_status = PayoutStatus.REFUNDED
+        booking.refunded_at = timezone.now()
+        booking.refund_reason = reason
+        booking.save(update_fields=['status', 'payout_status', 'refunded_at', 'refund_reason'])
+
+        return Response({
+            "status": "success",
+            "message": f"Đã ghi nhận hoàn tiền {int(booking.total_amount):,} ₫ cho khách hàng #{booking.user_id}.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class ProviderBookingListView(APIView):
+    """
+    API GET /api/provider/bookings/
+    Dành cho Nhà cung cấp dịch vụ (Provider): Xem danh sách khách hàng đặt các tour của chính mình,
+    danh sách hành khách và báo cáo doanh thu thực nhận sau khi khấu trừ hoa hồng sàn.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        provider = getattr(request.user, 'provider_profile', None)
+        if not provider:
+            return Response({
+                "status": "error",
+                "message": "Bạn chưa đăng ký hồ sơ Nhà cung cấp dịch vụ."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        auto_expire_unpaid_bookings()
+
+        status_param = request.query_params.get('status', '').strip().lower()
+        tour_id_param = request.query_params.get('tour_id', '').strip()
+        departure_date_param = request.query_params.get('departure_date', '').strip()
+
+        queryset = Booking.objects.filter(
+            tour_departure__tour_detail__service__provider=provider
+        ).select_related(
+            'user',
+            'tour_departure__tour_detail__service__region',
+            'tour_departure__tour_detail__service__provider'
+        ).prefetch_related('tour_departure__tour_detail__service__media_files')
+
+        # Thống kê tổng hợp doanh thu cho Provider
+        confirmed_qs = queryset.filter(status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED])
+        total_revenue_gross = sum(b.total_amount for b in confirmed_qs)
+        total_commission_deducted = sum(b.commission_amount for b in confirmed_qs)
+        total_payout_eligible = sum(b.provider_payout_amount for b in confirmed_qs.filter(payout_status=PayoutStatus.ELIGIBLE))
+        total_payout_paid = sum(b.provider_payout_amount for b in confirmed_qs.filter(payout_status=PayoutStatus.PAID))
+
+        if status_param and status_param in BookingStatus.values:
+            queryset = queryset.filter(status=status_param)
+
+        if tour_id_param and tour_id_param.isdigit():
+            queryset = queryset.filter(tour_departure__tour_detail__service__id=int(tour_id_param))
+
+        if departure_date_param:
+            queryset = queryset.filter(tour_departure__departure_date=departure_date_param)
+
+        queryset = queryset.order_by('-booked_at')
+
+        return Response({
+            "status": "success",
+            "stats": {
+                "total_revenue_gross": total_revenue_gross,
+                "total_commission_deducted": total_commission_deducted,
+                "unpaid_amount": total_payout_eligible,
+                "paid_amount": total_payout_paid,
+                "total_bookings": queryset.count()
+            },
+            "results": BookingDetailSerializer(queryset, many=True).data
+        }, status=status.HTTP_200_OK)
+

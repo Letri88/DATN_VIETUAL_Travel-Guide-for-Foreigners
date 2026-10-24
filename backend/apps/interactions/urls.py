@@ -3,7 +3,11 @@ from apps.interactions.views import (
     BookingListCreateView,
     BookingDetailView,
     BookingPaymentQRView,
-    AdminConfirmBookingPaymentView
+    BookingMarkTransferredView,
+    AdminConfirmBookingPaymentView,
+    AdminPayoutBookingView,
+    AdminRefundBookingView,
+    ProviderBookingListView
 )
 
 app_name = 'interactions'
@@ -13,10 +17,17 @@ urlpatterns = [
     path('bookings/', BookingListCreateView.as_view(), name='booking_list_create'),
     path('bookings/<int:pk>/', BookingDetailView.as_view(), name='booking_detail'),
     path('bookings/<int:pk>/cancel/', BookingDetailView.as_view(), name='booking_cancel'),
+    path('bookings/<int:pk>/mark-transferred/', BookingMarkTransferredView.as_view(), name='booking_mark_transferred'),
     
     # API Sinh mã QR thanh toán VietQR (Mô hình Escrow Sàn giữ tiền)
     path('bookings/<int:pk>/payment-qr/', BookingPaymentQRView.as_view(), name='booking_payment_qr'),
 
-    # API Admin xác nhận đã nhận tiền chuyển khoản
+    # APIs Quản trị viên Sàn xác nhận tiền, giải ngân và hoàn tiền (Escrow Admin)
     path('admin/bookings/<int:pk>/confirm-payment/', AdminConfirmBookingPaymentView.as_view(), name='admin_confirm_payment'),
+    path('admin/bookings/<int:pk>/payout/', AdminPayoutBookingView.as_view(), name='admin_payout'),
+    path('admin/bookings/<int:pk>/refund/', AdminRefundBookingView.as_view(), name='admin_refund'),
+
+    # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu
+    path('provider/bookings/', ProviderBookingListView.as_view(), name='provider_bookings'),
 ]
+

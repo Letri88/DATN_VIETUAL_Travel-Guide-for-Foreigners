@@ -298,3 +298,145 @@ class TourBookingVietQRTests(TestCase):
         self.assertEqual(booking.status, BookingStatus.CONFIRMED)
         self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
         self.assertIsNotNone(booking.paid_at)
+
+    # -------------------------------------------------------------------------
+    # TEST 8: KHÁCH HÀNG BÁO ĐÃ CHUYỂN KHOẢN (MARK TRANSFERRED)
+    # -------------------------------------------------------------------------
+    def test_mark_transferred_updates_status(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=1,
+            total_amount=Decimal('500000.00'),
+            commission_amount=Decimal('50000.00'),
+            provider_payout_amount=Decimal('450000.00'),
+            status=BookingStatus.PENDING,
+            payout_status=PayoutStatus.PENDING
+        )
+
+        self.client.force_authenticate(user=self.customer)
+        url = f"/api/bookings/{booking.id}/mark-transferred/"
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.AWAITING_PAYMENT)
+        self.assertIsNotNone(booking.customer_transferred_at)
+
+    # -------------------------------------------------------------------------
+    # TEST 9: ADMIN GIẢI NGÂN CHO PROVIDER (PAYOUT SUCCESS)
+    # -------------------------------------------------------------------------
+    def test_admin_payout_success(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            payout_status=PayoutStatus.ELIGIBLE,
+            paid_at=timezone.now()
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        payout_url = f"/api/admin/bookings/{booking.id}/payout/"
+        response = self.client.post(payout_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.payout_status, PayoutStatus.PAID)
+        self.assertEqual(booking.status, BookingStatus.COMPLETED)
+        self.assertIsNotNone(booking.payout_at)
+
+    # -------------------------------------------------------------------------
+    # TEST 10: ADMIN HOÀN TIỀN CHO KHÁCH HÀNG (REFUND SUCCESS)
+    # -------------------------------------------------------------------------
+    def test_admin_refund_success(self):
+        # Giảm số ghế đi 2 trước khi hoàn tiền
+        self.departure_valid.seats_available = 8
+        self.departure_valid.save()
+
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            payout_status=PayoutStatus.ELIGIBLE,
+            paid_at=timezone.now()
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        refund_url = f"/api/admin/bookings/{booking.id}/refund/"
+        response = self.client.post(refund_url, {"reason": "Nhà cung cấp hủy tour do bão lớn"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.REFUNDED)
+        self.assertEqual(booking.payout_status, PayoutStatus.REFUNDED)
+        self.assertIsNotNone(booking.refunded_at)
+        self.assertEqual(booking.refund_reason, "Nhà cung cấp hủy tour do bão lớn")
+
+        # Kiểm tra ghế ngồi được hoàn trả lại thành 10
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 10)
+
+    # -------------------------------------------------------------------------
+    # TEST 11: AUTO EXPIRE ĐƠN QUÁ HẠN 24H VÀ HOÀN TRẢ GHẾ
+    # -------------------------------------------------------------------------
+    def test_auto_expire_unpaid_bookings(self):
+        from apps.interactions.views import auto_expire_unpaid_bookings
+
+        self.departure_valid.seats_available = 7
+        self.departure_valid.save()
+
+        # Tạo đơn cũ hơn 24 giờ
+        old_time = timezone.now() - datetime.timedelta(hours=25)
+        old_booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=3,
+            total_amount=Decimal('1500000.00'),
+            status=BookingStatus.AWAITING_PAYMENT,
+            payout_status=PayoutStatus.PENDING
+        )
+        Booking.objects.filter(id=old_booking.id).update(booked_at=old_time)
+
+        # Chạy logic tự động hủy đơn
+        auto_expire_unpaid_bookings()
+
+        old_booking.refresh_from_db()
+        self.assertEqual(old_booking.status, BookingStatus.CANCELLED)
+
+        # Ghế phải được cộng hoàn lại 7 + 3 = 10
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 10)
+
+    # -------------------------------------------------------------------------
+    # TEST 12: PROVIDER XEM DANH SÁCH KHÁCH ĐẶT TOUR VÀ THỐNG KÊ DOANH THU
+    # -------------------------------------------------------------------------
+    def test_provider_booking_list_and_stats(self):
+        Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        self.client.force_authenticate(user=self.provider_user)
+        url = "/api/provider/bookings/"
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("stats", response.data)
+        self.assertEqual(response.data["stats"]["unpaid_amount"], Decimal('900000.00'))
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["transfer_memo"], f"VIETUAL BOOKING {response.data['results'][0]['id']}")
+

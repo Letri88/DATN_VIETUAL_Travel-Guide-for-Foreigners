@@ -41,6 +41,10 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     tour_title = serializers.CharField(source='tour_departure.tour_detail.service.title', read_only=True)
     tour_region_name = serializers.CharField(source='tour_departure.tour_detail.service.region.name', read_only=True)
     provider_business_name = serializers.CharField(source='tour_departure.tour_detail.service.provider.business_name', read_only=True)
+    provider_id = serializers.IntegerField(source='tour_departure.tour_detail.service.provider.id', read_only=True)
+    provider_bank_code = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_code', read_only=True)
+    provider_bank_account_no = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_account_no', read_only=True)
+    provider_bank_account_holder = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_account_holder', read_only=True)
     departure_date = serializers.DateField(source='tour_departure.departure_date', read_only=True)
     unit_price = serializers.DecimalField(source='tour_departure.tour_detail.service.price', max_digits=12, decimal_places=2, read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
@@ -48,6 +52,10 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     user_email = serializers.CharField(source='user.email', read_only=True)
     user_name = serializers.SerializerMethodField()
     tour_image = serializers.SerializerMethodField()
+    transfer_memo = serializers.SerializerMethodField()
+
+    def get_transfer_memo(self, obj):
+        return f"VIETUAL BOOKING {obj.id}"
 
     def get_user_name(self, obj):
         profile = getattr(obj.user, 'foreigner_profile', None)
@@ -71,7 +79,11 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'tour_title',
             'tour_image',
             'tour_region_name',
+            'provider_id',
             'provider_business_name',
+            'provider_bank_code',
+            'provider_bank_account_no',
+            'provider_bank_account_holder',
             'departure_date',
             'unit_price',
             'quantity',
@@ -83,10 +95,15 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'status_display',
             'payout_status',
             'payout_status_display',
+            'transfer_memo',
             'user_email',
             'user_name',
+            'customer_transferred_at',
             'booked_at',
             'paid_at',
+            'payout_at',
+            'refunded_at',
+            'refund_reason',
             'cancelled_at'
         ]
         read_only_fields = fields
