@@ -7,7 +7,10 @@ from apps.interactions.views import (
     AdminConfirmBookingPaymentView,
     AdminPayoutBookingView,
     AdminRefundBookingView,
-    ProviderBookingListView
+    ProviderBookingListView,
+    BankWebhookPaymentView,
+    SimulateBankTransferView,
+    AdminProviderBatchPayoutView
 )
 
 app_name = 'interactions'
@@ -26,8 +29,14 @@ urlpatterns = [
     path('admin/bookings/<int:pk>/confirm-payment/', AdminConfirmBookingPaymentView.as_view(), name='admin_confirm_payment'),
     path('admin/bookings/<int:pk>/payout/', AdminPayoutBookingView.as_view(), name='admin_payout'),
     path('admin/bookings/<int:pk>/refund/', AdminRefundBookingView.as_view(), name='admin_refund'),
+    path('admin/providers/<int:provider_id>/batch-payout/', AdminProviderBatchPayoutView.as_view(), name='admin_provider_batch_payout'),
+
+    # Webhook Ngân hàng tự động & Giả lập Demo
+    path('payments/bank-webhook/', BankWebhookPaymentView.as_view(), name='bank_webhook'),
+    path('payments/simulate-bank-transfer/', SimulateBankTransferView.as_view(), name='simulate_bank_transfer'),
 
     # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu
     path('provider/bookings/', ProviderBookingListView.as_view(), name='provider_bookings'),
 ]
+
 

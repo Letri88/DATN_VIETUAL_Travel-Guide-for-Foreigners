@@ -1,4 +1,5 @@
 import math
+import re
 import urllib.parse
 from decimal import Decimal
 
@@ -7,7 +8,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,6 +19,7 @@ from apps.interactions.serializers import (
     BookingPaymentQRSerializer
 )
 from apps.services.models import TourDeparture, ServiceStatus
+from apps.users.models import ProviderProfile
 
 
 def auto_expire_unpaid_bookings():
@@ -605,4 +607,178 @@ class ProviderBookingListView(APIView):
             },
             "results": BookingDetailSerializer(queryset, many=True).data
         }, status=status.HTTP_200_OK)
+
+
+class BankWebhookPaymentView(APIView):
+    """
+    API POST /api/payments/bank-webhook/
+    Webhook tự động nhận thông báo biến động số dư từ cổng thanh toán / ngân hàng (SePay, Casso, VietQR...).
+    Tự động đọc nội dung chuyển khoản, trích xuất mã 'VIETUAL BOOKING {id}' và xác nhận thanh toán tức thì.
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        payload = request.data
+        # Hỗ trợ đa dạng format (SePay, Casso, Open API, hoặc raw json)
+        content = (
+            payload.get('content') or 
+            payload.get('description') or 
+            payload.get('transaction_content') or 
+            payload.get('memo') or 
+            payload.get('order_id') or 
+            ''
+        )
+        amount = (
+            payload.get('transferAmount') or 
+            payload.get('amount') or 
+            payload.get('transfer_amount') or 
+            0
+        )
+        try:
+            amount = Decimal(str(amount))
+        except Exception:
+            amount = Decimal('0')
+
+        # Dùng regex tìm 'VIETUAL BOOKING <id>' hoặc 'VIETUAL_BOOKING_<id>'
+        match = re.search(r'VIETUAL[\s_]*BOOKING[\s_]*(\d+)', str(content), re.IGNORECASE)
+        if not match:
+            booking_id = payload.get('booking_id')
+            if not booking_id or not str(booking_id).isdigit():
+                return Response({
+                    "status": "ignored",
+                    "message": "Không tìm thấy mã đơn VIETUAL BOOKING trong nội dung chuyển khoản."
+                }, status=status.HTTP_200_OK)
+            booking_id = int(booking_id)
+        else:
+            booking_id = int(match.group(1))
+
+        booking = Booking.objects.filter(pk=booking_id).first()
+        if not booking:
+            return Response({
+                "status": "not_found",
+                "message": f"Không tìm thấy đơn đặt tour #{booking_id} trong hệ thống."
+            }, status=status.HTTP_200_OK)
+
+        if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "already_confirmed",
+                "message": f"Đơn đặt tour #{booking.id} đã được xác nhận thanh toán trước đó."
+            }, status=status.HTTP_200_OK)
+
+        if booking.status in [BookingStatus.CANCELLED, BookingStatus.REFUNDED]:
+            return Response({
+                "status": "error",
+                "message": f"Đơn đặt tour #{booking.id} đang ở trạng thái '{booking.get_status_display()}', không thể thanh toán."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra số tiền nếu webhook có gửi amount
+        if amount > 0 and amount < booking.total_amount:
+            return Response({
+                "status": "amount_mismatch",
+                "message": f"Số tiền thanh toán ({int(amount):,} ₫) không đủ so với tổng tiền đơn ({int(booking.total_amount):,} ₫)."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            booking.customer_transferred_at = timezone.now()
+            booking.status = BookingStatus.CONFIRMED
+            booking.paid_at = timezone.now()
+            booking.payout_status = PayoutStatus.ELIGIBLE
+            booking.save(update_fields=['customer_transferred_at', 'status', 'paid_at', 'payout_status'])
+
+        return Response({
+            "status": "success",
+            "message": f"Tự động xác nhận thanh toán thành công cho đơn Booking #{booking.id} qua Webhook Ngân hàng.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class SimulateBankTransferView(APIView):
+    """
+    API POST /api/payments/simulate-bank-transfer/
+    Giả lập Webhook Ngân hàng biến động số dư phục vụ kiểm thử và thuyết trình Demo.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        booking_id = request.data.get('booking_id')
+        if not booking_id:
+            return Response({
+                "status": "error",
+                "message": "Vui lòng cung cấp mã đơn booking_id."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking = get_object_or_404(Booking, pk=booking_id)
+
+        if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "already_confirmed",
+                "message": f"Đơn đặt tour #{booking.id} đã được thanh toán thành công trước đó.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_200_OK)
+
+        with transaction.atomic():
+            booking.customer_transferred_at = timezone.now()
+            booking.status = BookingStatus.CONFIRMED
+            booking.paid_at = timezone.now()
+            booking.payout_status = PayoutStatus.ELIGIBLE
+            booking.save(update_fields=['customer_transferred_at', 'status', 'paid_at', 'payout_status'])
+
+        return Response({
+            "status": "success",
+            "message": f"🧪 [DEMO WEBHOOK] Đã giả lập ngân hàng nhận đủ {int(booking.total_amount):,} ₫ cho đơn #{booking.id}.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminProviderBatchPayoutView(APIView):
+    """
+    API POST /api/admin/providers/<int:provider_id>/batch-payout/
+    Quản trị viên giải ngân gộp toàn bộ công nợ cho một Nhà cung cấp dịch vụ (Provider).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, provider_id):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền thực hiện giải ngân."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        provider = get_object_or_404(ProviderProfile, pk=provider_id)
+
+        eligible_bookings = Booking.objects.filter(
+            tour_departure__tour_detail__service__provider=provider,
+            status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED],
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        count = eligible_bookings.count()
+        if count == 0:
+            return Response({
+                "status": "error",
+                "message": f"Hiện không có đơn nào đang chờ giải ngân cho đối tác {provider.business_name}."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        total_payout = sum(b.provider_payout_amount for b in eligible_bookings)
+        now = timezone.now()
+
+        with transaction.atomic():
+            eligible_bookings.update(
+                payout_status=PayoutStatus.PAID,
+                payout_at=now,
+                status=BookingStatus.COMPLETED
+            )
+
+        return Response({
+            "status": "success",
+            "message": f"Đã giải ngân gộp thành công {int(total_payout):,} ₫ cho {count} đơn đặt tour của đối tác {provider.business_name}.",
+            "data": {
+                "provider_id": provider.id,
+                "provider_name": provider.business_name,
+                "total_payout": total_payout,
+                "bookings_count": count,
+                "payout_at": now
+            }
+        }, status=status.HTTP_200_OK)
+
 

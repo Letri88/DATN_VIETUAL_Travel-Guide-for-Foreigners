@@ -440,3 +440,102 @@ class TourBookingVietQRTests(TestCase):
         self.assertEqual(len(response.data["results"]), 1)
         self.assertEqual(response.data["results"][0]["transfer_memo"], f"VIETUAL BOOKING {response.data['results'][0]['id']}")
 
+    # -------------------------------------------------------------------------
+    # TEST 13: WEBHOOK NGÂN HÀNG TỰ ĐỘNG XÁC NHẬN THANH TOÁN (AUTO-CONFIRM)
+    # -------------------------------------------------------------------------
+    def test_bank_webhook_auto_confirms_booking(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.AWAITING_PAYMENT,
+            payout_status=PayoutStatus.PENDING
+        )
+
+        # Mô phỏng Webhook từ cổng ngân hàng gửi về
+        url = "/api/payments/bank-webhook/"
+        payload = {
+            "content": f"MBVCB.123456.VIETUAL BOOKING {booking.id}.THANH TOAN TOUR",
+            "transferAmount": 1000000,
+            "referenceCode": "FT2401019999"
+        }
+        response = self.client.post(url, payload, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'success')
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+        self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
+        self.assertIsNotNone(booking.paid_at)
+
+    # -------------------------------------------------------------------------
+    # TEST 14: GIẢ LẬP WEBHOOK NGÂN HÀNG PHỤC VỤ DEMO (SIMULATE TRANSFER)
+    # -------------------------------------------------------------------------
+    def test_simulate_bank_transfer_demo(self):
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=1,
+            total_amount=Decimal('500000.00'),
+            status=BookingStatus.PENDING,
+            payout_status=PayoutStatus.PENDING
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        url = "/api/payments/simulate-bank-transfer/"
+        response = self.client.post(url, {"booking_id": booking.id}, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'success')
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+        self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
+
+    # -------------------------------------------------------------------------
+    # TEST 15: QUẢN TRỊ VIÊN GIẢI NGÂN GỘP (BATCH PAYOUT) TOÀN BỘ CHO PROVIDER
+    # -------------------------------------------------------------------------
+    def test_admin_provider_batch_payout(self):
+        # Tạo 3 đơn đủ điều kiện giải ngân
+        b1 = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=1,
+            total_amount=Decimal('500000.00'),
+            commission_amount=Decimal('50000.00'),
+            provider_payout_amount=Decimal('450000.00'),
+            status=BookingStatus.CONFIRMED,
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+        b2 = Booking.objects.create(
+            user=self.other_customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        url = f"/api/admin/providers/{self.provider_profile.id}/batch-payout/"
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'success')
+        self.assertEqual(response.data['data']['bookings_count'], 2)
+        self.assertEqual(response.data['data']['total_payout'], Decimal('1350000.00'))
+
+        b1.refresh_from_db()
+        b2.refresh_from_db()
+        self.assertEqual(b1.payout_status, PayoutStatus.PAID)
+        self.assertEqual(b1.status, BookingStatus.COMPLETED)
+        self.assertEqual(b2.payout_status, PayoutStatus.PAID)
+        self.assertEqual(b2.status, BookingStatus.COMPLETED)
+
+
