@@ -179,9 +179,28 @@ class ServiceSerializer(serializers.ModelSerializer):
             tour_detail.save()
 
             if departures_data is not None:
-                tour_detail.departures.all().delete()
+                # Cơ chế Upsert thông minh: Tránh lỗi ProtectedError khi có Booking tham chiếu đến ngày khởi hành
+                incoming_dates = set()
                 for dep in departures_data:
-                    TourDeparture.objects.create(tour_detail=tour_detail, **dep)
+                    dep_date = dep.get('departure_date')
+                    if not dep_date:
+                        continue
+                    incoming_dates.add(dep_date)
+                    existing_dep = tour_detail.departures.filter(departure_date=dep_date).first()
+                    if existing_dep:
+                        # Cập nhật số chỗ trống nếu có
+                        if 'seats_available' in dep:
+                            existing_dep.seats_available = dep['seats_available']
+                            existing_dep.save(update_fields=['seats_available'])
+                    else:
+                        TourDeparture.objects.create(tour_detail=tour_detail, **dep)
+
+                # Với các ngày khởi hành cũ không còn trong danh sách gửi lên:
+                # Chỉ xóa an toàn nếu ngày đó CHƯA CÓ đơn đặt tour nào (tránh lỗi ProtectedError)
+                obsolete_departures = tour_detail.departures.exclude(departure_date__in=incoming_dates)
+                for old_dep in obsolete_departures:
+                    if not old_dep.bookings.exists():
+                        old_dep.delete()
 
         # Cập nhật chi tiết Listing
         elif instance.service_type in [ServiceType.HOUSE, ServiceType.VEHICLE, ServiceType.SIM, ServiceType.JOB] and listing_detail_data is not None:
