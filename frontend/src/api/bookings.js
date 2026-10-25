@@ -93,4 +93,23 @@ export async function getProviderBookings(params = {}) {
   return res.data;
 }
 
+/**
+ * API Quản trị viên Sàn giải ngân gộp toàn bộ công nợ cho 1 Nhà cung cấp (Provider)
+ * @param {number|string} providerId
+ */
+export async function batchPayoutProvider(providerId) {
+  const res = await apiClient.post(`/api/admin/providers/${providerId}/batch-payout/`);
+  return res.data;
+}
+
+/**
+ * API Giả lập Webhook Ngân hàng biến động số dư phục vụ kiểm thử và Demo
+ * @param {number|string} bookingId
+ */
+export async function simulateBankTransfer(bookingId) {
+  const res = await apiClient.post('/api/payments/simulate-bank-transfer/', { booking_id: bookingId });
+  return res.data;
+}
+
+
 

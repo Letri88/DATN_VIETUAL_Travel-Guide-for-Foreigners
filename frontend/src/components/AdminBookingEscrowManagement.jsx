@@ -3,10 +3,17 @@ import {
   Receipt, ShieldCheck, CheckCircle2, Clock, XCircle, 
   Search, RefreshCw, Filter, DollarSign, Wallet, Building2, 
   User, Calendar, Users, Eye, AlertCircle, ArrowUpRight, Check,
-  Copy, RotateCcw, X 
+  Copy, RotateCcw, X, Zap, Sparkles 
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getUserBookings, confirmBookingPayment, payoutBooking, refundBooking } from '../api/bookings';
+import { 
+  getUserBookings, 
+  confirmBookingPayment, 
+  payoutBooking, 
+  refundBooking,
+  batchPayoutProvider,
+  simulateBankTransfer 
+} from '../api/bookings';
 import BookingBillModal from './BookingBillModal';
 
 export default function AdminBookingEscrowManagement() {
@@ -34,6 +41,9 @@ export default function AdminBookingEscrowManagement() {
   // Refund Modal State
   const [refundTarget, setRefundTarget] = useState(null);
   const [refundReason, setRefundReason] = useState('');
+
+  // Batch Payout Modal State
+  const [isBatchPayoutOpen, setIsBatchPayoutOpen] = useState(false);
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -149,6 +159,34 @@ export default function AdminBookingEscrowManagement() {
       await fetchBookings(page);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Hoàn tiền thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmBatchPayout = async () => {
+    if (!selectedProviderId) return;
+    try {
+      setActionLoading(true);
+      const res = await batchPayoutProvider(selectedProviderId);
+      toast.success(res.message || 'Đã giải ngân gộp thành công cho đối tác!');
+      setIsBatchPayoutOpen(false);
+      await fetchBookings(page);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Có lỗi khi giải ngân gộp.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSimulateTransfer = async (booking) => {
+    try {
+      setActionLoading(true);
+      const res = await simulateBankTransfer(booking.id);
+      toast.success(res.message || `Đã giả lập nhận tiền thành công cho đơn #${booking.id}!`);
+      await fetchBookings(page);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Giả lập thanh toán thất bại.');
     } finally {
       setActionLoading(false);
     }
@@ -317,9 +355,31 @@ export default function AdminBookingEscrowManagement() {
               STK nhận tiền giải ngân: <strong>{providerDebtSummary.provider_info.bank_code || 'Chưa có'} - {providerDebtSummary.provider_info.bank_account_no || 'Chưa cập nhật'}</strong> • Chủ thẻ: <strong>{providerDebtSummary.provider_info.bank_account_holder || providerDebtSummary.provider_info.business_name}</strong>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', fontSize: '0.85rem' }}>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', fontSize: '0.85rem', flexWrap: 'wrap' }}>
             <span>Đã thanh toán: <strong style={{ color: '#16a34a' }}>{formatVND(providerDebtSummary.paid_amount)}</strong></span>
             <span>Chưa thanh toán: <strong style={{ color: '#dc2626' }}>{formatVND(providerDebtSummary.unpaid_amount)}</strong></span>
+            {Number(providerDebtSummary.unpaid_amount) > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsBatchPayoutOpen(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 14px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#7c3aed',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(124, 58, 237, 0.3)'
+                }}
+              >
+                <Zap size={14} /> Giải ngân gộp ({formatVND(providerDebtSummary.unpaid_amount)})
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -609,6 +669,30 @@ export default function AdminBookingEscrowManagement() {
                             </button>
                           )}
 
+                          {/* Nút Giả lập Webhook Ngân hàng cho Demo */}
+                          {isAwaiting && (
+                            <button
+                              onClick={() => handleSimulateTransfer(booking)}
+                              disabled={actionLoading}
+                              title="[DEMO WEBHOOK] Giả lập Ngân hàng chuyển tiền thành công"
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid #c7d2fe',
+                                backgroundColor: '#eef2ff',
+                                color: '#4f46e5',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700
+                              }}
+                            >
+                              <Sparkles size={13} /> Demo Webhook
+                            </button>
+                          )}
+
                           {/* Nút 2: Giải ngân cho Provider */}
                           {booking.payout_status === 'eligible' && (
                             <button
@@ -820,6 +904,133 @@ export default function AdminBookingEscrowManagement() {
                 style={{ padding: '9px 20px', borderRadius: '8px', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}
               >
                 {actionLoading ? 'Đang hoàn...' : 'Xác nhận Hoàn tiền'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL GIẢI NGÂN GỘP TOÀN BỘ CÔNG NỢ CHO PROVIDER */}
+      {isBatchPayoutOpen && providerDebtSummary?.provider_info && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.7)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            maxWidth: '520px',
+            width: '100%',
+            padding: '24px 28px',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid #f1f5f9', paddingBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#7c3aed' }}>
+                <Zap size={22} />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
+                  Giải ngân gộp toàn bộ công nợ
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsBatchPayoutOpen(false)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.88rem', color: '#475569', lineHeight: 1.5, margin: '0 0 16px' }}>
+              Hệ thống sẽ cập nhật trạng thái <strong>ĐÃ GIẢI NGÂN (PAID)</strong> và hoàn tất cho tất cả các đơn đặt tour hợp lệ của đối tác này.
+            </p>
+
+            {/* Thông tin đối tác & tài khoản ngân hàng */}
+            <div style={{
+              backgroundColor: '#f5f3ff',
+              border: '1px solid #ddd6fe',
+              borderRadius: '12px',
+              padding: '16px',
+              marginBottom: '20px'
+            }}>
+              <div style={{ fontSize: '0.82rem', color: '#6d28d9', fontWeight: 700, marginBottom: '8px' }}>
+                THÔNG TIN TÀI KHOẢN NHẬN TIỀN:
+              </div>
+              <div style={{ fontSize: '0.88rem', color: '#1e1b4b', marginBottom: '6px' }}>
+                🏢 Đối tác: <strong>{providerDebtSummary.provider_info.business_name}</strong>
+              </div>
+              <div style={{ fontSize: '0.88rem', color: '#1e1b4b', marginBottom: '6px' }}>
+                🏦 Ngân hàng: <strong>{providerDebtSummary.provider_info.bank_code || 'Chưa cập nhật'}</strong>
+              </div>
+              <div style={{ fontSize: '0.88rem', color: '#1e1b4b', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                💳 Số tài khoản: <strong style={{ fontSize: '1.05rem', color: '#7c3aed' }}>{providerDebtSummary.provider_info.bank_account_no || 'Chưa cập nhật'}</strong>
+                {providerDebtSummary.provider_info.bank_account_no && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(providerDebtSummary.provider_info.bank_account_no, 'Số tài khoản')}
+                    style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#7c3aed' }}
+                  >
+                    <Copy size={14} />
+                  </button>
+                )}
+              </div>
+              <div style={{ fontSize: '0.88rem', color: '#1e1b4b', marginBottom: '8px' }}>
+                👤 Chủ tài khoản: <strong>{providerDebtSummary.provider_info.bank_account_holder || providerDebtSummary.provider_info.business_name}</strong>
+              </div>
+              <div style={{ borderTop: '1px dashed #c4b5fd', paddingTop: '8px', marginTop: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.9rem', color: '#4c1d95', fontWeight: 700 }}>Tổng tiền cần chuyển:</span>
+                <strong style={{ fontSize: '1.25rem', color: '#7c3aed', fontWeight: 800 }}>
+                  {formatVND(providerDebtSummary.unpaid_amount)}
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setIsBatchPayoutOpen(false)}
+                disabled={actionLoading}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontSize: '0.88rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmBatchPayout}
+                disabled={actionLoading}
+                style={{
+                  padding: '9px 20px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#7c3aed',
+                  color: '#ffffff',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  cursor: actionLoading ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  boxShadow: '0 2px 8px rgba(124, 58, 237, 0.35)'
+                }}
+              >
+                <Check size={16} /> {actionLoading ? 'Đang giải ngân...' : 'Xác nhận đã chuyển khoản'}
               </button>
             </div>
           </div>
