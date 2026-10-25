@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, Check, Copy, ShieldCheck, CreditCard, Calendar, 
   Users, QrCode, Download, AlertCircle, Clock, CheckCircle2,
-  RefreshCw, ArrowRight 
+  RefreshCw, ArrowRight, Sparkles 
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getBookingPaymentQR, markBookingTransferred } from '../api/bookings';
+import { getBookingPaymentQR, markBookingTransferred, getBookingDetail } from '../api/bookings';
 
 export default function BookingPaymentModal({ 
   isOpen, 
@@ -19,11 +19,13 @@ export default function BookingPaymentModal({
   const [submitting, setSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
   const [isTransferredSuccess, setIsTransferredSuccess] = useState(false);
+  const [isAutoConfirmed, setIsAutoConfirmed] = useState(false);
 
   // Sync or fetch QR data when modal opens
   useEffect(() => {
     if (!isOpen) {
       setIsTransferredSuccess(false);
+      setIsAutoConfirmed(false);
       return;
     }
 
@@ -46,6 +48,31 @@ export default function BookingPaymentModal({
       fetchQR();
     }
   }, [isOpen, initialPaymentData, booking]);
+
+  // Realtime Auto-polling: Kiểm tra trạng thái đơn hàng mỗi 3 giây khi modal đang mở
+  useEffect(() => {
+    if (!isOpen || isAutoConfirmed) return;
+
+    const targetId = paymentData?.booking_id || booking?.id;
+    if (!targetId) return;
+
+    const intervalId = setInterval(async () => {
+      try {
+        const detail = await getBookingDetail(targetId);
+        const currentBooking = detail.data || detail;
+        if (currentBooking && (currentBooking.status === 'confirmed' || currentBooking.status === 'completed')) {
+          setIsAutoConfirmed(true);
+          toast.success('🎉 Thanh toán thành công! Ngân hàng đã xác nhận biến động số dư.');
+          if (onPaymentConfirmed) onPaymentConfirmed();
+          clearInterval(intervalId);
+        }
+      } catch (err) {
+        // Bỏ qua lỗi mạng khi polling ngầm
+      }
+    }, 3000);
+
+    return () => clearInterval(intervalId);
+  }, [isOpen, paymentData?.booking_id, booking?.id, isAutoConfirmed]);
 
   if (!isOpen) return null;
 
@@ -174,6 +201,80 @@ export default function BookingPaymentModal({
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 12px', display: 'block', color: '#0284c7' }} />
             Đang tạo mã VietQR bảo mật...
+          </div>
+        ) : isAutoConfirmed ? (
+          /* MÀN HÌNH TỰ ĐỘNG XÁC NHẬN TỨC THÌ QUA WEBHOOK NGÂN HÀNG */
+          <div style={{ padding: '40px 32px', textAlign: 'center', animation: 'fadeIn 0.3s ease-out' }}>
+            <div style={{
+              width: '80px',
+              height: '80px',
+              borderRadius: '50%',
+              backgroundColor: '#ecfdf5',
+              border: '3px solid #10b981',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 20px',
+              color: '#059669',
+              boxShadow: '0 10px 25px -5px rgba(16, 185, 129, 0.4)'
+            }}>
+              <CheckCircle2 size={48} />
+            </div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#dcfce7', color: '#15803d', padding: '4px 14px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '12px' }}>
+              <Sparkles size={14} /> TỰ ĐỘNG XÁC THỰC QUA WEBHOOK NGÂN HÀNG
+            </div>
+            <h3 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: '#0f172a' }}>
+              Thanh toán thành công!
+            </h3>
+            <p style={{ margin: '10px auto 24px', fontSize: '0.92rem', color: '#475569', lineHeight: 1.6, maxWidth: '520px' }}>
+              Hệ thống đã nhận được số tiền <strong style={{ color: '#059669' }}>{formattedAmount}</strong> cho đơn 
+              <strong style={{ color: '#1d4ed8' }}> #{paymentData.booking_id}</strong>. 
+              Vé điện tử và chỗ ngồi của bạn đã được xác nhận chính thức!
+            </p>
+
+            <div style={{
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '12px',
+              padding: '16px 20px',
+              maxWidth: '460px',
+              margin: '0 auto 28px',
+              textAlign: 'left'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
+                <span style={{ color: '#64748b' }}>Trạng thái đơn:</span>
+                <strong style={{ color: '#16a34a' }}>✓ ĐÃ THANH TOÁN (CONFIRMED)</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
+                <span style={{ color: '#64748b' }}>Nội dung đối soát:</span>
+                <strong style={{ color: '#1d4ed8' }}>{paymentData.transfer_content}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+                <span style={{ color: '#64748b' }}>Tổng tiền đã nhận:</span>
+                <strong style={{ color: '#059669', fontSize: '1.05rem' }}>{formattedAmount}</strong>
+              </div>
+            </div>
+
+            <button
+              onClick={onClose}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '12px 32px',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: '#059669',
+                color: '#ffffff',
+                fontSize: '0.95rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(5, 150, 105, 0.3)',
+                transition: 'all 0.2s'
+              }}
+            >
+              Hoàn tất & Đóng <ArrowRight size={18} />
+            </button>
           </div>
         ) : isTransferredSuccess ? (
           /* MÀN HÌNH XÁC NHẬN RÕ RÀNG KHI KHÁCH ĐÃ BẤM CHUYỂN KHOẢN */
@@ -475,7 +576,7 @@ export default function BookingPaymentModal({
         )}
 
         {/* Footer */}
-        {!isTransferredSuccess && (
+        {!isTransferredSuccess && !isAutoConfirmed && (
           <div style={{
             padding: '16px 24px',
             borderTop: '1px solid #f1f5f9',
