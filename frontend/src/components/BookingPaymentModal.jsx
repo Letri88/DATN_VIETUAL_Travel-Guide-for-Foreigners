@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, Check, Copy, ShieldCheck, CreditCard, Calendar, 
   Users, QrCode, Download, AlertCircle, Clock, CheckCircle2,
@@ -161,7 +162,7 @@ export default function BookingPaymentModal({
   const missingAmount = Math.max(0, bookingAmount - walletBalance);
   const missingUSD = (missingAmount / (liveRate || 25450)).toFixed(2);
 
-  return (
+  return createPortal(
     <div style={{
       position: 'fixed',
       top: 0,
@@ -824,6 +825,7 @@ export default function BookingPaymentModal({
           });
         }}
       />
-    </div>
+    </div>,
+    document.body
   );
 }

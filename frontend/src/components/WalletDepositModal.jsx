@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CreditCard,
   QrCode,
@@ -105,14 +106,19 @@ export default function WalletDepositModal({ isOpen, onClose, liveRate = 25450, 
     setTimeout(() => setCopiedMemo(false), 2000);
   };
 
-  return (
+  return createPortal(
     <div
       style={{
         position: 'fixed',
-        inset: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100vh',
         backgroundColor: 'rgba(0, 0, 0, 0.65)',
         backdropFilter: 'blur(6px)',
-        zIndex: 9999,
+        zIndex: 999999,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -562,6 +568,7 @@ export default function WalletDepositModal({ isOpen, onClose, liveRate = 25450, 
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

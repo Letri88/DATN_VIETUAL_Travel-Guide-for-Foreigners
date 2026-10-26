@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Users, Calendar, CreditCard, DollarSign, Wallet, ShieldCheck, 
   CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
@@ -576,7 +577,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
       />
 
       {/* Withdrawal Modal */}
-      {isWithdrawModalOpen && (
+      {isWithdrawModalOpen && createPortal(
         <div style={{
           position: 'fixed',
           inset: 0,
@@ -764,7 +765,8 @@ export default function ProviderBookingManagement({ providerProfile }) {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
