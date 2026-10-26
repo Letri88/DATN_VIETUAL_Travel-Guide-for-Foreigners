@@ -11,8 +11,7 @@ import {
   confirmBookingPayment, 
   payoutBooking, 
   refundBooking,
-  batchPayoutProvider,
-  simulateBankTransfer 
+  batchPayoutProvider 
 } from '../api/bookings';
 import BookingBillModal from './BookingBillModal';
 
@@ -174,19 +173,6 @@ export default function AdminBookingEscrowManagement() {
       await fetchBookings(page);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Có lỗi khi giải ngân gộp.');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleSimulateTransfer = async (booking) => {
-    try {
-      setActionLoading(true);
-      const res = await simulateBankTransfer(booking.id);
-      toast.success(res.message || `Đã giả lập nhận tiền thành công cho đơn #${booking.id}!`);
-      await fetchBookings(page);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Giả lập thanh toán thất bại.');
     } finally {
       setActionLoading(false);
     }
@@ -666,30 +652,6 @@ export default function AdminBookingEscrowManagement() {
                             >
                               <Check size={13} />
                               {confirmingId === booking.id ? 'Đang duyệt...' : 'Xác nhận tiền'}
-                            </button>
-                          )}
-
-                          {/* Nút Giả lập Webhook Ngân hàng cho Demo */}
-                          {isAwaiting && (
-                            <button
-                              onClick={() => handleSimulateTransfer(booking)}
-                              disabled={actionLoading}
-                              title="[DEMO WEBHOOK] Giả lập Ngân hàng chuyển tiền thành công"
-                              style={{
-                                padding: '6px 10px',
-                                borderRadius: '6px',
-                                border: '1px solid #c7d2fe',
-                                backgroundColor: '#eef2ff',
-                                color: '#4f46e5',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '0.78rem',
-                                fontWeight: 700
-                              }}
-                            >
-                              <Sparkles size={13} /> Demo Webhook
                             </button>
                           )}
 

@@ -473,9 +473,9 @@ class TourBookingVietQRTests(TestCase):
         self.assertIsNotNone(booking.paid_at)
 
     # -------------------------------------------------------------------------
-    # TEST 14: GIẢ LẬP WEBHOOK NGÂN HÀNG PHỤC VỤ DEMO (SIMULATE TRANSFER)
+    # TEST 14: XÁC THỰC THANH TOÁN CHUẨN MOMO (VERIFY PAYMENT & ROLLBACK KHI CHƯA CÓ TIỀN)
     # -------------------------------------------------------------------------
-    def test_simulate_bank_transfer_demo(self):
+    def test_verify_payment_momo_flow(self):
         booking = Booking.objects.create(
             user=self.customer,
             tour_departure=self.departure_valid,
@@ -485,16 +485,33 @@ class TourBookingVietQRTests(TestCase):
             payout_status=PayoutStatus.PENDING
         )
 
-        self.client.force_authenticate(user=self.admin_user)
-        url = "/api/payments/simulate-bank-transfer/"
-        response = self.client.post(url, {"booking_id": booking.id}, format='json')
+        self.client.force_authenticate(user=self.customer)
+        verify_url = f"/api/bookings/{booking.id}/verify-payment/"
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['status'], 'success')
+        # 1. Khách bấm kiểm tra khi CHƯA có tiền vào tài khoản -> Bị từ chối (HTTP 400 not_paid)
+        response_unpaid = self.client.post(verify_url)
+        self.assertEqual(response_unpaid.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response_unpaid.data['status'], 'not_paid')
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.PENDING)
 
+        # 2. Ngân hàng chuyển tiền thật vào tài khoản Sàn (qua Webhook)
+        webhook_url = "/api/payments/bank-webhook/"
+        webhook_payload = {
+            "content": f"VIETUAL BOOKING {booking.id}",
+            "transferAmount": 500000,
+            "referenceCode": f"MB_{booking.id}_REAL"
+        }
+        self.client.post(webhook_url, webhook_payload, format='json')
+
+        # 3. Khách bấm kiểm tra lại -> Xác thực thành công (HTTP 200)
+        response_paid = self.client.post(verify_url)
+        self.assertEqual(response_paid.status_code, status.HTTP_200_OK)
+        self.assertEqual(response_paid.data['status'], 'success')
         booking.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.CONFIRMED)
         self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
+
 
     # -------------------------------------------------------------------------
     # TEST 15: QUẢN TRỊ VIÊN GIẢI NGÂN GỘP (BATCH PAYOUT) TOÀN BỘ CHO PROVIDER

@@ -5,7 +5,7 @@ import {
   RefreshCw, ArrowRight, Sparkles 
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getBookingPaymentQR, markBookingTransferred, getBookingDetail } from '../api/bookings';
+import { getBookingPaymentQR, verifyBookingPayment, getBookingDetail } from '../api/bookings';
 
 export default function BookingPaymentModal({ 
   isOpen, 
@@ -18,20 +18,17 @@ export default function BookingPaymentModal({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
-  const [isTransferredSuccess, setIsTransferredSuccess] = useState(false);
   const [isAutoConfirmed, setIsAutoConfirmed] = useState(false);
 
   // Sync or fetch QR data when modal opens
   useEffect(() => {
     if (!isOpen) {
-      setIsTransferredSuccess(false);
       setIsAutoConfirmed(false);
       return;
     }
 
     if (initialPaymentData) {
       setPaymentData(initialPaymentData);
-      setIsTransferredSuccess(false);
     } else if (booking && booking.id) {
       const fetchQR = async () => {
         try {
@@ -97,16 +94,19 @@ export default function BookingPaymentModal({
     toast.success('Đang tải ảnh mã QR xuống thiết bị...');
   };
 
-  const handleConfirmTransfer = async () => {
-    if (!paymentData?.booking_id) return;
+  const handleCheckPaymentStatus = async () => {
+    const targetId = paymentData?.booking_id || booking?.id;
+    if (!targetId) return;
+
     try {
       setSubmitting(true);
-      await markBookingTransferred(paymentData.booking_id);
-      setIsTransferredSuccess(true);
-      toast.success('Đã ghi nhận thông tin chuyển khoản! Hệ thống đang tiến hành đối soát.');
+      const res = await verifyBookingPayment(targetId);
+      setIsAutoConfirmed(true);
+      toast.success(res.message || '🎉 Thanh toán thành công! Sàn đã nhận đủ tiền.');
       if (onPaymentConfirmed) onPaymentConfirmed();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Có lỗi khi ghi nhận yêu cầu. Vui lòng thử lại.');
+      const msg = err.response?.data?.message || 'Hệ thống chưa ghi nhận tiền vào tài khoản. Vui lòng hoàn tất chuyển khoản trên ứng dụng ngân hàng rồi thử lại.';
+      toast.error(msg, { duration: 4500 });
     } finally {
       setSubmitting(false);
     }
@@ -274,75 +274,6 @@ export default function BookingPaymentModal({
               }}
             >
               Hoàn tất & Đóng <ArrowRight size={18} />
-            </button>
-          </div>
-        ) : isTransferredSuccess ? (
-          /* MÀN HÌNH XÁC NHẬN RÕ RÀNG KHI KHÁCH ĐÃ BẤM CHUYỂN KHOẢN */
-          <div style={{ padding: '40px 32px', textAlign: 'center' }}>
-            <div style={{
-              width: '72px',
-              height: '72px',
-              borderRadius: '50%',
-              backgroundColor: '#ecfdf5',
-              border: '2px solid #a7f3d0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 20px',
-              color: '#059669'
-            }}>
-              <CheckCircle2 size={40} />
-            </div>
-            <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
-              Đã ghi nhận yêu cầu chuyển khoản!
-            </h3>
-            <p style={{ margin: '10px auto 24px', fontSize: '0.92rem', color: '#475569', lineHeight: 1.6, maxWidth: '520px' }}>
-              Vietual đang tiến hành đối soát giao dịch ngân hàng với nội dung 
-              <strong style={{ color: '#1d4ed8' }}> "{paymentData.transfer_content}"</strong>. 
-              Ngay khi hệ thống ghi nhận tiền vào tài khoản trung gian, đơn của bạn sẽ được kích hoạt sang trạng thái 
-              <strong style={{ color: '#059669' }}> ĐÃ XÁC NHẬN & GIỮ CHỖ THÀNH CÔNG</strong>.
-            </p>
-
-            <div style={{
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '12px',
-              padding: '16px 20px',
-              maxWidth: '460px',
-              margin: '0 auto 28px',
-              textAlign: 'left'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
-                <span style={{ color: '#64748b' }}>Mã đơn hàng:</span>
-                <strong style={{ color: '#0f172a' }}>#{paymentData.booking_id}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginBottom: '8px' }}>
-                <span style={{ color: '#64748b' }}>Nội dung chuyển khoản:</span>
-                <strong style={{ color: '#1d4ed8' }}>{paymentData.transfer_content}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-                <span style={{ color: '#64748b' }}>Số tiền thanh toán:</span>
-                <strong style={{ color: '#e11d48', fontSize: '1rem' }}>{formattedAmount}</strong>
-              </div>
-            </div>
-
-            <button
-              onClick={onClose}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '11px 28px',
-                borderRadius: '10px',
-                border: 'none',
-                backgroundColor: '#0f172a',
-                color: '#ffffff',
-                fontSize: '0.92rem',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              Xem đơn của tôi <ArrowRight size={16} />
             </button>
           </div>
         ) : (
@@ -576,7 +507,7 @@ export default function BookingPaymentModal({
         )}
 
         {/* Footer */}
-        {!isTransferredSuccess && !isAutoConfirmed && (
+        {!isAutoConfirmed && (
           <div style={{
             padding: '16px 24px',
             borderTop: '1px solid #f1f5f9',
@@ -588,7 +519,7 @@ export default function BookingPaymentModal({
             borderBottomRightRadius: '20px'
           }}>
             <span style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Clock size={14} /> Đơn đặt chỗ sẽ được giữ trong 24 giờ
+              <Clock size={14} /> Tự động duyệt khi tiền vào tài khoản Sàn
             </span>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
@@ -610,24 +541,31 @@ export default function BookingPaymentModal({
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleConfirmTransfer}
+                onClick={handleCheckPaymentStatus}
                 style={{
-                  padding: '9px 20px',
+                  padding: '9px 22px',
                   borderRadius: '8px',
                   border: 'none',
                   backgroundColor: '#0284c7',
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: '700',
-                  cursor: 'pointer',
+                  cursor: submitting ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
                   boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)'
                 }}
               >
-                <CheckCircle2 size={16} /> 
-                {submitting ? 'Đang gửi...' : 'Tôi đã chuyển khoản thành công'}
+                {submitting ? (
+                  <>
+                    <RefreshCw size={15} className="animate-spin" /> Đang kiểm tra với ngân hàng...
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={16} /> Kiểm tra kết quả thanh toán
+                  </>
+                )}
               </button>
             </div>
           </div>

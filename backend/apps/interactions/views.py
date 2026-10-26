@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.interactions.models import Booking, BookingStatus, PayoutStatus
+from apps.interactions.models import Booking, BookingStatus, PayoutStatus, BankTransaction
 from apps.interactions.serializers import (
     BookingCreateSerializer,
     BookingDetailSerializer,
@@ -613,7 +613,7 @@ class BankWebhookPaymentView(APIView):
     """
     API POST /api/payments/bank-webhook/
     Webhook tự động nhận thông báo biến động số dư từ cổng thanh toán / ngân hàng (SePay, Casso, VietQR...).
-    Tự động đọc nội dung chuyển khoản, trích xuất mã 'VIETUAL BOOKING {id}' và xác nhận thanh toán tức thì.
+    Tự động lưu sổ phụ BankTransaction, trích xuất mã 'VIETUAL BOOKING {id}' và xác nhận thanh toán tức thì.
     """
     permission_classes = [AllowAny]
 
@@ -639,24 +639,43 @@ class BankWebhookPaymentView(APIView):
         except Exception:
             amount = Decimal('0')
 
+        ref_code = (
+            payload.get('referenceCode') or 
+            payload.get('id') or 
+            payload.get('transaction_id') or 
+            payload.get('reference') or 
+            None
+        )
+        if ref_code:
+            ref_code = str(ref_code)
+
         # Dùng regex tìm 'VIETUAL BOOKING <id>' hoặc 'VIETUAL_BOOKING_<id>'
         match = re.search(r'VIETUAL[\s_]*BOOKING[\s_]*(\d+)', str(content), re.IGNORECASE)
-        if not match:
-            booking_id = payload.get('booking_id')
-            if not booking_id or not str(booking_id).isdigit():
-                return Response({
-                    "status": "ignored",
-                    "message": "Không tìm thấy mã đơn VIETUAL BOOKING trong nội dung chuyển khoản."
-                }, status=status.HTTP_200_OK)
-            booking_id = int(booking_id)
-        else:
+        booking = None
+        if match:
             booking_id = int(match.group(1))
+            booking = Booking.objects.filter(pk=booking_id).first()
+        else:
+            booking_id = payload.get('booking_id')
+            if booking_id and str(booking_id).isdigit():
+                booking = Booking.objects.filter(pk=int(booking_id)).first()
 
-        booking = Booking.objects.filter(pk=booking_id).first()
+        # 1. Luôn lưu lại vết giao dịch thực tế vào Sổ phụ BankTransaction
+        try:
+            BankTransaction.objects.create(
+                reference_code=ref_code,
+                amount=amount,
+                content=str(content),
+                booking=booking
+            )
+        except Exception:
+            # Bỏ qua nếu trùng reference_code do retry
+            pass
+
         if not booking:
             return Response({
-                "status": "not_found",
-                "message": f"Không tìm thấy đơn đặt tour #{booking_id} trong hệ thống."
+                "status": "ignored",
+                "message": "Đã ghi nhận giao dịch vào sổ phụ nhưng không tìm thấy đơn đặt tour khớp mã."
             }, status=status.HTTP_200_OK)
 
         if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
@@ -692,42 +711,67 @@ class BankWebhookPaymentView(APIView):
         }, status=status.HTTP_200_OK)
 
 
-class SimulateBankTransferView(APIView):
+class BookingVerifyPaymentView(APIView):
     """
-    API POST /api/payments/simulate-bank-transfer/
-    Giả lập Webhook Ngân hàng biến động số dư phục vụ kiểm thử và thuyết trình Demo.
+    API POST /api/bookings/<id>/verify-payment/
+    Khách hàng chủ động bấm 'Kiểm tra kết quả thanh toán' (tương tự quy trình MoMo).
+    Hệ thống kiểm tra xem ngân hàng đã ghi nhận tiền thật vào tài khoản hay chưa:
+    - Nếu đã có giao dịch ngân hàng khớp: Duyệt đơn thành công.
+    - Nếu chưa có tiền vào tài khoản: Báo lỗi và giữ nguyên trạng thái (không duyệt ảo).
     """
     permission_classes = [IsAuthenticated]
 
-    def post(self, request):
-        booking_id = request.data.get('booking_id')
-        if not booking_id:
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking, pk=pk)
+        
+        # Chỉ người đặt đơn hoặc Admin mới có quyền kiểm tra
+        if booking.user != request.user and getattr(request.user, 'role', '') != 'admin':
             return Response({
                 "status": "error",
-                "message": "Vui lòng cung cấp mã đơn booking_id."
-            }, status=status.HTTP_400_BAD_REQUEST)
+                "message": "Bạn không có quyền kiểm tra đơn đặt tour này."
+            }, status=status.HTTP_403_FORBIDDEN)
 
-        booking = get_object_or_404(Booking, pk=booking_id)
-
+        # 1. Nếu đơn đã được Webhook ngân hàng duyệt trước đó
         if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
             return Response({
-                "status": "already_confirmed",
-                "message": f"Đơn đặt tour #{booking.id} đã được thanh toán thành công trước đó.",
+                "status": "success",
+                "message": "Thanh toán đã được ngân hàng xác nhận thành công!",
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_200_OK)
 
-        with transaction.atomic():
-            booking.customer_transferred_at = timezone.now()
-            booking.status = BookingStatus.CONFIRMED
-            booking.paid_at = timezone.now()
-            booking.payout_status = PayoutStatus.ELIGIBLE
-            booking.save(update_fields=['customer_transferred_at', 'status', 'paid_at', 'payout_status'])
+        # 2. Tra cứu trong sổ phụ biến động số dư BankTransaction
+        tx_match = BankTransaction.objects.filter(
+            booking=booking
+        ).first() or BankTransaction.objects.filter(
+            content__icontains=f"VIETUAL BOOKING {booking.id}"
+        ).first() or BankTransaction.objects.filter(
+            content__icontains=f"VIETUAL_BOOKING_{booking.id}"
+        ).first()
 
+        if tx_match and tx_match.amount >= booking.total_amount:
+            with transaction.atomic():
+                booking.customer_transferred_at = timezone.now()
+                booking.status = BookingStatus.CONFIRMED
+                booking.paid_at = timezone.now()
+                booking.payout_status = PayoutStatus.ELIGIBLE
+                booking.save(update_fields=['customer_transferred_at', 'status', 'paid_at', 'payout_status'])
+
+                if not tx_match.booking:
+                    tx_match.booking = booking
+                    tx_match.save(update_fields=['booking'])
+
+            return Response({
+                "status": "success",
+                "message": f"Thanh toán thành công! Sàn đã nhận đủ {int(booking.total_amount):,} ₫ từ ngân hàng.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_200_OK)
+
+        # 3. Chưa có tiền thật vào tài khoản -> Từ chối và không hoàn thành đơn
         return Response({
-            "status": "success",
-            "message": f"🧪 [DEMO WEBHOOK] Đã giả lập ngân hàng nhận đủ {int(booking.total_amount):,} ₫ cho đơn #{booking.id}.",
-            "data": BookingDetailSerializer(booking).data
-        }, status=status.HTTP_200_OK)
+            "status": "not_paid",
+            "message": f"Hệ thống chưa ghi nhận biến động số dư {int(booking.total_amount):,} ₫ cho đơn #{booking.id}. Vui lòng chuyển khoản đúng nội dung trên ứng dụng ngân hàng rồi thử lại."
+        }, status=status.HTTP_400_BAD_REQUEST)
+
 
 
 class AdminProviderBatchPayoutView(APIView):

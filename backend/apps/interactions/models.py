@@ -295,3 +295,46 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notif to {self.user.username} ({self.get_type_display()})"
+
+
+class BankTransaction(models.Model):
+    """
+    Sổ phụ biến động số dư ngân hàng thực tế (Bank Transaction Audit Log).
+    Lưu vết các giao dịch chuyển tiền thật vào tài khoản Sàn từ Webhook ngân hàng (SePay, Casso, MB Bank...).
+    """
+    reference_code = models.CharField(
+        max_length=120,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="Mã tham chiếu ngân hàng"
+    )
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Số tiền nhận được (VND)"
+    )
+    content = models.TextField(
+        verbose_name="Nội dung chuyển khoản ngân hàng"
+    )
+    booking = models.ForeignKey(
+        Booking,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='bank_transactions',
+        verbose_name="Đơn đặt tour tương ứng"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Thời gian tiền vào"
+    )
+
+    class Meta:
+        verbose_name = "Giao dịch ngân hàng"
+        verbose_name_plural = "Danh sách giao dịch ngân hàng"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"BankTx {self.reference_code or self.id} - {int(self.amount):,} ₫"
+

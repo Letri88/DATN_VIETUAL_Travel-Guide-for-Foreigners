@@ -103,13 +103,15 @@ export async function batchPayoutProvider(providerId) {
 }
 
 /**
- * API Giả lập Webhook Ngân hàng biến động số dư phục vụ kiểm thử và Demo
+ * API Khách hàng chủ động bấm 'Kiểm tra kết quả thanh toán' (chuẩn phong cách MoMo)
+ * Backend kiểm tra tiền thực tế đã vào tài khoản ngân hàng của Sàn chưa.
  * @param {number|string} bookingId
  */
-export async function simulateBankTransfer(bookingId) {
-  const res = await apiClient.post('/api/payments/simulate-bank-transfer/', { booking_id: bookingId });
+export async function verifyBookingPayment(bookingId) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/verify-payment/`);
   return res.data;
 }
+
 
 
 
