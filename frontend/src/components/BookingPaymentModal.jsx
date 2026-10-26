@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, Check, Copy, ShieldCheck, CreditCard, Calendar, 
   Users, QrCode, Download, AlertCircle, Clock, CheckCircle2,
-  RefreshCw, ArrowRight, Sparkles 
+  RefreshCw, ArrowRight, Sparkles, Wallet, Zap, Plus
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getBookingPaymentQR, verifyBookingPayment, getBookingDetail } from '../api/bookings';
+import { getMyWalletBalance, payBookingWithWallet } from '../api/wallet';
+import WalletDepositModal from './WalletDepositModal';
 
 export default function BookingPaymentModal({ 
   isOpen, 
@@ -19,6 +21,14 @@ export default function BookingPaymentModal({
   const [submitting, setSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
   const [isAutoConfirmed, setIsAutoConfirmed] = useState(false);
+
+  // Ví điện tử & Thẻ quốc tế
+  const [selectedMethod, setSelectedMethod] = useState('wallet'); // 'wallet' or 'vietqr'
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletBalanceUSD, setWalletBalanceUSD] = useState(0);
+  const [liveRate, setLiveRate] = useState(25450);
+  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  const [payingWithWallet, setPayingWithWallet] = useState(false);
 
   // Sync or fetch QR data when modal opens
   useEffect(() => {
@@ -44,7 +54,39 @@ export default function BookingPaymentModal({
       };
       fetchQR();
     }
+
+    // Lấy số dư ví hiện tại
+    const fetchWallet = async () => {
+      try {
+        const res = await getMyWalletBalance();
+        if (res?.data) {
+          setWalletBalance(Number(res.data.wallet_balance));
+          setWalletBalanceUSD(Number(res.data.wallet_balance_usd));
+          setLiveRate(Number(res.data.live_usd_vnd_rate) || 25450);
+        }
+      } catch (err) {
+        console.warn('Không thể tải số dư ví:', err);
+      }
+    };
+    fetchWallet();
   }, [isOpen, initialPaymentData, booking]);
+
+  const handlePayWithWallet = async () => {
+    const targetId = paymentData?.booking_id || booking?.id;
+    if (!targetId) return;
+
+    setPayingWithWallet(true);
+    try {
+      await payBookingWithWallet(targetId);
+      toast.success('🎉 Đã trừ ví và thanh toán đơn tour thành công!');
+      setIsAutoConfirmed(true);
+      if (onPaymentConfirmed) onPaymentConfirmed();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Thanh toán bằng ví thất bại.');
+    } finally {
+      setPayingWithWallet(false);
+    }
+  };
 
   // Realtime Auto-polling: Kiểm tra trạng thái đơn hàng mỗi 3 giây khi modal đang mở
   useEffect(() => {
@@ -113,6 +155,11 @@ export default function BookingPaymentModal({
   };
 
   const formattedAmount = Number(paymentData?.total_amount || 0).toLocaleString('vi-VN') + ' đ';
+  const bookingAmount = Number(paymentData?.total_amount || 0);
+  const bookingAmountUSD = (bookingAmount / (liveRate || 25450)).toFixed(2);
+  const hasEnoughBalance = walletBalance >= bookingAmount;
+  const missingAmount = Math.max(0, bookingAmount - walletBalance);
+  const missingUSD = (missingAmount / (liveRate || 25450)).toFixed(2);
 
   return (
     <div style={{
@@ -295,7 +342,195 @@ export default function BookingPaymentModal({
               </div>
             </div>
 
-            {/* Split Grid */}
+            {/* Phương thức thanh toán Tabs */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '8px',
+              padding: '6px',
+              backgroundColor: '#f1f5f9',
+              borderRadius: '12px',
+              marginBottom: '20px'
+            }}>
+              <button
+                type="button"
+                onClick={() => setSelectedMethod('wallet')}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  fontWeight: 700,
+                  fontSize: '14px',
+                  backgroundColor: selectedMethod === 'wallet' ? '#ffffff' : 'transparent',
+                  color: selectedMethod === 'wallet' ? '#0284c7' : '#64748b',
+                  boxShadow: selectedMethod === 'wallet' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none',
+                  transition: 'all 0.2s'
+                }}
+              >
+                <Wallet size={18} />
+                <span>Ví Vietual (1-Click)</span>
+                <span style={{ fontSize: '10px', background: '#dbeafe', color: '#1e40af', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>Khuyên dùng</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedMethod('vietqr')}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  fontWeight: 700,
+                  fontSize: '14px',
+                  backgroundColor: selectedMethod === 'vietqr' ? '#ffffff' : 'transparent',
+                  color: selectedMethod === 'vietqr' ? '#0284c7' : '#64748b',
+                  boxShadow: selectedMethod === 'vietqr' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none',
+                  transition: 'all 0.2s'
+                }}
+              >
+                <QrCode size={18} />
+                <span>Chuyển khoản VietQR</span>
+              </button>
+            </div>
+
+            {selectedMethod === 'wallet' ? (
+              /* TAB 1: THANH TOÁN BẰNG VÍ ĐIỆN TỬ */
+              <div style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '16px',
+                padding: '24px',
+                marginBottom: '10px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', paddingBottom: '16px', borderBottom: '1px solid #e2e8f0' }}>
+                  <div>
+                    <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>TỔNG TIỀN ĐƠN TOUR</div>
+                    <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a' }}>
+                      {formattedAmount}
+                      <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 600, marginLeft: '8px' }}>
+                        (~${bookingAmountUSD} USD)
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>SỐ DƯ VÍ CỦA BẠN</div>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: hasEnoughBalance ? '#059669' : '#dc2626' }}>
+                      {walletBalance.toLocaleString('vi-VN')} ₫
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>
+                      ~${walletBalanceUSD.toFixed(2)} USD
+                    </div>
+                  </div>
+                </div>
+
+                {hasEnoughBalance ? (
+                  <div>
+                    <div style={{
+                      backgroundColor: '#ecfdf5',
+                      border: '1px solid #a7f3d0',
+                      borderRadius: '10px',
+                      padding: '12px 16px',
+                      color: '#065f46',
+                      fontSize: '13px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '20px'
+                    }}>
+                      <CheckCircle2 size={18} color="#059669" />
+                      <span>Số dư ví của bạn hoàn toàn đủ để thanh toán ngay lập tức (1-Click) mà không cần chuyển khoản ngân hàng.</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={payingWithWallet}
+                      onClick={handlePayWithWallet}
+                      style={{
+                        width: '100%',
+                        padding: '14px',
+                        backgroundColor: '#0284c7',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '12px',
+                        fontSize: '16px',
+                        fontWeight: 800,
+                        cursor: payingWithWallet ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      {payingWithWallet ? (
+                        <>
+                          <RefreshCw size={20} className="animate-spin" /> Đang trừ ví & xác nhận đơn...
+                        </>
+                      ) : (
+                        <>
+                          <Zap size={20} /> Thanh toán ngay {formattedAmount} bằng Ví
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{
+                      backgroundColor: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      borderRadius: '10px',
+                      padding: '14px 16px',
+                      color: '#92400e',
+                      fontSize: '13px',
+                      marginBottom: '20px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '4px' }}>
+                        <AlertCircle size={18} color="#d97706" />
+                        <span>Số dư ví chưa đủ để thanh toán</span>
+                      </div>
+                      <p style={{ margin: 0, lineHeight: 1.5 }}>
+                        Ví hiện có <strong>{walletBalance.toLocaleString('vi-VN')} ₫</strong>, còn thiếu <strong>{missingAmount.toLocaleString('vi-VN')} ₫ (~${missingUSD} USD)</strong>. Nạp tiền ngay bằng Thẻ quốc tế Visa/Mastercard (tự động 1.5s) hoặc VietQR nội địa!
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsDepositModalOpen(true)}
+                      style={{
+                        width: '100%',
+                        padding: '14px',
+                        backgroundColor: '#16a34a',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '12px',
+                        fontSize: '15px',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        boxShadow: '0 4px 14px rgba(22, 163, 74, 0.35)',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      <Plus size={18} /> Nạp thêm {missingAmount.toLocaleString('vi-VN')} ₫ vào Ví ngay
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* TAB 2: CHUYỂN KHOẢN VIETQR TRUYỀN THỐNG */
+              <div>
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'minmax(280px, 320px) 1fr',
@@ -570,7 +805,25 @@ export default function BookingPaymentModal({
             </div>
           </div>
         )}
+          </div>
+        )}
       </div>
+
+      {/* Popup Nạp tiền nhanh vào Ví */}
+      <WalletDepositModal
+        isOpen={isDepositModalOpen}
+        onClose={() => setIsDepositModalOpen(false)}
+        liveRate={liveRate}
+        onSuccess={() => {
+          // Khi nạp tiền thành công, tải lại số dư ví ngay lập tức
+          getMyWalletBalance().then((res) => {
+            if (res?.data) {
+              setWalletBalance(Number(res.data.wallet_balance));
+              setWalletBalanceUSD(Number(res.data.wallet_balance_usd));
+            }
+          });
+        }}
+      />
     </div>
   );
 }

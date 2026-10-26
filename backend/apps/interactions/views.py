@@ -1168,6 +1168,79 @@ class BookingCreateWithWalletView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
+class BookingPayWithWalletView(APIView):
+    """
+    API POST /api/bookings/<int:pk>/pay-with-wallet/
+    Thanh toán đơn đặt tour đã tạo sẵn (PENDING / AWAITING_PAYMENT) bằng số dư Ví điện tử.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking.objects.select_related('tour_departure__tour_detail__service'), pk=pk)
+
+        # Chỉ người đặt đơn hoặc admin mới có quyền thanh toán
+        if booking.user_id != request.user.id and getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền thanh toán đơn hàng này."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "error",
+                "message": "Đơn hàng này đã được thanh toán trước đó."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.status == BookingStatus.CANCELLED:
+            return Response({
+                "status": "error",
+                "message": "Đơn hàng này đã bị hủy, không thể thanh toán."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        user_locked = User.objects.select_for_update().get(pk=request.user.pk)
+
+        if user_locked.wallet_balance < booking.total_amount:
+            missing_amount = booking.total_amount - user_locked.wallet_balance
+            return Response({
+                "status": "insufficient_balance",
+                "message": f"Số dư Ví không đủ ({int(user_locked.wallet_balance):,} ₫ / cần {int(booking.total_amount):,} ₫).",
+                "data": {
+                    "current_balance": user_locked.wallet_balance,
+                    "required_amount": booking.total_amount,
+                    "missing_amount": missing_amount
+                }
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Trừ tiền ví
+        user_locked.wallet_balance -= booking.total_amount
+        user_locked.save(update_fields=['wallet_balance'])
+
+        now = timezone.now()
+        booking.status = BookingStatus.CONFIRMED
+        booking.paid_at = now
+        booking.customer_transferred_at = now
+        booking.payout_status = PayoutStatus.ELIGIBLE
+        booking.save(update_fields=['status', 'paid_at', 'customer_transferred_at', 'payout_status'])
+
+        tour_title = booking.tour_departure.tour_detail.service.title
+        WalletTransaction.objects.create(
+            user=user_locked,
+            amount=-booking.total_amount,
+            balance_after=user_locked.wallet_balance,
+            tx_type=WalletTransactionType.TOUR_PAYMENT,
+            description=f"Thanh toán tour '{tour_title}' (Đơn #{booking.id})",
+            booking=booking
+        )
+
+        return Response({
+            "status": "success",
+            "message": f"Thanh toán đơn tour #{booking.id} bằng Ví thành công!",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+
 class AdminPayoutToWalletView(APIView):
     """
     API POST /api/admin/bookings/<int:booking_id>/payout-to-wallet/

@@ -13,6 +13,15 @@ import {
   refundBooking,
   batchPayoutProvider 
 } from '../api/bookings';
+import { 
+  getDepositRequests, 
+  adminApproveDeposit, 
+  adminRejectDeposit,
+  adminPayoutToWallet, 
+  getWithdrawalRequests, 
+  adminCompleteWithdrawal, 
+  adminRejectWithdrawal 
+} from '../api/wallet';
 import BookingBillModal from './BookingBillModal';
 
 export default function AdminBookingEscrowManagement() {
@@ -128,12 +137,108 @@ export default function AdminBookingEscrowManagement() {
     }
   };
 
+  // Section Navigation Tabs
+  const [activeSection, setActiveSection] = useState('bookings'); // 'bookings' | 'deposits' | 'withdrawals'
+  const [deposits, setDeposits] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [depositsLoading, setDepositsLoading] = useState(false);
+  const [withdrawalsLoading, setWithdrawalsLoading] = useState(false);
+
+  const fetchDeposits = async () => {
+    try {
+      setDepositsLoading(true);
+      const res = await getDepositRequests();
+      setDeposits(res.data || []);
+    } catch (err) {
+      toast.error('Không thể tải danh sách nạp tiền.');
+    } finally {
+      setDepositsLoading(false);
+    }
+  };
+
+  const fetchWithdrawals = async () => {
+    try {
+      setWithdrawalsLoading(true);
+      const res = await getWithdrawalRequests();
+      setWithdrawals(res.data || []);
+    } catch (err) {
+      toast.error('Không thể tải danh sách rút tiền.');
+    } finally {
+      setWithdrawalsLoading(false);
+    }
+  };
+
+  const handleApproveDeposit = async (id) => {
+    try {
+      setActionLoading(true);
+      const res = await adminApproveDeposit(id);
+      toast.success(res.message || 'Duyệt nạp tiền thành công! Tiền đã cộng vào ví khách.');
+      fetchDeposits();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Duyệt nạp tiền thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectDeposit = async (id) => {
+    const reason = window.prompt('Nhập lý do từ chối nạp tiền:', 'Không nhận được tiền chuyển khoản tương ứng trên sao kê ngân hàng.');
+    if (!reason) return;
+    try {
+      setActionLoading(true);
+      const res = await adminRejectDeposit(id, { reason });
+      toast.success(res.message || 'Đã từ chối lệnh nạp tiền.');
+      fetchDeposits();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Từ chối thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCompleteWithdrawal = async (id) => {
+    const admin_note = window.prompt('Nhập mã giao dịch chuyển khoản ngân hàng:', 'Mã FT MB Bank...');
+    try {
+      setActionLoading(true);
+      const res = await adminCompleteWithdrawal(id, { admin_note });
+      toast.success(res.message || 'Đã xác nhận chuyển khoản cho Provider thành công!');
+      fetchWithdrawals();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Xác nhận thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectWithdrawal = async (id) => {
+    const reason = window.prompt('Nhập lý do từ chối rút tiền (tiền sẽ hoàn lại vào ví Provider):', 'Thông tin số tài khoản không chính xác.');
+    if (!reason) return;
+    try {
+      setActionLoading(true);
+      const res = await adminRejectWithdrawal(id, { reason });
+      toast.success(res.message || 'Đã từ chối và hoàn tiền về Ví của Provider.');
+      fetchWithdrawals();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Từ chối thất bại.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection === 'deposits') {
+      fetchDeposits();
+    } else if (activeSection === 'withdrawals') {
+      fetchWithdrawals();
+    }
+  }, [activeSection]);
+
   const handleExecutePayout = async () => {
     if (!payoutTarget) return;
     try {
       setActionLoading(true);
-      const res = await payoutBooking(payoutTarget.id);
-      toast.success(res.message || `Đã hoàn tất giải ngân cho đối tác!`);
+      const res = await adminPayoutToWallet(payoutTarget.id);
+      toast.success(res.message || `Đã giải ngân tiền vào Ví của Provider thành công!`);
       setPayoutTarget(null);
       await fetchBookings(page);
     } catch (err) {
@@ -202,7 +307,11 @@ export default function AdminBookingEscrowManagement() {
         </div>
 
         <button
-          onClick={() => fetchBookings(page)}
+          onClick={() => {
+            if (activeSection === 'bookings') fetchBookings(page);
+            else if (activeSection === 'deposits') fetchDeposits();
+            else if (activeSection === 'withdrawals') fetchWithdrawals();
+          }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -218,11 +327,92 @@ export default function AdminBookingEscrowManagement() {
             boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
           }}
         >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={15} className={(loading || depositsLoading || withdrawalsLoading) ? 'animate-spin' : ''} />
           Làm mới
         </button>
       </div>
 
+      {/* 3 Main Admin Sections: Bookings Escrow, Deposits, Withdrawals */}
+      <div style={{
+        display: 'flex',
+        gap: '10px',
+        borderBottom: '2px solid #e2e8f0',
+        paddingBottom: '8px',
+        flexWrap: 'wrap'
+      }}>
+        <button
+          type="button"
+          onClick={() => setActiveSection('bookings')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '14px',
+            backgroundColor: activeSection === 'bookings' ? '#0284c7' : '#f1f5f9',
+            color: activeSection === 'bookings' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            boxShadow: activeSection === 'bookings' ? '0 2px 6px rgba(2, 132, 199, 0.3)' : 'none'
+          }}
+        >
+          <Receipt size={17} />
+          <span>Đơn Tour & Ký Quỹ Escrow</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('deposits')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '14px',
+            backgroundColor: activeSection === 'deposits' ? '#0284c7' : '#f1f5f9',
+            color: activeSection === 'deposits' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            boxShadow: activeSection === 'deposits' ? '0 2px 6px rgba(2, 132, 199, 0.3)' : 'none'
+          }}
+        >
+          <Wallet size={17} />
+          <span>Duyệt Nạp Tiền Ví Khách Hàng</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('withdrawals')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '14px',
+            backgroundColor: activeSection === 'withdrawals' ? '#0284c7' : '#f1f5f9',
+            color: activeSection === 'withdrawals' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            boxShadow: activeSection === 'withdrawals' ? '0 2px 6px rgba(2, 132, 199, 0.3)' : 'none'
+          }}
+        >
+          <Building2 size={17} />
+          <span>Duyệt Rút Tiền Provider</span>
+        </button>
+      </div>
+
+      {/* SECTION 1: QUẢN LÝ ĐƠN TOUR & ESCROW */}
+      {activeSection === 'bookings' && (
+        <>
       {/* METRIC CARDS */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
         {/* Card 1: Chờ xác nhận */}
@@ -714,6 +904,294 @@ export default function AdminBookingEscrowManagement() {
           </div>
         )}
       </div>
+        </>
+      )}
+
+      {/* SECTION 2: DUYỆT NẠP TIỀN KHÁCH HÀNG */}
+      {activeSection === 'deposits' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Summary Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TỔNG LỆNH NẠP</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{deposits.length}</div>
+            </div>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #fde68a' }}>
+              <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ DUYỆT (VIETQR)</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
+                {deposits.filter(d => d.status === 'pending').length}
+              </div>
+            </div>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #bbf7d0' }}>
+              <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ NẠP THÀNH CÔNG</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
+                {deposits.filter(d => d.status === 'approved').length}
+              </div>
+            </div>
+          </div>
+
+          {/* Deposits Table */}
+          <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Lệnh Nạp Tiền</h3>
+              <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Hỗ trợ Thẻ quốc tế Visa/Mastercard & Chuyển khoản VietQR</span>
+            </div>
+
+            {depositsLoading ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
+                <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', display: 'block' }} />
+                Đang tải dữ liệu nạp tiền...
+              </div>
+            ) : deposits.length === 0 ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                Chưa có yêu cầu nạp tiền nào.
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '12px 16px' }}>Mã nạp</th>
+                    <th style={{ padding: '12px 16px' }}>Khách hàng</th>
+                    <th style={{ padding: '12px 16px' }}>Số tiền (VNĐ / USD)</th>
+                    <th style={{ padding: '12px 16px' }}>Kênh nạp</th>
+                    <th style={{ padding: '12px 16px' }}>Nội dung chuyển khoản</th>
+                    <th style={{ padding: '12px 16px' }}>Trạng thái</th>
+                    <th style={{ padding: '12px 16px' }}>Thời gian</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Thao tác Admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deposits.map((d) => (
+                    <tr key={d.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 700 }}>#{d.id}</td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{d.user_name}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{d.user_email}</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <div style={{ fontWeight: 800, color: '#16a34a' }}>{Number(d.amount).toLocaleString('vi-VN')} ₫</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>~${d.amount_usd} USD</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          backgroundColor: d.channel === 'stripe_card' ? '#ede9fe' : '#e0f2fe',
+                          color: d.channel === 'stripe_card' ? '#6d28d9' : '#0369a1'
+                        }}>
+                          {d.channel_display}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#b45309' }}>
+                        {d.transfer_memo || d.stripe_payment_id || '---'}
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          backgroundColor: d.status === 'approved' ? '#dcfce7' : d.status === 'pending' ? '#fef3c7' : '#fee2e2',
+                          color: d.status === 'approved' ? '#166534' : d.status === 'pending' ? '#b45309' : '#991b1b'
+                        }}>
+                          {d.status_display}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#64748b', fontSize: '0.78rem' }}>
+                        {new Date(d.created_at).toLocaleString('vi-VN')}
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                        {d.status === 'pending' ? (
+                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              onClick={() => handleApproveDeposit(d.id)}
+                              style={{
+                                padding: '6px 12px',
+                                backgroundColor: '#16a34a',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <Check size={14} /> Duyệt nạp tiền
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              onClick={() => handleRejectDeposit(d.id)}
+                              style={{
+                                padding: '6px 10px',
+                                backgroundColor: '#fee2e2',
+                                color: '#dc2626',
+                                border: '1px solid #fecaca',
+                                borderRadius: '6px',
+                                fontWeight: 600,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Đã xử lý</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 3: DUYỆT RÚT TIỀN PROVIDER */}
+      {activeSection === 'withdrawals' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Summary Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TỔNG LỆNH RÚT</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{withdrawals.length}</div>
+            </div>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #fde68a' }}>
+              <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ CHUYỂN KHOẢN</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
+                {withdrawals.filter(w => w.status === 'pending').length}
+              </div>
+            </div>
+            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #bbf7d0' }}>
+              <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ CHUYỂN KHOẢN THÀNH CÔNG</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
+                {withdrawals.filter(w => w.status === 'completed').length}
+              </div>
+            </div>
+          </div>
+
+          {/* Withdrawals Table */}
+          <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Yêu cầu Rút tiền</h3>
+              <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Admin chuyển khoản theo thông tin ngân hàng rồi bấm xác nhận</span>
+            </div>
+
+            {withdrawalsLoading ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
+                <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', display: 'block' }} />
+                Đang tải dữ liệu rút tiền...
+              </div>
+            ) : withdrawals.length === 0 ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                Chưa có yêu cầu rút tiền nào.
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '12px 16px' }}>Mã rút</th>
+                    <th style={{ padding: '12px 16px' }}>Nhà cung cấp (Provider)</th>
+                    <th style={{ padding: '12px 16px' }}>Số tiền rút</th>
+                    <th style={{ padding: '12px 16px' }}>Ngân hàng nhận</th>
+                    <th style={{ padding: '12px 16px' }}>Số tài khoản</th>
+                    <th style={{ padding: '12px 16px' }}>Chủ tài khoản</th>
+                    <th style={{ padding: '12px 16px' }}>Trạng thái</th>
+                    <th style={{ padding: '12px 16px' }}>Thời gian</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Thao tác Admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {withdrawals.map((w) => (
+                    <tr key={w.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 700 }}>#{w.id}</td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{w.provider_name}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{w.provider_email}</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <strong style={{ color: '#dc2626', fontSize: '1rem' }}>{Number(w.amount).toLocaleString('vi-VN')} ₫</strong>
+                      </td>
+                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0369a1' }}>{w.bank_code}</td>
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700 }}>{w.bank_account_no}</td>
+                      <td style={{ padding: '12px 16px', fontWeight: 600 }}>{w.bank_account_holder}</td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          backgroundColor: w.status === 'completed' ? '#dcfce7' : w.status === 'pending' ? '#fef3c7' : '#fee2e2',
+                          color: w.status === 'completed' ? '#166534' : w.status === 'pending' ? '#b45309' : '#991b1b'
+                        }}>
+                          {w.status_display}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: '#64748b', fontSize: '0.78rem' }}>
+                        {new Date(w.created_at).toLocaleString('vi-VN')}
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                        {w.status === 'pending' ? (
+                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              onClick={() => handleCompleteWithdrawal(w.id)}
+                              style={{
+                                padding: '6px 12px',
+                                backgroundColor: '#0284c7',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <Check size={14} /> Đã chuyển khoản
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionLoading}
+                              onClick={() => handleRejectWithdrawal(w.id)}
+                              style={{
+                                padding: '6px 10px',
+                                backgroundColor: '#fee2e2',
+                                color: '#dc2626',
+                                border: '1px solid #fecaca',
+                                borderRadius: '6px',
+                                fontWeight: 600,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Đã hoàn tất</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODAL 1: GIẢI NGÂN CHO ĐỐI TÁC (PAYOUT) */}
       {payoutTarget && (

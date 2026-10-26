@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { 
   Users, Calendar, CreditCard, DollarSign, Wallet, ShieldCheck, 
   CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
-  AlertCircle, ChevronRight, User, MapPin 
+  AlertCircle, ChevronRight, User, MapPin, ArrowDownToLine, X, Check
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderBookings } from '../api/bookings';
+import { getMyWalletBalance, createWithdrawal, getWithdrawalRequests } from '../api/wallet';
 import BookingBillModal from './BookingBillModal';
 
 export default function ProviderBookingManagement({ providerProfile }) {
@@ -25,6 +26,59 @@ export default function ProviderBookingManagement({ providerProfile }) {
   // Bill preview modal
   const [selectedBillBooking, setSelectedBillBooking] = useState(null);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
+
+  // Ví Doanh thu & Rút tiền
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletBalanceUSD, setWalletBalanceUSD] = useState(0);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [withdrawLoading, setWithdrawLoading] = useState(false);
+  const [withdrawals, setWithdrawals] = useState([]);
+
+  const fetchWallet = async () => {
+    try {
+      const res = await getMyWalletBalance();
+      if (res?.data) {
+        setWalletBalance(Number(res.data.wallet_balance));
+        setWalletBalanceUSD(Number(res.data.wallet_balance_usd));
+      }
+      const wRes = await getWithdrawalRequests();
+      setWithdrawals(wRes.data || []);
+    } catch (err) {
+      console.warn('Không thể tải ví provider:', err);
+    }
+  };
+
+  const handleWithdraw = async (e) => {
+    e.preventDefault();
+    const amountNum = Number(withdrawAmount);
+    if (!amountNum || amountNum < 50000) {
+      toast.error('Số tiền rút tối thiểu là 50.000 ₫');
+      return;
+    }
+    if (amountNum > walletBalance) {
+      toast.error('Số dư ví không đủ để rút số tiền này.');
+      return;
+    }
+
+    try {
+      setWithdrawLoading(true);
+      const res = await createWithdrawal({
+        amount: amountNum,
+        bank_code: providerProfile?.bank_code || 'MB',
+        bank_account_no: providerProfile?.bank_account_no || '0358967246',
+        bank_account_holder: providerProfile?.bank_account_holder || providerProfile?.business_name || 'LE DUC TRI'
+      });
+      toast.success(res.message || 'Tạo yêu cầu rút tiền thành công!');
+      setIsWithdrawModalOpen(false);
+      setWithdrawAmount('');
+      fetchWallet();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Có lỗi xảy ra khi tạo yêu cầu rút tiền.');
+    } finally {
+      setWithdrawLoading(false);
+    }
+  };
 
   const fetchBookings = async () => {
     try {
@@ -48,6 +102,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
 
   useEffect(() => {
     fetchBookings();
+    fetchWallet();
   }, [statusFilter, departureDateFilter]);
 
   const formatVND = (val) => {
@@ -67,6 +122,70 @@ export default function ProviderBookingManagement({ providerProfile }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      {/* VÍ DOANH THU & RÚT TIỀN BANNER */}
+      <div style={{
+        background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+        borderRadius: '16px',
+        padding: '20px 24px',
+        color: '#ffffff',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '16px',
+        boxShadow: '0 4px 15px rgba(15, 23, 42, 0.15)'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{
+            width: '48px',
+            height: '48px',
+            borderRadius: '12px',
+            background: 'linear-gradient(135deg, #0284c7 0%, #059669 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff'
+          }}>
+            <Wallet size={24} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.8rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>
+              Số Dư Ví Doanh Thu Khả Dụng
+            </div>
+            <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#38bdf8', lineHeight: 1.2 }}>
+              {walletBalance.toLocaleString('vi-VN')} ₫
+              <span style={{ fontSize: '0.9rem', color: '#94a3b8', fontWeight: 600, marginLeft: '8px' }}>
+                (~${walletBalanceUSD.toFixed(2)} USD)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={() => setIsWithdrawModalOpen(true)}
+            style={{
+              padding: '10px 20px',
+              backgroundColor: '#0284c7',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '10px',
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 12px rgba(2, 132, 199, 0.4)'
+            }}
+          >
+            <ArrowDownToLine size={18} />
+            <span>Rút tiền về tài khoản ngân hàng</span>
+          </button>
+        </div>
+      </div>
+
       {/* FINANCIAL STATS CARDS */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
         {/* Card 1: Doanh thu thực nhận sau 10% hoa hồng */}
@@ -455,6 +574,198 @@ export default function ProviderBookingManagement({ providerProfile }) {
         booking={selectedBillBooking}
         onClose={() => setIsBillModalOpen(false)}
       />
+
+      {/* Withdrawal Modal */}
+      {isWithdrawModalOpen && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.65)',
+          backdropFilter: 'blur(6px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '16px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '500px',
+            overflow: 'hidden',
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '18px 24px',
+              borderBottom: '1px solid #f1f5f9',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: '#f8fafc'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ArrowDownToLine size={20} color="#0284c7" />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
+                  Yêu Cầu Rút Tiền Về Ngân Hàng
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsWithdrawModalOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleWithdraw} style={{ padding: '24px' }}>
+              {/* Balance Box */}
+              <div style={{
+                backgroundColor: '#eff6ff',
+                borderRadius: '12px',
+                padding: '14px 18px',
+                marginBottom: '20px',
+                border: '1px solid #bfdbfe'
+              }}>
+                <div style={{ fontSize: '0.8rem', color: '#1e40af', fontWeight: 600 }}>SỐ DƯ KHẢ DỤNG CÓ THỂ RÚT</div>
+                <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>
+                  {walletBalance.toLocaleString('vi-VN')} ₫
+                  <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600, marginLeft: '8px' }}>
+                    (~${walletBalanceUSD.toFixed(2)} USD)
+                  </span>
+                </div>
+              </div>
+
+              {/* Bank Account Info Box */}
+              <div style={{
+                backgroundColor: '#f8fafc',
+                borderRadius: '12px',
+                padding: '14px 16px',
+                marginBottom: '20px',
+                border: '1px solid #e2e8f0',
+                fontSize: '0.85rem'
+              }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '8px' }}>
+                  Tài khoản nhận tiền thụ hưởng
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ color: '#64748b' }}>Ngân hàng:</span>
+                  <strong style={{ color: '#0f172a' }}>{providerProfile?.bank_code || 'MB Bank'}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ color: '#64748b' }}>Số tài khoản:</span>
+                  <strong style={{ color: '#0284c7', fontFamily: 'monospace', fontSize: '0.95rem' }}>
+                    {providerProfile?.bank_account_no || '0358967246'}
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: '#64748b' }}>Chủ tài khoản:</span>
+                  <strong style={{ color: '#0f172a' }}>
+                    {providerProfile?.bank_account_holder || providerProfile?.business_name || 'LE DUC TRI'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Amount Input */}
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                  Số tiền muốn rút (VNĐ):
+                </label>
+                <input
+                  type="number"
+                  placeholder="Nhập số tiền (tối thiểu 50.000 ₫)..."
+                  value={withdrawAmount}
+                  onChange={(e) => setWithdrawAmount(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '1rem',
+                    fontWeight: 700
+                  }}
+                />
+
+                {/* Quick Presets */}
+                <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
+                  {[200000, 500000, 1000000].map(amt => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setWithdrawAmount(String(amt))}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #e2e8f0',
+                        backgroundColor: '#fff',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {amt.toLocaleString('vi-VN')} ₫
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setWithdrawAmount(String(walletBalance))}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #bfdbfe',
+                      backgroundColor: '#eff6ff',
+                      color: '#0284c7',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Rút toàn bộ ({walletBalance.toLocaleString('vi-VN')} ₫)
+                  </button>
+                </div>
+              </div>
+
+              {/* Buttons */}
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsWithdrawModalOpen(false)}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#fff',
+                    color: '#64748b',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={withdrawLoading || !withdrawAmount || Number(withdrawAmount) <= 0}
+                  style={{
+                    padding: '10px 22px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#0284c7',
+                    color: '#fff',
+                    fontWeight: 700,
+                    cursor: withdrawLoading ? 'not-allowed' : 'pointer',
+                    boxShadow: '0 2px 8px rgba(2, 132, 199, 0.35)'
+                  }}
+                >
+                  {withdrawLoading ? 'Đang gửi yêu cầu...' : 'Xác nhận tạo lệnh rút'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

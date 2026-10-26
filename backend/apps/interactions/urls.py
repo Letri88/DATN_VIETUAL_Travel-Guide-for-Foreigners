@@ -18,6 +18,7 @@ from apps.interactions.views import (
     AdminDepositApproveView,
     AdminDepositRejectView,
     BookingCreateWithWalletView,
+    BookingPayWithWalletView,
     AdminPayoutToWalletView,
     ProviderWithdrawalCreateView,
     WithdrawalRequestListView,
@@ -62,6 +63,7 @@ urlpatterns = [
 
     # Thanh toán tour 1-click bằng Ví điện tử
     path('bookings/create-with-wallet/', BookingCreateWithWalletView.as_view(), name='booking_create_with_wallet'),
+    path('bookings/<int:pk>/pay-with-wallet/', BookingPayWithWalletView.as_view(), name='booking_pay_with_wallet'),
     path('admin/bookings/<int:booking_id>/payout-to-wallet/', AdminPayoutToWalletView.as_view(), name='admin_payout_to_wallet'),
 
     # Provider Rút tiền về Ngân hàng & Admin duyệt chuyển khoản

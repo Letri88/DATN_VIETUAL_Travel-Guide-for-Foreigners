@@ -5,6 +5,7 @@ import { ShieldAlert, Bot, Moon, Sun, User as UserIcon, LogIn, LogOut, Receipt }
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import WalletWidget from './WalletWidget';
 
 export default function Navbar({ onOpenEmergency }) {
   const { t } = useTranslation();
@@ -90,6 +91,8 @@ export default function Navbar({ onOpenEmergency }) {
 
           {isAuthenticated ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <WalletWidget user={user} />
+
               <Link
                 to={user?.role === 'provider' ? '/provider/dashboard' : '/profile'}
                 className="btn btn-outline"
