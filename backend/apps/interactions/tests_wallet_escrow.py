@@ -123,7 +123,7 @@ class WalletEscrowTests(APITestCase):
         deposit = DepositRequest.objects.get(user=self.tourist_user)
         self.assertEqual(deposit.status, DepositStatus.APPROVED)
         self.assertEqual(deposit.channel, DepositChannel.STRIPE_CARD)
-        self.assertTrue(deposit.stripe_payment_id.startswith('ch_test_'))
+        self.assertTrue(deposit.stripe_payment_id.startswith('pi_') or deposit.stripe_payment_id.startswith('ch_'))
 
         tx = WalletTransaction.objects.get(user=self.tourist_user)
         self.assertEqual(tx.tx_type, WalletTransactionType.DEPOSIT)

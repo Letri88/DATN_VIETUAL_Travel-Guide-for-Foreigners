@@ -176,14 +176,14 @@ class DepositRequestSerializer(serializers.ModelSerializer):
         return {
             'bank_code': getattr(settings, 'PLATFORM_BANK_CODE', 'MB'),
             'bank_account_no': getattr(settings, 'PLATFORM_BANK_ACCOUNT_NO', '0358967246'),
-            'bank_account_holder': getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE DUC TRI'),
+            'bank_account_holder': getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE VAN TRI'),
         }
 
     def get_qr_url(self, obj):
         if obj.channel == 'vietqr_bank' and obj.status == 'pending':
             bank_code = getattr(settings, 'PLATFORM_BANK_CODE', 'MB')
             acc_no = getattr(settings, 'PLATFORM_BANK_ACCOUNT_NO', '0358967246')
-            acc_name = getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE DUC TRI')
+            acc_name = getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE VAN TRI')
             memo = obj.transfer_memo or f"VIETUAL NAP {obj.id}"
             encoded_memo = urllib.parse.quote(memo)
             encoded_name = urllib.parse.quote(acc_name)

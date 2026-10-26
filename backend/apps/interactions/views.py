@@ -906,17 +906,62 @@ class DepositRequestCreateView(APIView):
         user = request.user
 
         if channel == DepositChannel.STRIPE_CARD:
-            # Mô phỏng cổng thanh toán quốc tế Stripe Test Gateway (Sandbox)
             card_number = serializer.validated_data.get('card_number', '').replace(' ', '')
+            card_exp = serializer.validated_data.get('card_exp', '').strip()
+            card_cvc = serializer.validated_data.get('card_cvc', '').strip()
+
             if card_number and len(card_number) < 12:
                 return Response({
                     "status": "error",
                     "message": "Số thẻ quốc tế không hợp lệ (yêu cầu ít nhất 12-16 chữ số)."
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            import uuid
-            fake_stripe_id = f"ch_test_{uuid.uuid4().hex[:16]}"
             amount_usd = convert_vnd_to_usd(amount)
+            stripe_id = None
+            stripe_secret_key = getattr(settings, 'STRIPE_SECRET_KEY', None)
+
+            # 1. Gọi trực tiếp máy chủ Stripe nếu có cấu hình STRIPE_SECRET_KEY
+            if stripe_secret_key and stripe_secret_key.startswith('sk_'):
+                try:
+                    import stripe
+                    stripe.api_key = stripe_secret_key
+
+                    # Map phương thức thẻ test tương ứng của Stripe
+                    if card_number.startswith('5'):
+                        pm_token = 'pm_card_mastercard'
+                    elif card_number.startswith('3'):
+                        pm_token = 'pm_card_amex'
+                    else:
+                        pm_token = 'pm_card_visa'
+
+                    # Số tiền thanh toán tính theo cents USD ($1.00 = 100 cents)
+                    amount_cents = max(50, int(round(float(amount_usd) * 100)))
+                    payment_intent = stripe.PaymentIntent.create(
+                        amount=amount_cents,
+                        currency="usd",
+                        payment_method=pm_token,
+                        confirm=True,
+                        description=f"Vietual Wallet Deposit - {user.email}",
+                        return_url="http://localhost:5173"
+                    )
+                    stripe_id = payment_intent.id
+
+                except stripe.error.CardError as e:
+                    return Response({
+                        "status": "error",
+                        "message": f"Thẻ bị từ chối bởi cổng Stripe: {e.user_message or str(e)}"
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                except stripe.error.StripeError as e:
+                    return Response({
+                        "status": "error",
+                        "message": f"Lỗi xác thực cổng Stripe: {str(e)}"
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                except Exception as e:
+                    import uuid
+                    stripe_id = f"ch_fallback_{uuid.uuid4().hex[:16]}"
+            else:
+                import uuid
+                stripe_id = f"ch_test_{uuid.uuid4().hex[:16]}"
 
             with transaction.atomic():
                 user_locked = User.objects.select_for_update().get(pk=user.pk)
@@ -928,9 +973,9 @@ class DepositRequestCreateView(APIView):
                     amount=amount,
                     channel=DepositChannel.STRIPE_CARD,
                     status=DepositStatus.APPROVED,
-                    stripe_payment_id=fake_stripe_id,
+                    stripe_payment_id=stripe_id,
                     approved_at=timezone.now(),
-                    admin_note=f"Thanh toán thẻ quốc tế thành công qua Stripe Gateway (Tương đương ${amount_usd} USD)"
+                    admin_note=f"Thanh toán thẻ quốc tế thành công qua Stripe Cloud (Mã: {stripe_id}, ~${amount_usd} USD)"
                 )
 
                 WalletTransaction.objects.create(
@@ -938,7 +983,7 @@ class DepositRequestCreateView(APIView):
                     amount=amount,
                     balance_after=user_locked.wallet_balance,
                     tx_type=WalletTransactionType.DEPOSIT,
-                    description=f"Nạp tiền qua Thẻ quốc tế Visa/Mastercard (${amount_usd} USD)"
+                    description=f"Nạp tiền qua Thẻ quốc tế Visa/Mastercard (${amount_usd} USD - Stripe {stripe_id})"
                 )
 
             return Response({

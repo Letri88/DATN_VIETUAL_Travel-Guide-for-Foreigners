@@ -228,13 +228,13 @@ export default function WalletDepositModal({ isOpen, onClose, liveRate = 25450, 
                   }}
                 >
                   {successData.deposit.qr_url && (
-                    <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem', width: '100%' }}>
                       <img
                         src={successData.deposit.qr_url}
                         alt="VietQR nạp ví"
-                        style={{ maxWidth: '240px', width: '100%', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                        style={{ maxWidth: '240px', width: '100%', margin: '0 auto', display: 'block', borderRadius: '8px', border: '1px solid #cbd5e1', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}
                       />
-                      <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.35rem' }}>
+                      <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem', textAlign: 'center' }}>
                         Quét mã QR bằng App Ngân hàng MB, Vietcombank, Techcombank...
                       </p>
                     </div>
