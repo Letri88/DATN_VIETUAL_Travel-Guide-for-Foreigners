@@ -10,7 +10,19 @@ from apps.interactions.views import (
     AdminRefundBookingView,
     ProviderBookingListView,
     BankWebhookPaymentView,
-    AdminProviderBatchPayoutView
+    AdminProviderBatchPayoutView,
+    WalletBalanceView,
+    WalletTransactionListView,
+    DepositRequestCreateView,
+    DepositRequestListView,
+    AdminDepositApproveView,
+    AdminDepositRejectView,
+    BookingCreateWithWalletView,
+    AdminPayoutToWalletView,
+    ProviderWithdrawalCreateView,
+    WithdrawalRequestListView,
+    AdminWithdrawalCompleteView,
+    AdminWithdrawalRejectView
 )
 
 app_name = 'interactions'
@@ -37,7 +49,28 @@ urlpatterns = [
 
     # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu
     path('provider/bookings/', ProviderBookingListView.as_view(), name='provider_bookings'),
+
+    # ==============================================================================
+    # HỆ THỐNG VÍ NỘI BỘ & NẠP TIỀN ĐA KÊNH (VIETQR + STRIPE QUỐC TẾ)
+    # ==============================================================================
+    path('wallet/my-balance/', WalletBalanceView.as_view(), name='wallet_my_balance'),
+    path('wallet/transactions/', WalletTransactionListView.as_view(), name='wallet_transactions'),
+    path('wallet/deposit/', DepositRequestCreateView.as_view(), name='wallet_deposit'),
+    path('wallet/deposits/', DepositRequestListView.as_view(), name='wallet_deposits_list'),
+    path('admin/wallet/deposits/<int:pk>/approve/', AdminDepositApproveView.as_view(), name='admin_wallet_deposit_approve'),
+    path('admin/wallet/deposits/<int:pk>/reject/', AdminDepositRejectView.as_view(), name='admin_wallet_deposit_reject'),
+
+    # Thanh toán tour 1-click bằng Ví điện tử
+    path('bookings/create-with-wallet/', BookingCreateWithWalletView.as_view(), name='booking_create_with_wallet'),
+    path('admin/bookings/<int:booking_id>/payout-to-wallet/', AdminPayoutToWalletView.as_view(), name='admin_payout_to_wallet'),
+
+    # Provider Rút tiền về Ngân hàng & Admin duyệt chuyển khoản
+    path('provider/wallet/withdraw/', ProviderWithdrawalCreateView.as_view(), name='provider_wallet_withdraw'),
+    path('wallet/withdrawals/', WithdrawalRequestListView.as_view(), name='wallet_withdrawals_list'),
+    path('admin/wallet/withdrawals/<int:pk>/complete/', AdminWithdrawalCompleteView.as_view(), name='admin_withdrawal_complete'),
+    path('admin/wallet/withdrawals/<int:pk>/reject/', AdminWithdrawalRejectView.as_view(), name='admin_withdrawal_reject'),
 ]
+
 
 
 

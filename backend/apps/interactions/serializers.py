@@ -127,3 +127,143 @@ class BookingPaymentQRSerializer(serializers.Serializer):
     transfer_content = serializers.CharField()
     qr_url = serializers.CharField()
     escrow_notice = serializers.CharField()
+
+
+class WalletTransactionSerializer(serializers.ModelSerializer):
+    """
+    Serializer hiển thị chi tiết biến động số dư Ví.
+    """
+    tx_type_display = serializers.CharField(source='get_tx_type_display', read_only=True)
+    booking_id = serializers.IntegerField(source='booking.id', read_only=True, allow_null=True)
+
+    class Meta:
+        from apps.interactions.models import WalletTransaction
+        model = WalletTransaction
+        fields = [
+            'id',
+            'amount',
+            'balance_after',
+            'tx_type',
+            'tx_type_display',
+            'description',
+            'booking_id',
+            'created_at'
+        ]
+        read_only_fields = fields
+
+
+class DepositRequestSerializer(serializers.ModelSerializer):
+    """
+    Serializer hiển thị yêu cầu nạp tiền vào ví.
+    """
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    user_name = serializers.SerializerMethodField()
+    channel_display = serializers.CharField(source='get_channel_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    amount_usd = serializers.SerializerMethodField()
+    qr_url = serializers.SerializerMethodField()
+    bank_info = serializers.SerializerMethodField()
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'foreigner_profile', None)
+        return (profile.full_name if profile and profile.full_name else '') or obj.user.username or obj.user.email
+
+    def get_amount_usd(self, obj):
+        from apps.interactions.services.exchange_rate import convert_vnd_to_usd
+        return str(convert_vnd_to_usd(obj.amount))
+
+    def get_bank_info(self, obj):
+        return {
+            'bank_code': getattr(settings, 'PLATFORM_BANK_CODE', 'MB'),
+            'bank_account_no': getattr(settings, 'PLATFORM_BANK_ACCOUNT_NO', '0358967246'),
+            'bank_account_holder': getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE DUC TRI'),
+        }
+
+    def get_qr_url(self, obj):
+        if obj.channel == 'vietqr_bank' and obj.status == 'pending':
+            bank_code = getattr(settings, 'PLATFORM_BANK_CODE', 'MB')
+            acc_no = getattr(settings, 'PLATFORM_BANK_ACCOUNT_NO', '0358967246')
+            acc_name = getattr(settings, 'PLATFORM_BANK_ACCOUNT_HOLDER', 'LE DUC TRI')
+            memo = obj.transfer_memo or f"VIETUAL NAP {obj.id}"
+            encoded_memo = urllib.parse.quote(memo)
+            encoded_name = urllib.parse.quote(acc_name)
+            amount_int = int(obj.amount)
+            return f"https://img.vietqr.io/image/{bank_code}-{acc_no}-compact2.png?amount={amount_int}&addInfo={encoded_memo}&accountName={encoded_name}"
+        return None
+
+    class Meta:
+        from apps.interactions.models import DepositRequest
+        model = DepositRequest
+        fields = [
+            'id',
+            'user_email',
+            'user_name',
+            'amount',
+            'amount_usd',
+            'channel',
+            'channel_display',
+            'status',
+            'status_display',
+            'transfer_memo',
+            'stripe_payment_id',
+            'qr_url',
+            'bank_info',
+            'created_at',
+            'approved_at',
+            'admin_note'
+        ]
+        read_only_fields = fields
+
+
+class DepositCreateSerializer(serializers.Serializer):
+    """
+    Serializer nhận yêu cầu nạp tiền (qua Thẻ quốc tế hoặc VietQR).
+    """
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('10000.00'), required=True)
+    channel = serializers.ChoiceField(choices=['stripe_card', 'vietqr_bank'], default='stripe_card')
+    card_number = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    card_exp = serializers.CharField(required=False, allow_blank=True, max_length=10)
+    card_cvc = serializers.CharField(required=False, allow_blank=True, max_length=5)
+
+
+class WithdrawalRequestSerializer(serializers.ModelSerializer):
+    """
+    Serializer hiển thị yêu cầu rút tiền của Provider.
+    """
+    provider_name = serializers.SerializerMethodField()
+    provider_email = serializers.CharField(source='provider.email', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    def get_provider_name(self, obj):
+        provider_profile = getattr(obj.provider, 'provider_profile', None)
+        return (provider_profile.business_name if provider_profile else '') or obj.provider.username
+
+    class Meta:
+        from apps.interactions.models import WithdrawalRequest
+        model = WithdrawalRequest
+        fields = [
+            'id',
+            'provider_name',
+            'provider_email',
+            'amount',
+            'status',
+            'status_display',
+            'bank_code',
+            'bank_account_no',
+            'bank_account_holder',
+            'created_at',
+            'completed_at',
+            'admin_note'
+        ]
+        read_only_fields = fields
+
+
+class WithdrawalCreateSerializer(serializers.Serializer):
+    """
+    Serializer yêu cầu rút tiền về tài khoản ngân hàng.
+    """
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('50000.00'), required=True)
+    bank_code = serializers.CharField(max_length=50, required=True)
+    bank_account_no = serializers.CharField(max_length=50, required=True)
+    bank_account_holder = serializers.CharField(max_length=255, required=True)
+

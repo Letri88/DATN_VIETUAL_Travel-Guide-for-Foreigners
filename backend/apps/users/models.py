@@ -2,6 +2,7 @@
 Mô hình quản lý người dùng và hồ sơ phân quyền (Foreigner / Provider / Admin).
 Hỗ trợ xác thực đa kênh: Email/Password, Google OAuth, Facebook OAuth.
 """
+from decimal import Decimal
 import secrets
 from datetime import timedelta
 from django.contrib.auth.models import AbstractUser
@@ -59,6 +60,12 @@ class User(AbstractUser):
     country_of_origin = models.CharField(max_length=100, blank=True, null=True, verbose_name="Quốc gia xuất xứ")
     avatar = models.ImageField(upload_to='avatars/', blank=True, null=True, verbose_name="Ảnh đại diện")
     bio = models.TextField(blank=True, verbose_name="Tiểu sử")
+    wallet_balance = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Số dư ví điện tử nội bộ (VND)"
+    )
 
     class Meta:
         verbose_name = "Người dùng"

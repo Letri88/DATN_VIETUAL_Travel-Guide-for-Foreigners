@@ -338,3 +338,226 @@ class BankTransaction(models.Model):
     def __str__(self):
         return f"BankTx {self.reference_code or self.id} - {int(self.amount):,} ₫"
 
+
+class WalletTransactionType(models.TextChoices):
+    DEPOSIT = 'deposit', 'Nạp tiền vào ví'
+    TOUR_PAYMENT = 'tour_payment', 'Thanh toán đơn đặt tour'
+    TOUR_REFUND = 'tour_refund', 'Hoàn tiền đơn đặt tour'
+    PAYOUT_RECEIVED = 'payout_received', 'Nhận tiền giải ngân từ Sàn'
+    WITHDRAWAL = 'withdrawal', 'Rút tiền về tài khoản ngân hàng'
+
+
+class WalletTransaction(models.Model):
+    """
+    Sổ cái biến động số dư ví (Wallet Transaction Ledger).
+    Lưu vết từng giao dịch cộng/trừ tiền trên ví điện tử của Khách hàng và Provider.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='wallet_transactions',
+        verbose_name="Chủ tài khoản ví"
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        verbose_name="Số tiền biến động (VND)"
+    )
+    balance_after = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        verbose_name="Số dư sau biến động (VND)"
+    )
+    tx_type = models.CharField(
+        max_length=30,
+        choices=WalletTransactionType.choices,
+        verbose_name="Loại giao dịch ví"
+    )
+    description = models.CharField(
+        max_length=255,
+        verbose_name="Mô tả giao dịch"
+    )
+    booking = models.ForeignKey(
+        'Booking',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='wallet_transactions',
+        verbose_name="Đơn tour liên quan (nếu có)"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Thời gian giao dịch"
+    )
+
+    class Meta:
+        verbose_name = "Biến động số dư ví"
+        verbose_name_plural = "Lịch sử biến động ví"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        sign = "+" if self.amount >= 0 else ""
+        return f"{self.user.username} - {sign}{int(self.amount):,} ₫ ({self.get_tx_type_display()})"
+
+
+class DepositChannel(models.TextChoices):
+    STRIPE_CARD = 'stripe_card', 'Thẻ quốc tế (Visa / Mastercard)'
+    VIETQR_BANK = 'vietqr_bank', 'Chuyển khoản VietQR nội địa'
+
+
+class DepositStatus(models.TextChoices):
+    PENDING = 'pending', 'Chờ duyệt'
+    APPROVED = 'approved', 'Đã nạp tiền'
+    REJECTED = 'rejected', 'Từ chối'
+
+
+class DepositRequest(models.Model):
+    """
+    Yêu cầu nạp tiền vào ví của Khách hàng.
+    Hỗ trợ cả Thẻ quốc tế Visa/Mastercard (Stripe) và VietQR nội địa.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='deposit_requests',
+        verbose_name="Khách hàng nạp tiền"
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        verbose_name="Số tiền nạp (VND)"
+    )
+    channel = models.CharField(
+        max_length=20,
+        choices=DepositChannel.choices,
+        default=DepositChannel.VIETQR_BANK,
+        verbose_name="Kênh nạp tiền"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=DepositStatus.choices,
+        default=DepositStatus.PENDING,
+        verbose_name="Trạng thái nạp tiền"
+    )
+    transfer_memo = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        verbose_name="Nội dung chuyển khoản (VietQR)"
+    )
+    stripe_payment_id = models.CharField(
+        max_length=120,
+        blank=True,
+        null=True,
+        verbose_name="Mã thanh toán Stripe (nếu nạp qua thẻ)"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Thời gian tạo lệnh nạp"
+    )
+    approved_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời gian duyệt"
+    )
+    approved_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approved_deposits',
+        verbose_name="Người duyệt"
+    )
+    admin_note = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Ghi chú của Quản trị viên"
+    )
+
+    class Meta:
+        verbose_name = "Yêu cầu nạp tiền"
+        verbose_name_plural = "Danh sách yêu cầu nạp tiền"
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        super().save(*args, **kwargs)
+        if is_new and not self.transfer_memo:
+            self.transfer_memo = f"VIETUAL NAP {self.id}"
+            super().save(update_fields=['transfer_memo'])
+
+    def __str__(self):
+        return f"Deposit #{self.id} - {self.user.username} ({int(self.amount):,} ₫) [{self.get_status_display()}]"
+
+
+class WithdrawalStatus(models.TextChoices):
+    PENDING = 'pending', 'Chờ chuyển khoản'
+    COMPLETED = 'completed', 'Đã chuyển khoản thành công'
+    REJECTED = 'rejected', 'Từ chối'
+
+
+class WithdrawalRequest(models.Model):
+    """
+    Yêu cầu rút tiền từ Ví về tài khoản Ngân hàng của Provider.
+    """
+    provider = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='withdrawal_requests',
+        verbose_name="Provider yêu cầu rút tiền"
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        verbose_name="Số tiền rút (VND)"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=WithdrawalStatus.choices,
+        default=WithdrawalStatus.PENDING,
+        verbose_name="Trạng thái rút tiền"
+    )
+    bank_code = models.CharField(
+        max_length=50,
+        verbose_name="Ngân hàng nhận tiền"
+    )
+    bank_account_no = models.CharField(
+        max_length=50,
+        verbose_name="Số tài khoản nhận tiền"
+    )
+    bank_account_holder = models.CharField(
+        max_length=255,
+        verbose_name="Tên chủ tài khoản"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Thời gian tạo lệnh rút"
+    )
+    completed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời gian hoàn tất chuyển khoản"
+    )
+    completed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='completed_withdrawals',
+        verbose_name="Admin xác nhận chuyển khoản"
+    )
+    admin_note = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Ghi chú chuyển khoản (Mã FT/Giao dịch bank)"
+    )
+
+    class Meta:
+        verbose_name = "Yêu cầu rút tiền"
+        verbose_name_plural = "Danh sách yêu cầu rút tiền"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Withdrawal #{self.id} - {self.provider.username} ({int(self.amount):,} ₫) [{self.get_status_display()}]"
+
+

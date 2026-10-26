@@ -12,14 +12,24 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.interactions.models import Booking, BookingStatus, PayoutStatus, BankTransaction
+from apps.interactions.models import (
+    Booking, BookingStatus, PayoutStatus, BankTransaction,
+    WalletTransaction, DepositRequest, WithdrawalRequest,
+    WalletTransactionType, DepositChannel, DepositStatus, WithdrawalStatus
+)
 from apps.interactions.serializers import (
     BookingCreateSerializer,
     BookingDetailSerializer,
-    BookingPaymentQRSerializer
+    BookingPaymentQRSerializer,
+    WalletTransactionSerializer,
+    DepositRequestSerializer,
+    DepositCreateSerializer,
+    WithdrawalRequestSerializer,
+    WithdrawalCreateSerializer
 )
+from apps.interactions.services.exchange_rate import get_live_usd_vnd_rate, convert_vnd_to_usd
 from apps.services.models import TourDeparture, ServiceStatus
-from apps.users.models import ProviderProfile
+from apps.users.models import ProviderProfile, User
 
 
 def auto_expire_unpaid_bookings():
@@ -824,5 +834,576 @@ class AdminProviderBatchPayoutView(APIView):
                 "payout_at": now
             }
         }, status=status.HTTP_200_OK)
+
+
+# ==============================================================================
+# HỆ THỐNG VÍ ĐIỆN TỬ NỘI BỘ & NẠP TIỀN ĐA KÊNH (VIETQR + STRIPE QUỐC TẾ)
+# ==============================================================================
+
+class WalletBalanceView(APIView):
+    """
+    API GET /api/wallet/my-balance/
+    Tra cứu số dư ví điện tử của người dùng hiện tại, quy đổi USD và tỷ giá trực tiếp.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        rate = get_live_usd_vnd_rate()
+        usd_balance = convert_vnd_to_usd(user.wallet_balance)
+        recent_txs = WalletTransaction.objects.filter(user=user)[:5]
+
+        return Response({
+            "status": "success",
+            "data": {
+                "user_id": user.id,
+                "username": user.username,
+                "wallet_balance": user.wallet_balance,
+                "wallet_balance_usd": usd_balance,
+                "live_usd_vnd_rate": rate,
+                "recent_transactions": WalletTransactionSerializer(recent_txs, many=True).data
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class WalletTransactionListView(APIView):
+    """
+    API GET /api/wallet/transactions/
+    Lịch sử toàn bộ biến động số dư ví của tài khoản.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        txs = WalletTransaction.objects.filter(user=request.user).order_by('-created_at')
+        return Response({
+            "status": "success",
+            "data": WalletTransactionSerializer(txs, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class DepositRequestCreateView(APIView):
+    """
+    API POST /api/wallet/deposit/
+    Tạo yêu cầu nạp tiền vào ví:
+    1. Qua Thẻ quốc tế Visa/Mastercard (Stripe test sandbox):
+       Xác nhận tức thì ~1.5s trên localhost mà không cần webhook hay ngrok!
+    2. Qua Chuyển khoản VietQR nội địa:
+       Tạo mã lệnh 'VIETUAL NAP {id}', Admin duyệt tay sau khi kiểm tra app ngân hàng.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = DepositCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": "Dữ liệu nạp tiền không hợp lệ.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        amount = serializer.validated_data['amount']
+        channel = serializer.validated_data['channel']
+        user = request.user
+
+        if channel == DepositChannel.STRIPE_CARD:
+            # Mô phỏng cổng thanh toán quốc tế Stripe Test Gateway (Sandbox)
+            card_number = serializer.validated_data.get('card_number', '').replace(' ', '')
+            if card_number and len(card_number) < 12:
+                return Response({
+                    "status": "error",
+                    "message": "Số thẻ quốc tế không hợp lệ (yêu cầu ít nhất 12-16 chữ số)."
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            import uuid
+            fake_stripe_id = f"ch_test_{uuid.uuid4().hex[:16]}"
+            amount_usd = convert_vnd_to_usd(amount)
+
+            with transaction.atomic():
+                user_locked = User.objects.select_for_update().get(pk=user.pk)
+                user_locked.wallet_balance += amount
+                user_locked.save(update_fields=['wallet_balance'])
+
+                deposit = DepositRequest.objects.create(
+                    user=user_locked,
+                    amount=amount,
+                    channel=DepositChannel.STRIPE_CARD,
+                    status=DepositStatus.APPROVED,
+                    stripe_payment_id=fake_stripe_id,
+                    approved_at=timezone.now(),
+                    admin_note=f"Thanh toán thẻ quốc tế thành công qua Stripe Gateway (Tương đương ${amount_usd} USD)"
+                )
+
+                WalletTransaction.objects.create(
+                    user=user_locked,
+                    amount=amount,
+                    balance_after=user_locked.wallet_balance,
+                    tx_type=WalletTransactionType.DEPOSIT,
+                    description=f"Nạp tiền qua Thẻ quốc tế Visa/Mastercard (${amount_usd} USD)"
+                )
+
+            return Response({
+                "status": "success",
+                "message": f"Nạp tiền thành công! Đã cộng {int(amount):,} ₫ (~${amount_usd} USD) vào Ví Vietual của bạn.",
+                "data": DepositRequestSerializer(deposit).data
+            }, status=status.HTTP_201_CREATED)
+
+        else:
+            # Kênh VietQR Chuyển khoản ngân hàng nội địa -> Chờ Admin duyệt
+            deposit = DepositRequest.objects.create(
+                user=user,
+                amount=amount,
+                channel=DepositChannel.VIETQR_BANK,
+                status=DepositStatus.PENDING
+            )
+
+            return Response({
+                "status": "success",
+                "message": f"Tạo lệnh nạp tiền VietQR thành công. Vui lòng chuyển khoản đúng nội dung '{deposit.transfer_memo}'.",
+                "data": DepositRequestSerializer(deposit).data
+            }, status=status.HTTP_201_CREATED)
+
+
+class DepositRequestListView(APIView):
+    """
+    API GET /api/wallet/deposits/
+    Xem danh sách yêu cầu nạp tiền (Khách xem của mình, Admin xem toàn bộ).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if getattr(user, 'role', '') == 'admin':
+            status_filter = request.query_params.get('status')
+            deposits = DepositRequest.objects.select_related('user').all()
+            if status_filter:
+                deposits = deposits.filter(status=status_filter)
+        else:
+            deposits = DepositRequest.objects.filter(user=user)
+
+        return Response({
+            "status": "success",
+            "data": DepositRequestSerializer(deposits, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminDepositApproveView(APIView):
+    """
+    API POST /api/admin/wallet/deposits/<int:pk>/approve/
+    Admin xác nhận đã nhận tiền chuyển khoản ngân hàng -> Cộng tiền vào Ví của Khách.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền duyệt nạp tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        deposit = get_object_or_404(DepositRequest, pk=pk)
+        if deposit.status != DepositStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": f"Lệnh nạp này đã được xử lý (Trạng thái: {deposit.get_status_display()})."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        admin_note = request.data.get('admin_note', 'Admin đã kiểm tra sao kê ngân hàng và xác nhận nhận tiền.')
+
+        with transaction.atomic():
+            target_user = User.objects.select_for_update().get(pk=deposit.user_id)
+            target_user.wallet_balance += deposit.amount
+            target_user.save(update_fields=['wallet_balance'])
+
+            deposit.status = DepositStatus.APPROVED
+            deposit.approved_at = timezone.now()
+            deposit.approved_by = request.user
+            deposit.admin_note = admin_note
+            deposit.save(update_fields=['status', 'approved_at', 'approved_by', 'admin_note'])
+
+            WalletTransaction.objects.create(
+                user=target_user,
+                amount=deposit.amount,
+                balance_after=target_user.wallet_balance,
+                tx_type=WalletTransactionType.DEPOSIT,
+                description=f"Admin duyệt nạp tiền VietQR #{deposit.id} ({deposit.transfer_memo})"
+            )
+
+        return Response({
+            "status": "success",
+            "message": f"Đã duyệt nạp tiền thành công! {int(deposit.amount):,} ₫ đã được cộng vào Ví của khách hàng {target_user.username}.",
+            "data": DepositRequestSerializer(deposit).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminDepositRejectView(APIView):
+    """
+    API POST /api/admin/wallet/deposits/<int:pk>/reject/
+    Admin từ chối lệnh nạp tiền không hợp lệ.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền từ chối lệnh nạp tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        deposit = get_object_or_404(DepositRequest, pk=pk)
+        if deposit.status != DepositStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": f"Lệnh nạp này không ở trạng thái Chờ duyệt (Hiện tại: {deposit.get_status_display()})."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        reason = request.data.get('reason', 'Không tìm thấy thông tin chuyển khoản tương ứng trên sao kê ngân hàng.')
+        deposit.status = DepositStatus.REJECTED
+        deposit.approved_at = timezone.now()
+        deposit.approved_by = request.user
+        deposit.admin_note = reason
+        deposit.save(update_fields=['status', 'approved_at', 'approved_by', 'admin_note'])
+
+        return Response({
+            "status": "success",
+            "message": f"Đã từ chối lệnh nạp #{deposit.id}.",
+            "data": DepositRequestSerializer(deposit).data
+        }, status=status.HTTP_200_OK)
+
+
+class BookingCreateWithWalletView(APIView):
+    """
+    API POST /api/bookings/create-with-wallet/
+    Đặt Tour và Thanh toán ngay lập tức bằng số dư Ví điện tử (1-click payment):
+    1. Kiểm tra số dư ví: nếu không đủ -> trả về lỗi kèm số tiền còn thiếu để mở popup nạp tiền.
+    2. Nếu đủ tiền: trừ số dư ví, xác nhận đơn (CONFIRMED), tiền chuyển vào ký quỹ Escrow Sàn giữ (ELIGIBLE).
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        auto_expire_unpaid_bookings()
+
+        serializer = BookingCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": "Dữ liệu đặt tour không hợp lệ.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        departure_id = serializer.validated_data['tour_departure_id']
+        quantity = serializer.validated_data['quantity']
+
+        # Khóa dòng TourDeparture để chống Overbooking
+        departure = TourDeparture.objects.select_for_update().select_related(
+            'tour_detail__service__provider'
+        ).get(pk=departure_id)
+
+        if departure.seats_available < quantity:
+            return Response({
+                "status": "error",
+                "message": f"Rất tiếc! Chỉ còn {departure.seats_available} chỗ trống cho chuyến đi này."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        unit_price = departure.tour_detail.service.price
+        total_amount = unit_price * quantity
+
+        # Khóa dòng User để trừ tiền trong ví an toàn tuyệt đối
+        user_locked = User.objects.select_for_update().get(pk=request.user.pk)
+
+        if user_locked.wallet_balance < total_amount:
+            missing_amount = total_amount - user_locked.wallet_balance
+            return Response({
+                "status": "insufficient_balance",
+                "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
+                "data": {
+                    "current_balance": user_locked.wallet_balance,
+                    "required_amount": total_amount,
+                    "missing_amount": missing_amount
+                }
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Trừ tiền ví
+        user_locked.wallet_balance -= total_amount
+        user_locked.save(update_fields=['wallet_balance'])
+
+        # Trừ chỗ trống tour
+        departure.seats_available -= quantity
+        departure.save(update_fields=['seats_available'])
+
+        # Tính toán hoa hồng và phần nhận của đối tác
+        commission_rate = Decimal('10.00')
+        commission_amount = (total_amount * commission_rate) / Decimal('100.00')
+        provider_payout_amount = total_amount - commission_amount
+
+        now = timezone.now()
+        booking = Booking.objects.create(
+            user=user_locked,
+            tour_departure=departure,
+            quantity=quantity,
+            total_amount=total_amount,
+            commission_rate=commission_rate,
+            commission_amount=commission_amount,
+            provider_payout_amount=provider_payout_amount,
+            status=BookingStatus.CONFIRMED,
+            paid_at=now,
+            customer_transferred_at=now,
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        tour_title = departure.tour_detail.service.title
+        WalletTransaction.objects.create(
+            user=user_locked,
+            amount=-total_amount,
+            balance_after=user_locked.wallet_balance,
+            tx_type=WalletTransactionType.TOUR_PAYMENT,
+            description=f"Thanh toán tour '{tour_title}' (Đơn #{booking.id})",
+            booking=booking
+        )
+
+        return Response({
+            "status": "success",
+            "message": f"Đặt tour và thanh toán bằng Ví thành công! Mã đơn của bạn là #{booking.id}.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_201_CREATED)
+
+
+class AdminPayoutToWalletView(APIView):
+    """
+    API POST /api/admin/bookings/<int:booking_id>/payout-to-wallet/
+    Admin thực hiện giải ngân tiền tour (sau khi trừ 10% hoa hồng) thẳng vào Ví của Nhà cung cấp (Provider).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, booking_id):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền giải ngân tiền tour."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        booking = get_object_or_404(
+            Booking.objects.select_related('tour_departure__tour_detail__service__provider__user'),
+            pk=booking_id
+        )
+
+        if booking.payout_status == PayoutStatus.PAID:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt tour này đã được giải ngân trước đó."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "error",
+                "message": f"Không thể giải ngân đơn hàng ở trạng thái {booking.get_status_display()}."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        provider_user = booking.tour_departure.tour_detail.service.provider.user
+
+        with transaction.atomic():
+            provider_locked = User.objects.select_for_update().get(pk=provider_user.pk)
+            provider_locked.wallet_balance += booking.provider_payout_amount
+            provider_locked.save(update_fields=['wallet_balance'])
+
+            booking.payout_status = PayoutStatus.PAID
+            booking.payout_at = timezone.now()
+            booking.status = BookingStatus.COMPLETED
+            booking.save(update_fields=['payout_status', 'payout_at', 'status'])
+
+            tour_title = booking.tour_departure.tour_detail.service.title
+            WalletTransaction.objects.create(
+                user=provider_locked,
+                amount=booking.provider_payout_amount,
+                balance_after=provider_locked.wallet_balance,
+                tx_type=WalletTransactionType.PAYOUT_RECEIVED,
+                description=f"Nhận giải ngân từ Sàn cho đơn #{booking.id} ({tour_title})",
+                booking=booking
+            )
+
+        return Response({
+            "status": "success",
+            "message": f"Đã giải ngân thành công {int(booking.provider_payout_amount):,} ₫ vào Ví của Provider {provider_locked.username}!",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class ProviderWithdrawalCreateView(APIView):
+    """
+    API POST /api/provider/wallet/withdraw/
+    Provider tạo yêu cầu rút tiền từ Ví về Tài khoản ngân hàng.
+    Tiền sẽ được trừ khỏi số dư ví ngay lập tức, chuyển sang trạng thái chờ Admin chuyển khoản.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if getattr(request.user, 'role', '') != 'provider':
+            return Response({
+                "status": "error",
+                "message": "Chỉ tài khoản Đối tác dịch vụ (Provider) mới có quyền tạo yêu cầu rút tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = WithdrawalCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": "Dữ liệu rút tiền không hợp lệ.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        amount = serializer.validated_data['amount']
+        bank_code = serializer.validated_data['bank_code']
+        bank_account_no = serializer.validated_data['bank_account_no']
+        bank_account_holder = serializer.validated_data['bank_account_holder']
+
+        user = request.user
+
+        with transaction.atomic():
+            user_locked = User.objects.select_for_update().get(pk=user.pk)
+            if user_locked.wallet_balance < amount:
+                return Response({
+                    "status": "error",
+                    "message": f"Số dư Ví không đủ để rút ({int(user_locked.wallet_balance):,} ₫ / muốn rút {int(amount):,} ₫)."
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            user_locked.wallet_balance -= amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            withdrawal = WithdrawalRequest.objects.create(
+                provider=user_locked,
+                amount=amount,
+                status=WithdrawalStatus.PENDING,
+                bank_code=bank_code,
+                bank_account_no=bank_account_no,
+                bank_account_holder=bank_account_holder
+            )
+
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=-amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.WITHDRAWAL,
+                description=f"Rút tiền về tài khoản ngân hàng {bank_code} - {bank_account_no} (Lệnh #{withdrawal.id})"
+            )
+
+        return Response({
+            "status": "success",
+            "message": f"Tạo yêu cầu rút {int(amount):,} ₫ thành công! Ban Quản trị Sàn sẽ thực hiện chuyển khoản đến số tài khoản của bạn.",
+            "data": WithdrawalRequestSerializer(withdrawal).data
+        }, status=status.HTTP_201_CREATED)
+
+
+class WithdrawalRequestListView(APIView):
+    """
+    API GET /api/wallet/withdrawals/
+    Xem danh sách yêu cầu rút tiền (Provider xem của mình, Admin xem toàn bộ).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if getattr(user, 'role', '') == 'admin':
+            status_filter = request.query_params.get('status')
+            withdrawals = WithdrawalRequest.objects.select_related('provider').all()
+            if status_filter:
+                withdrawals = withdrawals.filter(status=status_filter)
+        elif getattr(user, 'role', '') == 'provider':
+            withdrawals = WithdrawalRequest.objects.filter(provider=user)
+        else:
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền xem thông tin rút tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        return Response({
+            "status": "success",
+            "data": WithdrawalRequestSerializer(withdrawals, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminWithdrawalCompleteView(APIView):
+    """
+    API POST /api/admin/wallet/withdrawals/<int:pk>/complete/
+    Admin xác nhận đã chuyển khoản thành công từ tài khoản ngân hàng của Sàn tới STK của Provider.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền hoàn tất lệnh rút tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        withdrawal = get_object_or_404(WithdrawalRequest, pk=pk)
+        if withdrawal.status != WithdrawalStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": f"Lệnh rút này không ở trạng thái Chờ xử lý (Hiện tại: {withdrawal.get_status_display()})."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        admin_note = request.data.get('admin_note', 'Admin đã thực hiện lệnh chuyển khoản ngân hàng thành công.')
+
+        withdrawal.status = WithdrawalStatus.COMPLETED
+        withdrawal.completed_at = timezone.now()
+        withdrawal.completed_by = request.user
+        withdrawal.admin_note = admin_note
+        withdrawal.save(update_fields=['status', 'completed_at', 'completed_by', 'admin_note'])
+
+        return Response({
+            "status": "success",
+            "message": f"Đã xác nhận chuyển khoản thành công {int(withdrawal.amount):,} ₫ cho Provider {withdrawal.provider.username}.",
+            "data": WithdrawalRequestSerializer(withdrawal).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminWithdrawalRejectView(APIView):
+    """
+    API POST /api/admin/wallet/withdrawals/<int:pk>/reject/
+    Admin từ chối lệnh rút tiền (ví dụ thông tin STK sai) -> Hoàn lại tiền vào Ví của Provider.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Quản trị viên mới có quyền từ chối lệnh rút tiền."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        withdrawal = get_object_or_404(WithdrawalRequest, pk=pk)
+        if withdrawal.status != WithdrawalStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": f"Lệnh rút này đã được xử lý (Hiện tại: {withdrawal.get_status_display()})."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        reason = request.data.get('reason', 'Thông tin tài khoản ngân hàng không chính xác.')
+
+        with transaction.atomic():
+            provider = User.objects.select_for_update().get(pk=withdrawal.provider_id)
+            provider.wallet_balance += withdrawal.amount
+            provider.save(update_fields=['wallet_balance'])
+
+            withdrawal.status = WithdrawalStatus.REJECTED
+            withdrawal.completed_at = timezone.now()
+            withdrawal.completed_by = request.user
+            withdrawal.admin_note = reason
+            withdrawal.save(update_fields=['status', 'completed_at', 'completed_by', 'admin_note'])
+
+            WalletTransaction.objects.create(
+                user=provider,
+                amount=withdrawal.amount,
+                balance_after=provider.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_REFUND,
+                description=f"Hoàn tiền lệnh rút #{withdrawal.id} bị từ chối: {reason}"
+            )
+
+        return Response({
+            "status": "success",
+            "message": f"Đã từ chối lệnh rút và hoàn lại {int(withdrawal.amount):,} ₫ vào Ví của Provider {provider.username}.",
+            "data": WithdrawalRequestSerializer(withdrawal).data
+        }, status=status.HTTP_200_OK)
+
 
 
