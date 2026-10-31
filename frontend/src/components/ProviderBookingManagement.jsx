@@ -24,7 +24,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
   const [departureDateFilter, setDepartureDateFilter] = useState('');
   const [search, setSearch] = useState('');
 
-  // Bill preview modal
+  const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'withdrawals'
   const [selectedBillBooking, setSelectedBillBooking] = useState(null);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
 
@@ -316,8 +316,64 @@ export default function ProviderBookingManagement({ providerProfile }) {
         </span>
       </div>
 
-      {/* TOOLBAR FILTER */}
+      {/* NAVIGATION TABS: BOOKINGS VS WITHDRAWALS */}
       <div style={{
+        display: 'flex',
+        gap: '12px',
+        borderBottom: '2px solid #e2e8f0',
+        paddingBottom: '8px'
+      }}>
+        <button
+          type="button"
+          onClick={() => setActiveTab('bookings')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            backgroundColor: activeTab === 'bookings' ? '#0284c7' : '#f1f5f9',
+            color: activeTab === 'bookings' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.15s',
+            boxShadow: activeTab === 'bookings' ? '0 2px 6px rgba(2, 132, 199, 0.3)' : 'none'
+          }}
+        >
+          <Users size={16} />
+          <span>Danh sách Khách đặt Tour ({bookings.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('withdrawals')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            backgroundColor: activeTab === 'withdrawals' ? '#0284c7' : '#f1f5f9',
+            color: activeTab === 'withdrawals' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.15s',
+            boxShadow: activeTab === 'withdrawals' ? '0 2px 6px rgba(2, 132, 199, 0.3)' : 'none'
+          }}
+        >
+          <ArrowDownToLine size={16} />
+          <span>Lịch sử Rút tiền về Ngân hàng ({withdrawals.length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'bookings' ? (
+        <>
+          {/* TOOLBAR FILTER */}
+          <div style={{
         backgroundColor: '#ffffff',
         borderRadius: '12px',
         padding: '16px 20px',
@@ -568,6 +624,149 @@ export default function ProviderBookingManagement({ providerProfile }) {
           </div>
         )}
       </div>
+        </>
+      ) : (
+        /* WITHDRAWALS HISTORY TABLE */
+        <div style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '16px',
+          border: '1px solid #e2e8f0',
+          overflow: 'hidden',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+        }}>
+          <div style={{
+            padding: '18px 24px',
+            borderBottom: '1px solid #f1f5f9',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: '#f8fafc',
+            flexWrap: 'wrap',
+            gap: '12px'
+          }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#0f172a' }}>
+                Lịch sử Yêu cầu Rút tiền về Ngân hàng
+              </h3>
+              <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                Theo dõi tiến trình Admin chuyển khoản thanh toán doanh thu tour vào tài khoản ngân hàng của bạn.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={fetchWallet}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#fff',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={13} /> Làm mới
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsWithdrawModalOpen(true)}
+                disabled={walletBalance <= 0}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: walletBalance > 0 ? '#0284c7' : '#94a3b8',
+                  color: '#fff',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: walletBalance > 0 ? 'pointer' : 'not-allowed'
+                }}
+              >
+                <ArrowDownToLine size={14} /> Tạo yêu cầu rút mới
+              </button>
+            </div>
+          </div>
+
+          {withdrawals.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '48px 20px', color: '#94a3b8' }}>
+              <ArrowDownToLine size={40} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
+              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#64748b' }}>
+                Chưa có yêu cầu rút tiền nào
+              </div>
+              <p style={{ fontSize: '0.8rem', marginTop: '4px' }}>
+                Khi bạn có số dư khả dụng trong ví, bạn có thể tạo yêu cầu rút tiền về ngân hàng bất kỳ lúc nào.
+              </p>
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.78rem', textTransform: 'uppercase' }}>
+                    <th style={{ padding: '12px 18px' }}>Mã lệnh</th>
+                    <th style={{ padding: '12px 18px' }}>Thời gian tạo</th>
+                    <th style={{ padding: '12px 18px' }}>Số tiền rút</th>
+                    <th style={{ padding: '12px 18px' }}>Tài khoản nhận tiền</th>
+                    <th style={{ padding: '12px 18px' }}>Trạng thái</th>
+                    <th style={{ padding: '12px 18px' }}>Ghi chú đối soát</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {withdrawals.map((item) => {
+                    const isPending = item.status === 'pending';
+                    const isCompleted = item.status === 'completed';
+                    const isRejected = item.status === 'rejected';
+
+                    return (
+                      <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a' }}>
+                          #W{item.id}
+                        </td>
+                        <td style={{ padding: '14px 18px', color: '#64748b', fontSize: '0.82rem' }}>
+                          {item.created_at ? new Date(item.created_at).toLocaleString('vi-VN') : '—'}
+                        </td>
+                        <td style={{ padding: '14px 18px', fontWeight: 800, color: '#0284c7', fontSize: '1rem' }}>
+                          {Number(item.amount).toLocaleString('vi-VN')} ₫
+                        </td>
+                        <td style={{ padding: '14px 18px' }}>
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.bank_code} • {item.bank_account_no}</div>
+                          <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{item.bank_account_holder}</div>
+                        </td>
+                        <td style={{ padding: '14px 18px' }}>
+                          {isPending && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#fef3c7', color: '#d97706' }}>
+                              <Clock size={13} /> Chờ Admin chuyển khoản
+                            </span>
+                          )}
+                          {isCompleted && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#dcfce7', color: '#16a34a' }}>
+                              <CheckCircle2 size={13} /> Đã chuyển khoản thành công
+                            </span>
+                          )}
+                          {isRejected && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#fee2e2', color: '#dc2626' }}>
+                              <XCircle size={13} /> Bị từ chối (Đã hoàn ví)
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '14px 18px', fontSize: '0.82rem', color: '#64748b' }}>
+                          {item.admin_note || (isPending ? 'Đang được Admin xử lý chuyển khoản ngân hàng...' : '—')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Bill Preview Modal */}
       <BookingBillModal

@@ -274,6 +274,83 @@ class TourBookingVietQRTests(TestCase):
         self.departure_valid.refresh_from_db()
         self.assertEqual(self.departure_valid.seats_available, 10)
 
+    def test_cancel_confirmed_booking_eligible_for_refund_more_than_2_days(self):
+        """Khách hủy đơn tour đã thanh toán trước ngày khởi hành >= 2 ngày -> Thành công & hoàn tiền 100% vào Ví"""
+        self.client.force_authenticate(user=self.customer)
+        self.customer.wallet_balance = Decimal('0.00')
+        self.customer.save(update_fields=['wallet_balance'])
+
+        departure_future = TourDeparture.objects.create(
+            tour_detail=self.tour_detail,
+            departure_date=timezone.now().date() + datetime.timedelta(days=5),
+            seats_available=10
+        )
+
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=departure_future,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            paid_at=timezone.now(),
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+        departure_future.seats_available = 8
+        departure_future.save()
+
+        cancel_url = f"/api/bookings/{booking.id}/cancel/"
+        response = self.client.patch(cancel_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        self.assertEqual(booking.payout_status, PayoutStatus.REFUNDED)
+
+        # Kiểm tra tiền được hoàn trả 100% vào Ví du khách
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.wallet_balance, Decimal('1000000.00'))
+
+        # Kiểm tra ghế trống được hoàn trả
+        departure_future.refresh_from_db()
+        self.assertEqual(departure_future.seats_available, 10)
+
+    def test_cancel_confirmed_booking_ineligible_for_refund_within_2_days(self):
+        """Khách hủy đơn tour đã thanh toán trước ngày khởi hành < 2 ngày (VD: ngày mai) -> Bị chặn và báo lỗi chính sách 2 ngày"""
+        self.client.force_authenticate(user=self.customer)
+        self.customer.wallet_balance = Decimal('0.00')
+        self.customer.save(update_fields=['wallet_balance'])
+
+        # departure_valid có departure_date = self.tomorrow (còn 1 ngày)
+        self.departure_valid.seats_available = 8
+        self.departure_valid.save()
+
+        booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=2,
+            total_amount=Decimal('1000000.00'),
+            commission_amount=Decimal('100000.00'),
+            provider_payout_amount=Decimal('900000.00'),
+            status=BookingStatus.CONFIRMED,
+            paid_at=timezone.now(),
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        cancel_url = f"/api/bookings/{booking.id}/cancel/"
+        response = self.client.patch(cancel_url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Chính sách hủy tour", response.data['message'])
+
+        # Đơn vẫn giữ nguyên CONFIRMED, ví không thay đổi, ghế không nhả
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.wallet_balance, Decimal('0.00'))
+        self.departure_valid.refresh_from_db()
+        self.assertEqual(self.departure_valid.seats_available, 8)
+
     # -------------------------------------------------------------------------
     # TEST 7: ADMIN XÁC NHẬN TIỀN VÀ KÍCH HOẠT ĐIỀU KIỆN QUYẾT TOÁN PROVIDER
     # -------------------------------------------------------------------------

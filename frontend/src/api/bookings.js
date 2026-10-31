@@ -32,8 +32,8 @@ export async function getUserBookings(params = {}) {
  * API Hủy đơn đặt tour (hoàn lại chỗ cho chuyến khởi hành)
  * @param {number|string} bookingId
  */
-export async function cancelBooking(bookingId) {
-  const res = await apiClient.patch(`/api/bookings/${bookingId}/cancel/`);
+export async function cancelBooking(bookingId, reason = '') {
+  const res = await apiClient.patch(`/api/bookings/${bookingId}/cancel/`, { reason });
   return res.data;
 }
 

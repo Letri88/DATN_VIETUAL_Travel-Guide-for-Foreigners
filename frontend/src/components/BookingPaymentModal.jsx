@@ -339,7 +339,10 @@ export default function BookingPaymentModal({
             }}>
               <ShieldCheck size={24} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div style={{ fontSize: '13px', color: '#166534', lineHeight: 1.5 }}>
-                <strong>Cơ chế Thanh toán Trung gian (Escrow):</strong> {paymentData.escrow_notice}
+                <div><strong>Cơ chế Thanh toán Trung gian (Escrow):</strong> {paymentData.escrow_notice}</div>
+                <div style={{ marginTop: '6px', fontSize: '12px', color: '#15803d' }}>
+                  🛡️ <strong>Chính sách hoàn tiền:</strong> Miễn phí hủy & Hoàn 100% tiền vào Ví nếu hủy trước ngày khởi hành từ 2 ngày trở lên.
+                </div>
               </div>
             </div>
 

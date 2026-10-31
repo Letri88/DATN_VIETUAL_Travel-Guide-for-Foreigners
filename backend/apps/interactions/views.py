@@ -314,20 +314,54 @@ class BookingDetailView(APIView):
                 "message": f"Không thể hủy đơn đặt tour đang ở trạng thái '{booking.get_status_display()}'."
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        was_confirmed = (booking.status == BookingStatus.CONFIRMED)
+        cancel_reason = request.data.get('reason', '').strip() or 'Khách hàng chủ động hủy đơn.'
+
         # Hoàn lại số chỗ trống cho chuyến khởi hành
         departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+        days_until_departure = (departure.departure_date - timezone.now().date()).days
+
+        # Kiểm tra chính sách hoàn tiền: Khách hàng chỉ được hủy và hoàn tiền trước ngày bắt đầu tour tối thiểu 2 ngày
+        if was_confirmed and getattr(request.user, 'role', '') != 'admin':
+            if days_until_departure < 2:
+                return Response({
+                    "status": "error",
+                    "message": (
+                        f"Chính sách hủy tour: Khách hàng chỉ được hủy và hoàn tiền trước ngày khởi hành tối thiểu 2 ngày "
+                        f"(Chuyến đi khởi hành ngày {departure.departure_date.strftime('%d/%m/%Y')}). "
+                        f"Vui lòng liên hệ Bộ phận Hỗ trợ nếu có sự cố khẩn cấp."
+                    )
+                }, status=status.HTTP_400_BAD_REQUEST)
+
         departure.seats_available += booking.quantity
         departure.save(update_fields=['seats_available'])
 
+        # Nếu đơn đã thanh toán trước khi hủy, hoàn tiền ngay vào Ví điện tử của khách
+        if was_confirmed and booking.user:
+            user_locked = User.objects.select_for_update().get(pk=booking.user_id)
+            user_locked.wallet_balance += booking.total_amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            tour_title = getattr(getattr(getattr(booking, 'tour_departure', None), 'tour_detail', None), 'service', None)
+            title_str = tour_title.title if tour_title else f"Tour #{booking.id}"
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=booking.total_amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_REFUND,
+                description=f"Hoàn tiền do hủy đơn đặt tour #{booking.id} ({title_str})",
+                booking=booking
+            )
+            booking.payout_status = PayoutStatus.REFUNDED
+
         booking.status = BookingStatus.CANCELLED
         booking.cancelled_at = timezone.now()
-        if booking.status == BookingStatus.CONFIRMED:
-            booking.payout_status = PayoutStatus.REFUNDED
-        booking.save()
+        booking.refund_reason = cancel_reason
+        booking.save(update_fields=['status', 'cancelled_at', 'payout_status', 'refund_reason'])
 
         return Response({
             "status": "success",
-            "message": "Đã hủy đơn đặt tour và hoàn lại số chỗ thành công.",
+            "message": "Đã hủy đơn đặt tour và hoàn lại số chỗ thành công." + (" Tiền đã được hoàn lại vào Ví của bạn." if was_confirmed else ""),
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
 
@@ -545,6 +579,24 @@ class AdminRefundBookingView(APIView):
             departure.seats_available += booking.quantity
             departure.save(update_fields=['seats_available'])
 
+        # Hoàn tiền lại vào Ví điện tử của du khách nếu đơn đã được thanh toán
+        was_paid = booking.paid_at is not None or booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]
+        if was_paid and booking.user:
+            user_locked = User.objects.select_for_update().get(pk=booking.user_id)
+            user_locked.wallet_balance += booking.total_amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            tour_title = getattr(getattr(getattr(booking, 'tour_departure', None), 'tour_detail', None), 'service', None)
+            title_str = tour_title.title if tour_title else f"Tour #{booking.id}"
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=booking.total_amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_REFUND,
+                description=f"Hoàn tiền đơn đặt tour #{booking.id} ({title_str}) do Admin duyệt hủy: {reason}",
+                booking=booking
+            )
+
         booking.status = BookingStatus.REFUNDED
         booking.payout_status = PayoutStatus.REFUNDED
         booking.refunded_at = timezone.now()
@@ -553,7 +605,7 @@ class AdminRefundBookingView(APIView):
 
         return Response({
             "status": "success",
-            "message": f"Đã ghi nhận hoàn tiền {int(booking.total_amount):,} ₫ cho khách hàng #{booking.user_id}.",
+            "message": f"Đã ghi nhận hoàn tiền {int(booking.total_amount):,} ₫ vào Ví cho khách hàng #{booking.user_id}.",
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
 
@@ -815,6 +867,7 @@ class AdminProviderBatchPayoutView(APIView):
 
         total_payout = sum(b.provider_payout_amount for b in eligible_bookings)
         now = timezone.now()
+        provider_user = getattr(provider, 'user', None)
 
         with transaction.atomic():
             eligible_bookings.update(
@@ -822,6 +875,19 @@ class AdminProviderBatchPayoutView(APIView):
                 payout_at=now,
                 status=BookingStatus.COMPLETED
             )
+
+            if provider_user:
+                provider_locked = User.objects.select_for_update().get(pk=provider_user.pk)
+                provider_locked.wallet_balance += total_payout
+                provider_locked.save(update_fields=['wallet_balance'])
+
+                WalletTransaction.objects.create(
+                    user=provider_locked,
+                    amount=total_payout,
+                    balance_after=provider_locked.wallet_balance,
+                    tx_type=WalletTransactionType.PAYOUT_RECEIVED,
+                    description=f"Nhận giải ngân gộp từ Sàn cho {count} đơn đặt tour hoàn thành ({provider.business_name})"
+                )
 
         return Response({
             "status": "success",

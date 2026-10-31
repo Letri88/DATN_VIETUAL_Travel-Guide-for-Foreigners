@@ -66,14 +66,33 @@ export default function MyBookingsPage() {
     fetchBookings();
   };
 
-  const handleCancelBooking = async (bookingId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn đặt tour này không? Ghế trống sẽ được hoàn trả cho những du khách khác.')) {
+  const handleCancelBooking = async (booking) => {
+    const isPaid = booking.status === 'confirmed';
+
+    if (isPaid) {
+      const todayZero = new Date();
+      todayZero.setHours(0, 0, 0, 0);
+      const depZero = new Date(booking.departure_date);
+      depZero.setHours(0, 0, 0, 0);
+      const daysUntilDep = Math.round((depZero - todayZero) / (1000 * 60 * 60 * 24));
+
+      if (daysUntilDep < 2) {
+        toast.error(`Chính sách hủy tour: Khách hàng chỉ được hoàn tiền trước ngày khởi hành tối thiểu 2 ngày. Tour này khởi hành ngày ${new Date(booking.departure_date).toLocaleDateString('vi-VN')} (còn ${daysUntilDep < 0 ? 0 : daysUntilDep} ngày). Vui lòng liên hệ Hỗ trợ khách hàng nếu có sự cố khẩn cấp.`);
+        return;
+      }
+    }
+
+    const confirmMsg = isPaid
+      ? `Bạn có chắc chắn muốn hủy đơn tour #${booking.id} (${booking.tour_title})?\n\nChuyến đi khởi hành ngày ${new Date(booking.departure_date).toLocaleDateString('vi-VN')} (Đủ điều kiện hoàn tiền trước tối thiểu 2 ngày).\nSố tiền ${formatVND(booking.total_amount)} sẽ được HOÀN TRẢ 100% NGAY LẬP TỨC vào Ví Vietual của bạn.`
+      : `Bạn có chắc chắn muốn hủy đơn giữ chỗ #${booking.id}? Chỗ ngồi sẽ được hoàn trả cho những du khách khác.`;
+
+    if (!window.confirm(confirmMsg)) {
       return;
     }
 
     try {
-      setCancellingId(bookingId);
-      const res = await cancelBooking(bookingId);
+      setCancellingId(booking.id);
+      const res = await cancelBooking(booking.id);
       toast.success(res.message || 'Đã hủy đơn đặt tour thành công.');
       await fetchBookings();
     } catch (err) {
@@ -466,25 +485,25 @@ export default function MyBookingsPage() {
                                 padding: '7px 14px',
                                 borderRadius: '6px',
                                 border: 'none',
-                                backgroundColor: '#e11d48',
+                                backgroundColor: '#2563eb',
                                 color: '#fff',
                                 fontSize: '0.8rem',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                boxShadow: '0 2px 4px rgba(225, 29, 72, 0.2)'
+                                boxShadow: '0 2px 4px rgba(37, 99, 235, 0.25)'
                               }}
                             >
-                              <CreditCard size={14} /> Quét mã VietQR
+                              <CreditCard size={14} /> Thanh toán ngay
                             </button>
 
                             <button
-                              onClick={() => handleCancelBooking(booking.id)}
+                              onClick={() => handleCancelBooking(booking)}
                               disabled={cancellingId === booking.id}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                padding: '7px 10px',
+                                padding: '7px 12px',
                                 borderRadius: '6px',
                                 border: '1px solid #fecaca',
                                 backgroundColor: '#fef2f2',
@@ -493,13 +512,69 @@ export default function MyBookingsPage() {
                                 fontWeight: 600,
                                 cursor: 'pointer'
                               }}
-                              title="Hủy đơn đặt chỗ này"
+                              title="Hủy đơn giữ chỗ này"
                             >
                               <Trash2 size={13} />
-                              {cancellingId === booking.id ? 'Đang hủy...' : 'Hủy'}
+                              {cancellingId === booking.id ? 'Đang hủy...' : 'Hủy giữ chỗ'}
                             </button>
                           </>
                         )}
+
+                        {booking.status === 'confirmed' && (() => {
+                          const todayZero = new Date();
+                          todayZero.setHours(0, 0, 0, 0);
+                          const depZero = new Date(booking.departure_date);
+                          depZero.setHours(0, 0, 0, 0);
+                          const daysDiff = Math.round((depZero - todayZero) / (1000 * 60 * 60 * 24));
+
+                          if (daysDiff >= 2) {
+                            return (
+                              <button
+                                onClick={() => handleCancelBooking(booking)}
+                                disabled={cancellingId === booking.id}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '7px 12px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #fed7aa',
+                                  backgroundColor: '#fff7ed',
+                                  color: '#ea580c',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                                title={`Hủy chuyến trước ${daysDiff} ngày & hoàn 100% tiền vào Ví Vietual`}
+                              >
+                                <XCircle size={13} />
+                                {cancellingId === booking.id ? 'Đang xử lý...' : `Hủy tour & Hoàn tiền (Còn ${daysDiff} ngày)`}
+                              </button>
+                            );
+                          } else if (daysDiff >= 0) {
+                            return (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#f1f5f9',
+                                  color: '#64748b',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 600,
+                                  border: '1px dashed #cbd5e1'
+                                }}
+                                title="Theo chính sách, tour khởi hành trong vòng dưới 2 ngày không hỗ trợ hủy tự động"
+                              >
+                                <AlertCircle size={12} color="#f59e0b" />
+                                Hết hạn hoàn tiền (&lt;2 ngày)
+                              </span>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </div>
                   </div>

@@ -143,6 +143,8 @@ export default function AdminBookingEscrowManagement() {
   const [withdrawals, setWithdrawals] = useState([]);
   const [depositsLoading, setDepositsLoading] = useState(false);
   const [withdrawalsLoading, setWithdrawalsLoading] = useState(false);
+  const [depositStatusFilter, setDepositStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
+  const [withdrawalStatusFilter, setWithdrawalStatusFilter] = useState('all'); // 'all' | 'pending' | 'completed' | 'rejected'
 
   const fetchDeposits = async () => {
     try {
@@ -908,34 +910,103 @@ export default function AdminBookingEscrowManagement() {
       )}
 
       {/* SECTION 2: DUYỆT NẠP TIỀN KHÁCH HÀNG */}
-      {activeSection === 'deposits' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TỔNG LỆNH NẠP</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{deposits.length}</div>
-            </div>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #fde68a' }}>
-              <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ DUYỆT (VIETQR)</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
-                {deposits.filter(d => d.status === 'pending').length}
-              </div>
-            </div>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #bbf7d0' }}>
-              <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ NẠP THÀNH CÔNG</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
-                {deposits.filter(d => d.status === 'approved').length}
-              </div>
-            </div>
-          </div>
+      {activeSection === 'deposits' && (() => {
+        const filteredDeposits = deposits.filter(d => depositStatusFilter === 'all' || d.status === depositStatusFilter);
+        const countPending = deposits.filter(d => d.status === 'pending').length;
+        const countApproved = deposits.filter(d => d.status === 'approved').length;
+        const countRejected = deposits.filter(d => d.status === 'rejected').length;
 
-          {/* Deposits Table */}
-          <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Lệnh Nạp Tiền</h3>
-              <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Hỗ trợ Thẻ quốc tế Visa/Mastercard & Chuyển khoản VietQR</span>
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Summary Cards with Filter */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px' }}>
+              <div
+                onClick={() => setDepositStatusFilter('all')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: depositStatusFilter === 'all' ? '2px solid #0284c7' : '1px solid #e2e8f0',
+                  cursor: 'pointer',
+                  boxShadow: depositStatusFilter === 'all' ? '0 4px 12px rgba(2, 132, 199, 0.15)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TẤT CẢ LỆNH NẠP</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{deposits.length}</div>
+              </div>
+
+              <div
+                onClick={() => setDepositStatusFilter('pending')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: depositStatusFilter === 'pending' ? '2px solid #d97706' : '1px solid #fde68a',
+                  cursor: 'pointer',
+                  boxShadow: depositStatusFilter === 'pending' ? '0 4px 12px rgba(217, 119, 6, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ DUYỆT (VIETQR)</span>
+                  {countPending > 0 && (
+                    <span style={{ padding: '2px 7px', borderRadius: '10px', backgroundColor: '#fef3c7', color: '#b45309', fontSize: '0.75rem', fontWeight: 800 }}>
+                      Cần xử lý
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
+                  {countPending}
+                </div>
+              </div>
+
+              <div
+                onClick={() => setDepositStatusFilter('approved')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: depositStatusFilter === 'approved' ? '2px solid #16a34a' : '1px solid #bbf7d0',
+                  cursor: 'pointer',
+                  boxShadow: depositStatusFilter === 'approved' ? '0 4px 12px rgba(22, 163, 74, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ NẠP THÀNH CÔNG</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
+                  {countApproved}
+                </div>
+              </div>
+
+              <div
+                onClick={() => setDepositStatusFilter('rejected')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: depositStatusFilter === 'rejected' ? '2px solid #dc2626' : '1px solid #fecaca',
+                  cursor: 'pointer',
+                  boxShadow: depositStatusFilter === 'rejected' ? '0 4px 12px rgba(220, 38, 38, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 700 }}>BỊ TỪ CHỐI</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#dc2626', marginTop: '4px' }}>
+                  {countRejected}
+                </div>
+              </div>
             </div>
+
+            {/* Deposits Table */}
+            <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Lệnh Nạp Tiền</h3>
+                  <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Đang lọc: <strong>{depositStatusFilter === 'all' ? 'Tất cả' : depositStatusFilter === 'pending' ? 'Chờ duyệt' : depositStatusFilter === 'approved' ? 'Đã duyệt' : 'Bị từ chối'}</strong> ({filteredDeposits.length} lệnh)</span>
+                </div>
+                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Hỗ trợ Thẻ quốc tế Visa/Mastercard & Chuyển khoản VietQR</span>
+              </div>
 
             {depositsLoading ? (
               <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
@@ -961,7 +1032,7 @@ export default function AdminBookingEscrowManagement() {
                   </tr>
                 </thead>
                 <tbody>
-                  {deposits.map((d) => (
+                  {filteredDeposits.map((d) => (
                     <tr key={d.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '12px 16px', fontWeight: 700 }}>#{d.id}</td>
                       <td style={{ padding: '12px 16px' }}>
@@ -1054,37 +1125,107 @@ export default function AdminBookingEscrowManagement() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* SECTION 3: DUYỆT RÚT TIỀN PROVIDER */}
-      {activeSection === 'withdrawals' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TỔNG LỆNH RÚT</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{withdrawals.length}</div>
-            </div>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #fde68a' }}>
-              <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ CHUYỂN KHOẢN</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
-                {withdrawals.filter(w => w.status === 'pending').length}
-              </div>
-            </div>
-            <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px', border: '1px solid #bbf7d0' }}>
-              <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ CHUYỂN KHOẢN THÀNH CÔNG</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
-                {withdrawals.filter(w => w.status === 'completed').length}
-              </div>
-            </div>
-          </div>
+      {activeSection === 'withdrawals' && (() => {
+        const filteredWithdrawals = withdrawals.filter(w => withdrawalStatusFilter === 'all' || w.status === withdrawalStatusFilter);
+        const countPending = withdrawals.filter(w => w.status === 'pending').length;
+        const countCompleted = withdrawals.filter(w => w.status === 'completed').length;
+        const countRejected = withdrawals.filter(w => w.status === 'rejected').length;
 
-          {/* Withdrawals Table */}
-          <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Yêu cầu Rút tiền</h3>
-              <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Admin chuyển khoản theo thông tin ngân hàng rồi bấm xác nhận</span>
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Summary Cards with Filter */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px' }}>
+              <div
+                onClick={() => setWithdrawalStatusFilter('all')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: withdrawalStatusFilter === 'all' ? '2px solid #0284c7' : '1px solid #e2e8f0',
+                  cursor: 'pointer',
+                  boxShadow: withdrawalStatusFilter === 'all' ? '0 4px 12px rgba(2, 132, 199, 0.15)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>TỔNG LỆNH RÚT</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{withdrawals.length}</div>
+              </div>
+
+              <div
+                onClick={() => setWithdrawalStatusFilter('pending')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: withdrawalStatusFilter === 'pending' ? '2px solid #d97706' : '1px solid #fde68a',
+                  cursor: 'pointer',
+                  boxShadow: withdrawalStatusFilter === 'pending' ? '0 4px 12px rgba(217, 119, 6, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>CHỜ CHUYỂN KHOẢN</span>
+                  {countPending > 0 && (
+                    <span style={{ padding: '2px 7px', borderRadius: '10px', backgroundColor: '#fef3c7', color: '#b45309', fontSize: '0.75rem', fontWeight: 800 }}>
+                      Cần xử lý
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#d97706', marginTop: '4px' }}>
+                  {countPending}
+                </div>
+              </div>
+
+              <div
+                onClick={() => setWithdrawalStatusFilter('completed')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: withdrawalStatusFilter === 'completed' ? '2px solid #16a34a' : '1px solid #bbf7d0',
+                  cursor: 'pointer',
+                  boxShadow: withdrawalStatusFilter === 'completed' ? '0 4px 12px rgba(22, 163, 74, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>ĐÃ HOÀN TẤT</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
+                  {countCompleted}
+                </div>
+              </div>
+
+              <div
+                onClick={() => setWithdrawalStatusFilter('rejected')}
+                style={{
+                  backgroundColor: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  border: withdrawalStatusFilter === 'rejected' ? '2px solid #dc2626' : '1px solid #fecaca',
+                  cursor: 'pointer',
+                  boxShadow: withdrawalStatusFilter === 'rejected' ? '0 4px 12px rgba(220, 38, 38, 0.2)' : 'none',
+                  transition: 'all 0.15s'
+                }}
+              >
+                <span style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 700 }}>BỊ TỪ CHỐI</span>
+                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#dc2626', marginTop: '4px' }}>
+                  {countRejected}
+                </div>
+              </div>
             </div>
+
+            {/* Withdrawals Table */}
+            <div style={{ backgroundColor: '#fff', borderRadius: '14px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Danh sách Yêu cầu Rút tiền</h3>
+                  <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Đang lọc: <strong>{withdrawalStatusFilter === 'all' ? 'Tất cả' : withdrawalStatusFilter === 'pending' ? 'Chờ chuyển khoản' : withdrawalStatusFilter === 'completed' ? 'Đã hoàn tất' : 'Bị từ chối'}</strong> ({filteredWithdrawals.length} lệnh)</span>
+                </div>
+                <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Admin chuyển khoản theo thông tin ngân hàng rồi bấm xác nhận</span>
+              </div>
 
             {withdrawalsLoading ? (
               <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
@@ -1111,7 +1252,7 @@ export default function AdminBookingEscrowManagement() {
                   </tr>
                 </thead>
                 <tbody>
-                  {withdrawals.map((w) => (
+                  {filteredWithdrawals.map((w) => (
                     <tr key={w.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '12px 16px', fontWeight: 700 }}>#{w.id}</td>
                       <td style={{ padding: '12px 16px' }}>
@@ -1191,7 +1332,8 @@ export default function AdminBookingEscrowManagement() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL 1: GIẢI NGÂN CHO ĐỐI TÁC (PAYOUT) */}
       {payoutTarget && (
