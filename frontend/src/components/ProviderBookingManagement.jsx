@@ -528,9 +528,15 @@ export default function ProviderBookingManagement({ providerProfile }) {
                         <strong style={{ color: '#0f172a', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {booking.tour_title}
                         </strong>
-                        <div style={{ fontSize: '0.76rem', color: '#2563eb', fontWeight: 600, marginTop: '2px' }}>
-                          📅 Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
-                        </div>
+                        {booking.booking_type === 'house_deposit' ? (
+                          <div style={{ fontSize: '0.76rem', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
+                            🏠 Cọc giữ chỗ • Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.76rem', color: '#2563eb', fontWeight: 600, marginTop: '2px' }}>
+                            📅 Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                          </div>
+                        )}
                       </td>
 
                       {/* Passenger */}
@@ -540,7 +546,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
                           <strong style={{ color: '#0f172a' }}>{booking.user_name || 'Khách nước ngoài'}</strong>
                         </div>
                         <span style={{ fontSize: '0.76rem', color: '#64748b', display: 'block' }}>
-                          {booking.user_email} • <strong>{booking.quantity} khách</strong>
+                          {booking.user_email} • <strong>{booking.booking_type === 'house_deposit' ? `${booking.lease_duration_months || 1} tháng thuê` : `${booking.quantity} khách`}</strong>
                         </span>
                       </td>
 

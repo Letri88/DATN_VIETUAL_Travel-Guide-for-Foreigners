@@ -115,3 +115,47 @@ export async function verifyBookingPayment(bookingId) {
 
 
 
+
+/**
+ * API Gửi yêu cầu tư vấn / Hẹn xem nhà (Chức năng #10)
+ * @param {Object} data { service_id, request_type, phone, email, move_in_date, lease_months, message }
+ */
+export async function createContactRequest(data) {
+  const res = await apiClient.post('/api/contact-requests/', data);
+  return res.data;
+}
+
+/**
+ * API Khách xem lịch sử các yêu cầu liên hệ / tư vấn của mình
+ */
+export async function getMyContactRequests(params = {}) {
+  const res = await apiClient.get('/api/contact-requests/', { params });
+  return res.data;
+}
+
+/**
+ * API Chủ nhà (Provider) xem danh sách khách hỏi thuê / hẹn xem nhà
+ */
+export async function getProviderContactRequests(params = {}) {
+  const res = await apiClient.get('/api/provider/contact-requests/', { params });
+  return res.data;
+}
+
+/**
+ * API Chủ nhà cập nhật trạng thái phản hồi / ghi chú
+ */
+export async function updateProviderContactRequest(id, data) {
+  const res = await apiClient.patch(`/api/provider/contact-requests/${id}/`, data);
+  return res.data;
+}
+
+/**
+ * API Đặt cọc giữ chỗ căn hộ 1-click qua Ví sàn
+ */
+export async function createHouseDepositWithWallet(data) {
+  const res = await apiClient.post('/api/bookings/create-with-wallet/', {
+    booking_type: 'house_deposit',
+    ...data
+  });
+  return res.data;
+}

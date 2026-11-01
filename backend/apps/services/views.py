@@ -230,7 +230,7 @@ class PublicServiceListView(APIView):
             category__is_active=True,
             region__is_active=True
         ).select_related(
-            'provider', 'category', 'region'
+            'provider', 'category', 'region', 'listing_detail'
         ).prefetch_related(
             'media_files', 'tour_detail__departures'
         )
@@ -284,6 +284,53 @@ class PublicServiceListView(APIView):
             except Exception:
                 pass
 
+        # Bo loc chuyen sau cho Nha & Can ho (Chuc nang #10)
+        min_area = request.query_params.get('min_area')
+        if min_area:
+            try:
+                val = float(min_area)
+                if val >= 0:
+                    queryset = queryset.filter(listing_detail__area_sqm__gte=val)
+            except (ValueError, TypeError):
+                pass
+
+        max_area = request.query_params.get('max_area')
+        if max_area:
+            try:
+                val = float(max_area)
+                if val >= 0:
+                    queryset = queryset.filter(listing_detail__area_sqm__lte=val)
+            except (ValueError, TypeError):
+                pass
+
+        min_lease_months = request.query_params.get('min_lease_months')
+        if min_lease_months:
+            try:
+                val = int(min_lease_months)
+                if val > 0:
+                    queryset = queryset.filter(listing_detail__min_lease_months__lte=val)
+            except (ValueError, TypeError):
+                pass
+
+        bedrooms = request.query_params.get('bedrooms')
+        if bedrooms:
+            try:
+                val = int(str(bedrooms).replace('+', ''))
+                if '+' in str(bedrooms) or val >= 3:
+                    queryset = queryset.filter(
+                        Q(listing_detail__extra_attributes__bedrooms__gte=val) |
+                        Q(listing_detail__extra_attributes__bedrooms=str(val)) |
+                        Q(listing_detail__extra_attributes__bedrooms=f"{val}+") |
+                        Q(listing_detail__extra_attributes__bedrooms=val)
+                    )
+                else:
+                    queryset = queryset.filter(
+                        Q(listing_detail__extra_attributes__bedrooms=val) |
+                        Q(listing_detail__extra_attributes__bedrooms=str(val))
+                    )
+            except (ValueError, TypeError):
+                pass
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',
@@ -292,7 +339,9 @@ class PublicServiceListView(APIView):
             'oldest': 'created_at',
             'price': 'price',
             '-price': '-price',
-            '-created_at': '-created_at'
+            '-created_at': '-created_at',
+            'area_asc': 'listing_detail__area_sqm',
+            'area_desc': '-listing_detail__area_sqm'
         }
         order_field = valid_orderings.get(ordering, '-created_at')
         queryset = queryset.order_by(order_field)

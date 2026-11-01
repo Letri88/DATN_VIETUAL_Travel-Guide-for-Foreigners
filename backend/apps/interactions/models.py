@@ -22,9 +22,14 @@ class PayoutStatus(models.TextChoices):
     REFUNDED = 'refunded', 'Đã hoàn tiền cho Khách'
 
 
+class BookingType(models.TextChoices):
+    TOUR = 'tour', 'Tour du lịch'
+    HOUSE_DEPOSIT = 'house_deposit', 'Đặt cọc giữ nhà'
+
+
 class Booking(models.Model):
     """
-    Đơn đặt chỗ Tour du lịch (Mô hình Escrow Sàn giữ tiền trung gian).
+    Đơn đặt chỗ Tour du lịch & Đặt cọc giữ nhà (Mô hình Escrow Sàn giữ tiền trung gian).
     """
     user = models.ForeignKey(
         User,
@@ -32,13 +37,39 @@ class Booking(models.Model):
         related_name='bookings',
         verbose_name="Khách hàng đặt chỗ"
     )
+    booking_type = models.CharField(
+        max_length=20,
+        choices=BookingType.choices,
+        default=BookingType.TOUR,
+        verbose_name="Loại đặt chỗ"
+    )
     tour_departure = models.ForeignKey(
         TourDeparture,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name='bookings',
-        verbose_name="Chuyến khởi hành"
+        verbose_name="Chuyến khởi hành (Áp dụng cho Tour)"
     )
-    quantity = models.PositiveIntegerField(verbose_name="Số lượng vé / người")
+    service = models.ForeignKey(
+        Service,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='bookings',
+        verbose_name="Dịch vụ đặt cọc (Áp dụng cho Nhà/Căn hộ)"
+    )
+    quantity = models.PositiveIntegerField(default=1, verbose_name="Số lượng vé / người / đơn vị")
+    move_in_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Ngày nhận bàn giao nhà (Áp dụng cho Nhà/Căn hộ)"
+    )
+    lease_duration_months = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Thời hạn thuê (tháng) (Áp dụng cho Nhà/Căn hộ)"
+    )
     status = models.CharField(
         max_length=20,
         choices=BookingStatus.choices,
@@ -134,6 +165,11 @@ class ContactRequestStatus(models.TextChoices):
     CONVERTED = 'converted', 'Đã chốt thành công'
 
 
+class ContactRequestType(models.TextChoices):
+    INQUIRY = 'inquiry', 'Tư vấn thông tin'
+    VIEWING = 'viewing', 'Hẹn xem nhà trực tiếp'
+
+
 class ContactRequest(models.Model):
     """
     Yêu cầu liên hệ và tư vấn dành cho House, Vehicle, SIM, Job.
@@ -150,7 +186,39 @@ class ContactRequest(models.Model):
         related_name='contact_requests',
         verbose_name="Dịch vụ quan tâm"
     )
+    request_type = models.CharField(
+        max_length=20,
+        choices=ContactRequestType.choices,
+        default=ContactRequestType.INQUIRY,
+        verbose_name="Loại yêu cầu"
+    )
+    phone = models.CharField(
+        max_length=30,
+        blank=True,
+        null=True,
+        verbose_name="Số điện thoại / WhatsApp liên hệ"
+    )
+    email = models.EmailField(
+        blank=True,
+        null=True,
+        verbose_name="Email liên hệ"
+    )
+    move_in_date = models.DateField(
+        blank=True,
+        null=True,
+        verbose_name="Ngày dự kiến nhận nhà / xem nhà"
+    )
+    lease_months = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        verbose_name="Số tháng dự kiến thuê"
+    )
     message = models.TextField(verbose_name="Nội dung lời nhắn")
+    provider_note = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name="Ghi chú / Phản hồi của chủ nhà"
+    )
     status = models.CharField(
         max_length=20,
         choices=ContactRequestStatus.choices,
@@ -158,6 +226,7 @@ class ContactRequest(models.Model):
         verbose_name="Trạng thái yêu cầu"
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian gửi")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Thời gian cập nhật")
 
     class Meta:
         verbose_name = "Yêu cầu liên hệ"

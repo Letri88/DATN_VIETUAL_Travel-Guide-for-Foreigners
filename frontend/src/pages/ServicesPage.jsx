@@ -52,6 +52,8 @@ export default function ServicesPage() {
   const selectedRegion = searchParams.get('region') || '';
   const priceRange = searchParams.get('price_range') || '';
   const departureDate = searchParams.get('departure_date') || '';
+  const areaRange = searchParams.get('area_range') || '';
+  const bedroomsFilter = searchParams.get('bedrooms') || '';
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -149,6 +151,25 @@ export default function ServicesPage() {
           params.departure_date = departureDate;
         }
 
+        // Lọc chuyên biệt cho Căn hộ & Nhà ở (Chức năng #10)
+        if (activeType === 'house' || activeType === 'all') {
+          if (areaRange === 'under_30') {
+            params.max_area = 30;
+          } else if (areaRange === '30_60') {
+            params.min_area = 30;
+            params.max_area = 60;
+          } else if (areaRange === '60_100') {
+            params.min_area = 60;
+            params.max_area = 100;
+          } else if (areaRange === 'above_100') {
+            params.min_area = 100;
+          }
+
+          if (bedroomsFilter) {
+            params.bedrooms = bedroomsFilter;
+          }
+        }
+
         const res = await getPublicServices(params);
         if (isMounted) {
           setServices(res.results || []);
@@ -169,7 +190,7 @@ export default function ServicesPage() {
 
     fetchServices();
     return () => { isMounted = false; };
-  }, [activeType, paramSearch, selectedRegion, priceRange, ordering, currentPage]);
+  }, [activeType, paramSearch, selectedRegion, priceRange, departureDate, areaRange, bedroomsFilter, ordering, currentPage]);
 
   // Xu ly chuyen tab loai hinh
   const handleTypeChange = (typeKey) => {
@@ -424,6 +445,59 @@ export default function ServicesPage() {
               </div>
             )}
 
+            {/* Lọc theo Diện tích (Căn hộ & Nhà ở - Chức năng #10) */}
+            {(activeType === 'house' || activeType === 'all') && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <select
+                  value={areaRange}
+                  onChange={(e) => updateParams({ area_range: e.target.value, page: 1 })}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: areaRange ? '#f3e8ff' : '#f8fafc',
+                    color: areaRange ? '#7c3aed' : '#334155',
+                    fontSize: '13.5px',
+                    fontWeight: areaRange ? '700' : '500',
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="">Mọi diện tích</option>
+                  <option value="under_30">Dưới 30 m²</option>
+                  <option value="30_60">Từ 30 - 60 m²</option>
+                  <option value="60_100">Từ 60 - 100 m²</option>
+                  <option value="above_100">Trên 100 m²</option>
+                </select>
+              </div>
+            )}
+
+            {/* Lọc theo Số phòng ngủ (House) */}
+            {activeType === 'house' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <select
+                  value={bedroomsFilter}
+                  onChange={(e) => updateParams({ bedrooms: e.target.value, page: 1 })}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: bedroomsFilter ? '#f3e8ff' : '#f8fafc',
+                    color: bedroomsFilter ? '#7c3aed' : '#334155',
+                    fontSize: '13.5px',
+                    fontWeight: bedroomsFilter ? '700' : '500',
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="">Số phòng ngủ</option>
+                  <option value="1">1 Phòng ngủ</option>
+                  <option value="2">2 Phòng ngủ</option>
+                  <option value="3+">3+ Phòng ngủ</option>
+                </select>
+              </div>
+            )}
+
             {/* Sap xep */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Filter size={16} color="#64748b" />
@@ -444,6 +518,8 @@ export default function ServicesPage() {
                 <option value="-created_at">Mới đăng nhất</option>
                 <option value="price_asc">Giá tăng dần</option>
                 <option value="price_desc">Giá giảm dần</option>
+                <option value="area_asc">Diện tích tăng dần</option>
+                <option value="area_desc">Diện tích giảm dần</option>
                 <option value="oldest">Cũ nhất</option>
               </select>
             </div>
@@ -670,9 +746,27 @@ export default function ServicesPage() {
                       )}
 
                       {svc.service_type === 'house' && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          {svc.area_sqm && <span>📐 {svc.area_sqm} m²</span>}
-                          {svc.min_lease_months && <span>🗓 Thuê tối thiểu: {svc.min_lease_months} tháng</span>}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                            {svc.area_sqm && <span style={{ fontWeight: '600' }}>📐 {svc.area_sqm} m²</span>}
+                            {svc.extra_attributes?.bedrooms && <span>🛏 {svc.extra_attributes.bedrooms} PN</span>}
+                            {svc.min_lease_months && <span>🗓 Thuê tối thiểu: {svc.min_lease_months} tháng</span>}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              backgroundColor: '#ecfdf5',
+                              color: '#059669',
+                              fontSize: '11px',
+                              fontWeight: '700'
+                            }}>
+                              🛡 Hỗ trợ cọc Escrow
+                            </span>
+                          </div>
                         </div>
                       )}
 

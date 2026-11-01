@@ -11,6 +11,8 @@ import { toast } from 'sonner';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
 import { createBooking, getBookingPaymentQR } from '../api/bookings';
 import BookingPaymentModal from '../components/BookingPaymentModal';
+import HouseContactModal from '../components/HouseContactModal';
+import HouseDepositModal from '../components/HouseDepositModal';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -58,6 +60,8 @@ export default function ServiceDetailPage() {
   const [selectedDeparture, setSelectedDeparture] = useState(null);
   const [ticketQuantity, setTicketQuantity] = useState(1);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
+  const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
+  const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
 
   // Payment QR Modal State (Chức năng #8)
@@ -499,7 +503,7 @@ export default function ServiceDetailPage() {
               </div>
             )}
 
-            {/* 3. KHOI NHA O (HOUSE SPECS) */}
+            {/* 3. KHOI NHA O (HOUSE SPECS - CHUC NANG #10) */}
             {service.service_type === 'house' && (
               <div style={{
                 backgroundColor: '#ffffff',
@@ -508,33 +512,76 @@ export default function ServiceDetailPage() {
                 border: '1px solid #e2e8f0',
                 marginBottom: '28px'
               }}>
-                <h2 style={{ margin: '0 0 18px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                  Thông tin căn hộ & Tiện nghi
-                </h2>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                    Thông tin căn hộ & Tiện nghi chi tiết
+                  </h2>
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    backgroundColor: '#ecfdf5',
+                    color: '#059669',
+                    fontSize: '12px',
+                    fontWeight: '700'
+                  }}>
+                    <ShieldCheck size={14} /> Có hỗ trợ cọc Escrow Sàn
+                  </span>
+                </div>
+
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-                  gap: '16px',
-                  marginBottom: '20px'
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '14px',
+                  marginBottom: '22px'
                 }}>
-                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
                     <div style={{ fontSize: '12px', color: '#64748b' }}>Diện tích sử dụng</div>
-                    <div style={{ fontSize: '17px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+                    <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
                       📐 {service.area_sqm ? `${service.area_sqm} m²` : 'Đang cập nhật'}
                     </div>
                   </div>
-                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
                     <div style={{ fontSize: '12px', color: '#64748b' }}>Hạn thuê tối thiểu</div>
-                    <div style={{ fontSize: '17px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
+                    <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
                       🗓 {service.min_lease_months ? `${service.min_lease_months} tháng` : 'Thỏa thuận'}
                     </div>
                   </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Tiền cọc giữ chỗ</div>
+                    <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+                      🔒 {(Number(service.deposit_amount || service.price)).toLocaleString('vi-VN')} đ
+                    </div>
+                  </div>
+
+                  {service.extra_attributes?.bedrooms && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Số phòng ngủ</div>
+                      <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        🛏 {service.extra_attributes.bedrooms} Phòng ngủ
+                      </div>
+                    </div>
+                  )}
+
+                  {service.extra_attributes?.bathrooms && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Phòng vệ sinh</div>
+                      <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        🚿 {service.extra_attributes.bathrooms} Phòng tắm
+                      </div>
+                    </div>
+                  )}
                 </div>
 
+                {/* Tiện nghi */}
                 {service.extra_attributes && Object.keys(service.extra_attributes).length > 0 && (
                   <div>
                     <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
-                      Tiện ích bổ sung:
+                      Tiện ích & Trang bị nội thất:
                     </h4>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {Object.entries(service.extra_attributes).map(([k, v]) => (
@@ -542,14 +589,15 @@ export default function ServiceDetailPage() {
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '6px',
-                          padding: '6px 12px',
+                          padding: '7px 14px',
                           borderRadius: '8px',
-                          backgroundColor: '#f1f5f9',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
                           fontSize: '13px',
                           color: '#334155'
                         }}>
                           <Check size={14} color="#059669" />
-                          <span>{k}: {String(v)}</span>
+                          <span style={{ textTransform: 'capitalize' }}>{k}: <strong>{String(v)}</strong></span>
                         </span>
                       ))}
                     </div>
@@ -683,6 +731,70 @@ export default function ServiceDetailPage() {
                       </>
                     )}
                   </button>
+                </div>
+              ) : service.service_type === 'house' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* Nút 1: Đặt cọc giữ chỗ Escrow */}
+                  <button
+                    type="button"
+                    onClick={() => setIsHouseDepositOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '14px',
+                      backgroundColor: '#0284c7',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      fontSize: '15px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      boxShadow: '0 4px 14px rgba(2, 132, 199, 0.35)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <ShieldCheck size={18} /> Đặt cọc giữ chỗ căn hộ (Escrow)
+                  </button>
+
+                  {/* Nút 2: Tư vấn / Hẹn xem nhà miễn phí */}
+                  <button
+                    type="button"
+                    onClick={() => setIsHouseContactOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '10px',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <MessageSquare size={16} /> Liên hệ tư vấn / Hẹn xem nhà
+                  </button>
+
+                  <div style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    backgroundColor: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
+                    fontSize: '11.5px',
+                    color: '#065f46',
+                    textAlign: 'center',
+                    lineHeight: 1.4
+                  }}>
+                    🛡 <strong>Bảo vệ cọc 100%:</strong> Tiền cọc giữ qua Sàn, hoàn 100% nếu hủy trước ngày nhận nhà $\ge 2$ ngày.
+                  </div>
                 </div>
               ) : (
                 <button
@@ -954,6 +1066,30 @@ export default function ServiceDetailPage() {
           paymentData={paymentData}
           onPaymentConfirmed={() => {
             // Optional callback
+          }}
+        />
+
+        {/* MODAL LIÊN HỆ TƯ VẤN / HẸN XEM NHÀ (CHỨC NĂNG #10) */}
+        <HouseContactModal
+          isOpen={isHouseContactOpen}
+          onClose={() => setIsHouseContactOpen(false)}
+          service={service}
+          onSuccess={() => {
+            // Callback khi gui thanh cong
+          }}
+        />
+
+        {/* MODAL ĐẶT CỌC GIỮ CHỖ CĂN HỘ ESCROW (CHỨC NĂNG #10) */}
+        <HouseDepositModal
+          isOpen={isHouseDepositOpen}
+          onClose={() => setIsHouseDepositOpen(false)}
+          service={service}
+          onOpenVietQRModal={(bData) => {
+            setPaymentData(bData);
+            setIsPaymentModalOpen(true);
+          }}
+          onSuccess={() => {
+            // Callback khi thanh toan vi thanh cong
           }}
         />
 

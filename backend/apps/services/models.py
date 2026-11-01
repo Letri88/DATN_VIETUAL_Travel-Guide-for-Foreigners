@@ -169,6 +169,13 @@ class ListingDetail(models.Model):
         null=True,
         verbose_name="Thời hạn thuê tối thiểu (tháng) - Chỉ áp dụng cho House"
     )
+    deposit_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        verbose_name="Tiền đặt cọc giữ chỗ (VND)"
+    )
     extra_attributes = models.JSONField(
         blank=True,
         null=True,

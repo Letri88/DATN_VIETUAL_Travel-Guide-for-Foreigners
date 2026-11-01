@@ -5,19 +5,27 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.core.paginator import Paginator
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.interactions.models import (
-    Booking, BookingStatus, PayoutStatus, BankTransaction,
+    BookingType,
+    ContactRequestType,
+    ContactRequest,
+    ContactRequestStatus,
+    Booking, BookingStatus, PayoutStatus, BankTransaction, Notification, NotificationType,
     WalletTransaction, DepositRequest, WithdrawalRequest,
     WalletTransactionType, DepositChannel, DepositStatus, WithdrawalStatus
 )
 from apps.interactions.serializers import (
+    ContactRequestSerializer,
+    ContactRequestCreateSerializer,
     BookingCreateSerializer,
     BookingDetailSerializer,
     BookingPaymentQRSerializer,
@@ -28,7 +36,7 @@ from apps.interactions.serializers import (
     WithdrawalCreateSerializer
 )
 from apps.interactions.services.exchange_rate import get_live_usd_vnd_rate, convert_vnd_to_usd
-from apps.services.models import TourDeparture, ServiceStatus
+from apps.services.models import Service, TourDeparture, ServiceStatus
 from apps.users.models import ProviderProfile, User
 
 
@@ -47,9 +55,10 @@ def auto_expire_unpaid_bookings():
     for booking in expired_bookings:
         try:
             with transaction.atomic():
-                departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
-                departure.seats_available += booking.quantity
-                departure.save(update_fields=['seats_available'])
+                if booking.tour_departure_id:
+                    departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+                    departure.seats_available += booking.quantity
+                    departure.save(update_fields=['seats_available'])
 
                 booking.status = BookingStatus.CANCELLED
                 booking.cancelled_at = timezone.now()
@@ -76,6 +85,53 @@ class BookingListCreateView(APIView):
                 "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ.",
                 "errors": serializer.errors
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking_type = serializer.validated_data.get('booking_type', 'tour')
+        if booking_type == 'house_deposit':
+            service = serializer.validated_data['service_obj']
+            move_in_date = serializer.validated_data['move_in_date']
+            lease_duration_months = serializer.validated_data.get('lease_duration_months', 1)
+
+            deposit_amount = getattr(service.listing_detail, 'deposit_amount', None)
+            if deposit_amount is None:
+                deposit_amount = service.price
+            deposit_amount = Decimal(str(deposit_amount or 0))
+
+            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
+            commission_amount = (deposit_amount * commission_rate).quantize(Decimal('1.00'))
+            provider_payout_amount = deposit_amount - commission_amount
+
+            booking = Booking.objects.create(
+                user=request.user,
+                booking_type=BookingType.HOUSE_DEPOSIT,
+                service=service,
+                quantity=1,
+                move_in_date=move_in_date,
+                lease_duration_months=lease_duration_months,
+                status=BookingStatus.PENDING,
+                total_amount=deposit_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                payout_status=PayoutStatus.PENDING
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {request.user.username} đã tạo đơn đặt cọc giữ chỗ #{booking.id} cho căn hộ '{service.title}'.",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Đặt cọc giữ chỗ căn hộ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
 
         departure_id = serializer.validated_data['tour_departure_id']
         quantity = serializer.validated_data['quantity']
@@ -317,24 +373,35 @@ class BookingDetailView(APIView):
         was_confirmed = (booking.status == BookingStatus.CONFIRMED)
         cancel_reason = request.data.get('reason', '').strip() or 'Khách hàng chủ động hủy đơn.'
 
-        # Hoàn lại số chỗ trống cho chuyến khởi hành
-        departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
-        days_until_departure = (departure.departure_date - timezone.now().date()).days
-
-        # Kiểm tra chính sách hoàn tiền: Khách hàng chỉ được hủy và hoàn tiền trước ngày bắt đầu tour tối thiểu 2 ngày
-        if was_confirmed and getattr(request.user, 'role', '') != 'admin':
-            if days_until_departure < 2:
-                return Response({
-                    "status": "error",
-                    "message": (
-                        f"Chính sách hủy tour: Khách hàng chỉ được hủy và hoàn tiền trước ngày khởi hành tối thiểu 2 ngày "
-                        f"(Chuyến đi khởi hành ngày {departure.departure_date.strftime('%d/%m/%Y')}). "
-                        f"Vui lòng liên hệ Bộ phận Hỗ trợ nếu có sự cố khẩn cấp."
-                    )
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-        departure.seats_available += booking.quantity
-        departure.save(update_fields=['seats_available'])
+        # Xử lý ngày sự kiện và số ngày còn lại
+        if booking.booking_type == BookingType.HOUSE_DEPOSIT:
+            event_date = booking.move_in_date or timezone.now().date()
+            days_until_event = (event_date - timezone.now().date()).days
+            if was_confirmed and getattr(request.user, 'role', '') != 'admin':
+                if days_until_event < 2:
+                    return Response({
+                        "status": "error",
+                        "message": (
+                            f"Chính sách hủy cọc giữ chỗ: Khách hàng chỉ được hủy và hoàn tiền cọc trước ngày nhận nhà tối thiểu 2 ngày "
+                            f"(Ngày nhận nhà: {event_date.strftime('%d/%m/%Y')}). "
+                            f"Vui lòng liên hệ Bộ phận Hỗ trợ nếu có sự cố khẩn cấp."
+                        )
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+            days_until_event = (departure.departure_date - timezone.now().date()).days
+            if was_confirmed and getattr(request.user, 'role', '') != 'admin':
+                if days_until_event < 2:
+                    return Response({
+                        "status": "error",
+                        "message": (
+                            f"Chính sách hủy tour: Khách hàng chỉ được hủy và hoàn tiền trước ngày khởi hành tối thiểu 2 ngày "
+                            f"(Chuyến đi khởi hành ngày {departure.departure_date.strftime('%d/%m/%Y')}). "
+                            f"Vui lòng liên hệ Bộ phận Hỗ trợ nếu có sự cố khẩn cấp."
+                        )
+                    }, status=status.HTTP_400_BAD_REQUEST)
+            departure.seats_available += booking.quantity
+            departure.save(update_fields=['seats_available'])
 
         # Nếu đơn đã thanh toán trước khi hủy, hoàn tiền ngay vào Ví điện tử của khách
         if was_confirmed and booking.user:
@@ -633,7 +700,8 @@ class ProviderBookingListView(APIView):
         departure_date_param = request.query_params.get('departure_date', '').strip()
 
         queryset = Booking.objects.filter(
-            tour_departure__tour_detail__service__provider=provider
+            Q(tour_departure__tour_detail__service__provider=provider) |
+            Q(service__provider=provider)
         ).select_related(
             'user',
             'tour_departure__tour_detail__service__region',
@@ -1202,6 +1270,80 @@ class BookingCreateWithWalletView(APIView):
                 "errors": serializer.errors
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        booking_type = serializer.validated_data.get('booking_type', 'tour')
+        if booking_type == 'house_deposit':
+            service = serializer.validated_data['service_obj']
+            move_in_date = serializer.validated_data['move_in_date']
+            lease_duration_months = serializer.validated_data.get('lease_duration_months', 1)
+
+            deposit_amount = getattr(service.listing_detail, 'deposit_amount', None)
+            if deposit_amount is None:
+                deposit_amount = service.price
+            total_amount = Decimal(str(deposit_amount or 0))
+
+            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
+            if user_locked.wallet_balance < total_amount:
+                missing_amount = total_amount - user_locked.wallet_balance
+                return Response({
+                    "status": "insufficient_balance",
+                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
+                    "data": {
+                        "current_balance": user_locked.wallet_balance,
+                        "required_amount": total_amount,
+                        "missing_amount": missing_amount
+                    }
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            user_locked.wallet_balance -= total_amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            commission_rate = Decimal('10.00')
+            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
+            provider_payout_amount = total_amount - commission_amount
+
+            now = timezone.now()
+            booking = Booking.objects.create(
+                user=user_locked,
+                booking_type=BookingType.HOUSE_DEPOSIT,
+                service=service,
+                quantity=1,
+                move_in_date=move_in_date,
+                lease_duration_months=lease_duration_months,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                status=BookingStatus.CONFIRMED,
+                paid_at=now,
+                payout_status=PayoutStatus.ELIGIBLE
+            )
+
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=-total_amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_PAYMENT,
+                description=f"Thanh toán đặt cọc giữ chỗ căn hộ #{booking.id} ({service.title})",
+                booking=booking
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {user_locked.username} đã thanh toán đặt cọc giữ chỗ #{booking.id} cho căn hộ '{service.title}' qua Ví điện tử.",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Thanh toán đặt cọc giữ chỗ căn hộ thành công qua Ví sàn Vietual!",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
+
         departure_id = serializer.validated_data['tour_departure_id']
         quantity = serializer.validated_data['quantity']
 
@@ -1591,3 +1733,216 @@ class AdminWithdrawalRejectView(APIView):
 
 
 
+
+
+# ==============================================================================
+# QUẢN LÝ YÊU CẦU LIÊN HỆ & TƯ VẤN / HẸN XEM NHÀ (CHỨC NĂNG #10)
+# ==============================================================================
+class ContactRequestListCreateView(APIView):
+    """
+    API Dành cho Khách hàng:
+    - GET: Xem lịch sử các yêu cầu liên hệ / tư vấn / hẹn xem nhà mà mình đã gửi.
+    - POST: Gửi yêu cầu tư vấn hoặc hẹn lịch xem nhà mới tới chủ nhà.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        status_param = request.query_params.get('status', '').strip().lower()
+        req_type = request.query_params.get('request_type', '').strip().lower()
+
+        queryset = ContactRequest.objects.filter(user=request.user).select_related(
+            'service__provider', 'service__region'
+        ).prefetch_related('service__media_files').order_by('-created_at')
+
+        if status_param:
+            queryset = queryset.filter(status=status_param)
+        if req_type:
+            queryset = queryset.filter(request_type=req_type)
+
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(max(1, int(request.query_params.get('page_size', 10))), 50)
+        except (ValueError, TypeError):
+            page_size = 10
+
+        paginator = Paginator(queryset, page_size)
+        try:
+            page_obj = paginator.page(page)
+        except Exception:
+            page_obj = paginator.page(1)
+            page = 1
+
+        serializer = ContactRequestSerializer(page_obj.object_list, many=True)
+        return Response({
+            "status": "success",
+            "total_items": paginator.count,
+            "total_pages": paginator.num_pages,
+            "current_page": page,
+            "page_size": page_size,
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        serializer = ContactRequestCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": next(iter(serializer.errors.values()))[0] if serializer.errors else "Dữ liệu không hợp lệ.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        service_id = serializer.validated_data['service_id']
+        service = Service.objects.select_related('provider').get(pk=service_id)
+
+        contact_req = ContactRequest.objects.create(
+            user=request.user,
+            service=service,
+            request_type=serializer.validated_data.get('request_type', ContactRequestType.INQUIRY),
+            phone=serializer.validated_data.get('phone', ''),
+            email=serializer.validated_data.get('email', '') or request.user.email,
+            move_in_date=serializer.validated_data.get('move_in_date'),
+            lease_months=serializer.validated_data.get('lease_months'),
+            message=serializer.validated_data.get('message', ''),
+            status=ContactRequestStatus.NEW
+        )
+
+        # Tao thong bao cho Chu nha (Provider)
+        try:
+            Notification.objects.create(
+                user=service.provider.user,
+                type=NotificationType.LEASE_REMINDER,
+                content=f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn/hẹn xem nhà cho căn hộ '{service.title}'.",
+                scheduled_at=timezone.now(),
+                sent_at=timezone.now()
+            )
+        except Exception:
+            pass
+
+        return Response({
+            "status": "success",
+            "message": "Gửi yêu cầu tư vấn / hẹn xem nhà thành công! Chủ nhà sẽ sớm liên hệ lại với bạn.",
+            "data": ContactRequestSerializer(contact_req).data
+        }, status=status.HTTP_201_CREATED)
+
+
+class ProviderContactRequestListView(APIView):
+    """
+    API Dành cho Chủ nhà (Provider):
+    - GET: Xem danh sách các yêu cầu tư vấn / hẹn xem nhà từ khách hàng đối với các tin đăng của mình.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        provider = getattr(request.user, 'provider_profile', None)
+        if not provider:
+            return Response({
+                "status": "error",
+                "message": "Tài khoản của bạn chưa đăng ký làm Đối tác (Provider)."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        status_param = request.query_params.get('status', '').strip().lower()
+        req_type = request.query_params.get('request_type', '').strip().lower()
+
+        queryset = ContactRequest.objects.filter(
+            service__provider=provider
+        ).select_related(
+            'user', 'service', 'service__region'
+        ).prefetch_related('service__media_files').order_by('-created_at')
+
+        if status_param:
+            queryset = queryset.filter(status=status_param)
+        if req_type:
+            queryset = queryset.filter(request_type=req_type)
+
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+
+        try:
+            page_size = min(max(1, int(request.query_params.get('page_size', 10))), 50)
+        except (ValueError, TypeError):
+            page_size = 10
+
+        paginator = Paginator(queryset, page_size)
+        try:
+            page_obj = paginator.page(page)
+        except Exception:
+            page_obj = paginator.page(1)
+            page = 1
+
+        serializer = ContactRequestSerializer(page_obj.object_list, many=True)
+        return Response({
+            "status": "success",
+            "total_items": paginator.count,
+            "total_pages": paginator.num_pages,
+            "current_page": page,
+            "page_size": page_size,
+            "data": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class ProviderContactRequestDetailView(APIView):
+    """
+    API Dành cho Chủ nhà (Provider):
+    - PATCH: Cập nhật trạng thái (responded / converted) và ghi chú phản hồi cho khách.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        provider = getattr(request.user, 'provider_profile', None)
+        if not provider:
+            return Response({
+                "status": "error",
+                "message": "Tài khoản của bạn chưa đăng ký làm Đối tác (Provider)."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            contact_req = ContactRequest.objects.select_related('service__provider', 'user').get(
+                pk=pk, service__provider=provider
+            )
+        except ContactRequest.DoesNotExist:
+            return Response({
+                "status": "error",
+                "message": "Yêu cầu liên hệ không tồn tại hoặc bạn không có quyền truy cập."
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        new_status = request.data.get('status')
+        provider_note = request.data.get('provider_note')
+
+        if new_status:
+            valid_statuses = [c[0] for c in ContactRequestStatus.choices]
+            if new_status not in valid_statuses:
+                return Response({
+                    "status": "error",
+                    "message": f"Trạng thái không hợp lệ. Các trạng thái hợp lệ: {', '.join(valid_statuses)}."
+                }, status=status.HTTP_400_BAD_REQUEST)
+            contact_req.status = new_status
+
+        if provider_note is not None:
+            contact_req.provider_note = provider_note.strip()
+
+        contact_req.save()
+
+        # Thong bao cho khach neu chu nha da phan hoi
+        if new_status == ContactRequestStatus.RESPONDED and contact_req.user:
+            try:
+                Notification.objects.create(
+                    user=contact_req.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Chủ nhà '{provider.business_name}' đã phản hồi yêu cầu tư vấn cho căn hộ '{contact_req.service.title}'.",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+        return Response({
+            "status": "success",
+            "message": "Cập nhật yêu cầu tư vấn thành công.",
+            "data": ContactRequestSerializer(contact_req).data
+        }, status=status.HTTP_200_OK)

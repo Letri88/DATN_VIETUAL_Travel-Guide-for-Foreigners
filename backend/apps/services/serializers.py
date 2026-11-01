@@ -50,11 +50,12 @@ class TourDetailSerializer(serializers.ModelSerializer):
 class ListingDetailSerializer(serializers.ModelSerializer):
     area_sqm = serializers.DecimalField(max_digits=8, decimal_places=2, required=False, allow_null=True)
     min_lease_months = serializers.IntegerField(required=False, allow_null=True, default=1)
+    deposit_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     extra_attributes = serializers.JSONField(required=False, default=dict)
 
     class Meta:
         model = ListingDetail
-        fields = ['area_sqm', 'min_lease_months', 'extra_attributes']
+        fields = ['area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes']
 
 
 class ServiceSerializer(serializers.ModelSerializer):
@@ -229,6 +230,7 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     seats_available = serializers.SerializerMethodField()
     area_sqm = serializers.SerializerMethodField()
     min_lease_months = serializers.SerializerMethodField()
+    deposit_amount = serializers.SerializerMethodField()
     extra_attributes = serializers.SerializerMethodField()
 
     class Meta:
@@ -239,7 +241,7 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             'category', 'category_name',
             'provider', 'provider_business_name',
             'next_departure', 'seats_available',
-            'area_sqm', 'min_lease_months', 'extra_attributes',
+            'area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes',
             'created_at'
         ]
 
@@ -296,6 +298,14 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     def get_min_lease_months(self, obj):
         if hasattr(obj, 'listing_detail') and obj.listing_detail:
             return obj.listing_detail.min_lease_months
+        return None
+
+    def get_deposit_amount(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            if obj.listing_detail.deposit_amount is not None:
+                return obj.listing_detail.deposit_amount
+            # Mac dinh tien coc la 1 thang tien thue
+            return obj.price
         return None
 
     def get_extra_attributes(self, obj):

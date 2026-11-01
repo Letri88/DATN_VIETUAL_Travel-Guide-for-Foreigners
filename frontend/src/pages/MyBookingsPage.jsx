@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
-  Calendar, Users, MapPin, Building2, Clock, CheckCircle2, 
+  Calendar, Users, MapPin, Building2, Home, Clock, CheckCircle2, 
   XCircle, Receipt, CreditCard, AlertCircle, Compass, 
   RefreshCw, Search, ArrowRight, ShieldCheck, Trash2 
 } from 'lucide-react';
@@ -434,12 +434,25 @@ export default function MyBookingsPage() {
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <Building2 size={14} color="#0284c7" /> {booking.provider_business_name}
                         </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                          <Calendar size={14} color="#2563eb" /> Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                          <Users size={14} color="#059669" /> {booking.quantity} khách
-                        </span>
+                        {booking.booking_type === 'house_deposit' ? (
+                          <>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                              <Calendar size={14} color="#7c3aed" /> Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                              <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} tháng
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                              <Calendar size={14} color="#2563eb" /> Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                              <Users size={14} color="#059669" /> {booking.quantity} khách
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       <div style={{ marginTop: '6px', fontSize: '0.78rem', color: '#1d4ed8', fontWeight: 600 }}>

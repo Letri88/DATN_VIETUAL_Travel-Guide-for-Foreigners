@@ -23,12 +23,20 @@ from apps.interactions.views import (
     ProviderWithdrawalCreateView,
     WithdrawalRequestListView,
     AdminWithdrawalCompleteView,
-    AdminWithdrawalRejectView
+    AdminWithdrawalRejectView,
+    ContactRequestListCreateView,
+    ProviderContactRequestListView,
+    ProviderContactRequestDetailView
 )
 
 app_name = 'interactions'
 
 urlpatterns = [
+    # APIs Yêu cầu Liên hệ & Tư vấn / Hẹn xem nhà (Chức năng #10)
+    path('contact-requests/', ContactRequestListCreateView.as_view(), name='contact_request_list_create'),
+    path('provider/contact-requests/', ProviderContactRequestListView.as_view(), name='provider_contact_requests'),
+    path('provider/contact-requests/<int:pk>/', ProviderContactRequestDetailView.as_view(), name='provider_contact_request_detail'),
+
     # APIs Đặt Tour & Quản lý Booking (Khách hàng)
     path('bookings/', BookingListCreateView.as_view(), name='booking_list_create'),
     path('bookings/<int:pk>/', BookingDetailView.as_view(), name='booking_detail'),

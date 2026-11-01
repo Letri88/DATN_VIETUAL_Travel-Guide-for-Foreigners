@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Plus, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
+  Plus, MessageSquare, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
   UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter
 } from 'lucide-react';
@@ -9,6 +9,7 @@ import TourRouteMap from '../../components/TourRouteMap';
 import LocationPickerInput from '../../components/LocationPickerInput';
 import ServicePreviewModal from '../../components/ServicePreviewModal';
 import ProviderBookingManagement from '../../components/ProviderBookingManagement';
+import ProviderContactManagement from '../../components/ProviderContactManagement';
 import { 
   getProviderServices, 
   createProviderService, 
@@ -175,6 +176,19 @@ export default function ProviderDashboard() {
   // Các danh mục/loại hình được Admin duyệt cho Provider (ví dụ: ['tour'])
   const approvedCategoriesList = profile?.categories?.filter(c => c.status === 'approved') || [];
   const approvedCategoryKeys = approvedCategoriesList.map(c => c.category);
+
+  // Phân loại nghiệp vụ theo danh mục được cấp phép của Provider
+  const hasTour = approvedCategoryKeys.includes('tour') || services.some(s => s.service_type === 'tour');
+  const hasHouse = approvedCategoryKeys.includes('house') || services.some(s => s.service_type === 'house');
+  const hasListing = approvedCategoryKeys.some(k => ['house', 'vehicle', 'sim', 'job'].includes(k)) || 
+                     services.some(s => ['house', 'vehicle', 'sim', 'job'].includes(s.service_type));
+
+  // Tự động chuyển tab phòng trường hợp Provider đổi danh mục hoặc không có quyền xem
+  useEffect(() => {
+    if (!hasListing && activeMainTab === 'contacts') {
+      setActiveMainTab('services');
+    }
+  }, [hasListing, activeMainTab]);
 
   // Lọc danh mục phù hợp theo service_type (Tour du lịch, Nhà ở, Thuê xe...)
   const getCategoriesForType = (serviceType) => {
@@ -675,31 +689,66 @@ export default function ProviderDashboard() {
         >
           <FileText size={18} /> Quản lý Dịch vụ & Bài đăng ({services.length})
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveMainTab('bookings')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '12px 20px',
-            border: 'none',
-            borderBottom: activeMainTab === 'bookings' ? '3px solid #059669' : '3px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeMainTab === 'bookings' ? '#059669' : '#64748b',
-            fontWeight: activeMainTab === 'bookings' ? '700' : '600',
-            fontSize: '15px',
-            cursor: 'pointer',
-            marginBottom: '-2px',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <Users size={18} /> Khách đặt tour & Doanh thu
-        </button>
+        {(hasTour || hasHouse) && (
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('bookings')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '12px 20px',
+              border: 'none',
+              borderBottom: activeMainTab === 'bookings' ? '3px solid #059669' : '3px solid transparent',
+              backgroundColor: 'transparent',
+              color: activeMainTab === 'bookings' ? '#059669' : '#64748b',
+              fontWeight: activeMainTab === 'bookings' ? '700' : '600',
+              fontSize: '15px',
+              cursor: 'pointer',
+              marginBottom: '-2px',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : 'Đơn cọc giữ chỗ & Doanh thu'}
+          </button>
+        )}
+
+        {/* Chỉ hiển thị tab Khách liên hệ nếu Provider kinh doanh dịch vụ dạng Tin đăng (House, Vehicle, Job, Sim) */}
+        {hasListing && (
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('contacts')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '12px 20px',
+              border: 'none',
+              borderBottom: activeMainTab === 'contacts' ? '3px solid #7c3aed' : '3px solid transparent',
+              backgroundColor: 'transparent',
+              color: activeMainTab === 'contacts' ? '#7c3aed' : '#64748b',
+              fontWeight: activeMainTab === 'contacts' ? '700' : '600',
+              fontSize: '15px',
+              cursor: 'pointer',
+              marginBottom: '-2px',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <MessageSquare size={18} /> {
+              hasHouse 
+                ? 'Khách hỏi thuê & Hẹn xem nhà' 
+                : (approvedCategoryKeys.includes('vehicle') 
+                    ? 'Khách liên hệ thuê xe' 
+                    : (approvedCategoryKeys.includes('job') ? 'Ứng viên liên hệ việc làm' : 'Khách liên hệ tư vấn'))
+            }
+          </button>
+        )}
       </div>
 
       {activeMainTab === 'bookings' ? (
         <ProviderBookingManagement providerProfile={profile} />
+      ) : activeMainTab === 'contacts' && hasListing ? (
+        <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} />
       ) : (
         <>
           {/* THÔNG BÁO NỔI BẬT NẾU CÓ BÀI BỊ ADMIN TỪ CHỐI (YÊU CẦU 3) */}

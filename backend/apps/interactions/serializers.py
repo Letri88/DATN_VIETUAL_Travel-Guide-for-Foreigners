@@ -10,49 +10,141 @@ from apps.services.models import TourDeparture, ServiceStatus
 
 class BookingCreateSerializer(serializers.Serializer):
     """
-    Serializer nhận yêu cầu đặt chỗ Tour từ khách hàng.
+    Serializer nhận yêu cầu đặt chỗ Tour hoặc Đặt cọc giữ nhà từ khách hàng.
     """
-    tour_departure_id = serializers.IntegerField(required=True)
-    quantity = serializers.IntegerField(min_value=1, required=True)
+    booking_type = serializers.ChoiceField(choices=['tour', 'house_deposit'], default='tour', required=False)
+    # Tour fields
+    tour_departure_id = serializers.IntegerField(required=False, allow_null=True)
+    quantity = serializers.IntegerField(min_value=1, default=1, required=False)
+    # House deposit fields
+    service_id = serializers.IntegerField(required=False, allow_null=True)
+    move_in_date = serializers.DateField(required=False, allow_null=True)
+    lease_duration_months = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    note = serializers.CharField(required=False, allow_blank=True, default='')
 
-    def validate_tour_departure_id(self, value):
-        try:
-            departure = TourDeparture.objects.select_related(
-                'tour_detail__service__provider'
-            ).get(pk=value)
-        except TourDeparture.DoesNotExist:
-            raise serializers.ValidationError("Chuyến khởi hành không tồn tại.")
+    def validate(self, attrs):
+        b_type = attrs.get('booking_type', 'tour')
+        if b_type == 'tour':
+            dep_id = attrs.get('tour_departure_id')
+            if not dep_id:
+                raise serializers.ValidationError({"tour_departure_id": "Vui lòng chọn chuyến khởi hành Tour."})
+            try:
+                departure = TourDeparture.objects.select_related('tour_detail__service__provider').get(pk=dep_id)
+            except TourDeparture.DoesNotExist:
+                raise serializers.ValidationError({"tour_departure_id": "Chuyến khởi hành không tồn tại."})
+            if departure.tour_detail.service.status != ServiceStatus.PUBLISHED:
+                raise serializers.ValidationError("Dịch vụ Tour này hiện chưa được xuất bản hoặc đang tạm khóa.")
+            if departure.departure_date < timezone.now().date():
+                raise serializers.ValidationError("Chuyến khởi hành này đã qua thời gian đăng ký.")
+            attrs['departure_obj'] = departure
 
-        service = departure.tour_detail.service
-        if service.status != ServiceStatus.PUBLISHED:
-            raise serializers.ValidationError("Dịch vụ Tour này hiện chưa được xuất bản hoặc đang tạm khóa.")
+        elif b_type == 'house_deposit':
+            svc_id = attrs.get('service_id')
+            if not svc_id:
+                raise serializers.ValidationError({"service_id": "Vui lòng chọn căn hộ/nhà muốn đặt cọc giữ chỗ."})
+            from apps.services.models import Service, ServiceType
+            try:
+                service = Service.objects.select_related('provider', 'listing_detail').get(pk=svc_id, status=ServiceStatus.PUBLISHED)
+            except Service.DoesNotExist:
+                raise serializers.ValidationError({"service_id": "Căn hộ/dịch vụ này không tồn tại hoặc chưa được xuất bản."})
+            
+            move_in = attrs.get('move_in_date')
+            if not move_in:
+                raise serializers.ValidationError({"move_in_date": "Vui lòng chọn ngày dự kiến dọn vào nhận nhà."})
+            if move_in < timezone.now().date():
+                raise serializers.ValidationError({"move_in_date": "Ngày nhận nhà không được ở trong quá khứ."})
+            
+            lease_months = attrs.get('lease_duration_months') or 1
+            min_lease = getattr(service.listing_detail, 'min_lease_months', 1) or 1
+            if lease_months < min_lease:
+                raise serializers.ValidationError({
+                    "lease_duration_months": f"Thời hạn thuê tối thiểu của căn hộ này là {min_lease} tháng."
+                })
+            attrs['service_obj'] = service
 
-        if departure.departure_date < timezone.now().date():
-            raise serializers.ValidationError("Chuyến khởi hành này đã qua thời gian đăng ký.")
-
-        return value
+        return attrs
 
 
 class BookingDetailSerializer(serializers.ModelSerializer):
     """
-    Serializer hiển thị chi tiết Đơn đặt Tour (Booking).
+    Serializer hiển thị chi tiết Đơn đặt Tour & Đặt cọc giữ nhà (Booking).
     """
-    tour_id = serializers.IntegerField(source='tour_departure.tour_detail.service.id', read_only=True)
-    tour_title = serializers.CharField(source='tour_departure.tour_detail.service.title', read_only=True)
-    tour_region_name = serializers.CharField(source='tour_departure.tour_detail.service.region.name', read_only=True)
-    provider_business_name = serializers.CharField(source='tour_departure.tour_detail.service.provider.business_name', read_only=True)
-    provider_id = serializers.IntegerField(source='tour_departure.tour_detail.service.provider.id', read_only=True)
-    provider_bank_code = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_code', read_only=True)
-    provider_bank_account_no = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_account_no', read_only=True)
-    provider_bank_account_holder = serializers.CharField(source='tour_departure.tour_detail.service.provider.bank_account_holder', read_only=True)
-    departure_date = serializers.DateField(source='tour_departure.departure_date', read_only=True)
-    unit_price = serializers.DecimalField(source='tour_departure.tour_detail.service.price', max_digits=12, decimal_places=2, read_only=True)
+    booking_type = serializers.CharField(read_only=True)
+    service_id = serializers.SerializerMethodField()
+    service_type = serializers.SerializerMethodField()
+    tour_id = serializers.SerializerMethodField()
+    tour_title = serializers.SerializerMethodField()
+    tour_region_name = serializers.SerializerMethodField()
+    provider_id = serializers.SerializerMethodField()
+    provider_business_name = serializers.SerializerMethodField()
+    provider_bank_code = serializers.SerializerMethodField()
+    provider_bank_account_no = serializers.SerializerMethodField()
+    provider_bank_account_holder = serializers.SerializerMethodField()
+    departure_date = serializers.SerializerMethodField()
+    move_in_date = serializers.DateField(read_only=True)
+    lease_duration_months = serializers.IntegerField(read_only=True)
+    unit_price = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payout_status_display = serializers.CharField(source='get_payout_status_display', read_only=True)
     user_email = serializers.CharField(source='user.email', read_only=True)
     user_name = serializers.SerializerMethodField()
     tour_image = serializers.SerializerMethodField()
     transfer_memo = serializers.SerializerMethodField()
+
+    def _get_service(self, obj):
+        if obj.service:
+            return obj.service
+        if obj.tour_departure and hasattr(obj.tour_departure, 'tour_detail'):
+            return obj.tour_departure.tour_detail.service
+        return None
+
+    def get_service_id(self, obj):
+        s = self._get_service(obj)
+        return s.id if s else None
+
+    def get_service_type(self, obj):
+        s = self._get_service(obj)
+        return s.service_type if s else 'tour'
+
+    def get_tour_id(self, obj):
+        return self.get_service_id(obj)
+
+    def get_tour_title(self, obj):
+        s = self._get_service(obj)
+        return s.title if s else ''
+
+    def get_tour_region_name(self, obj):
+        s = self._get_service(obj)
+        return s.region.name if s and s.region else ''
+
+    def get_provider_id(self, obj):
+        s = self._get_service(obj)
+        return s.provider.id if s and s.provider else None
+
+    def get_provider_business_name(self, obj):
+        s = self._get_service(obj)
+        return s.provider.business_name if s and s.provider else ''
+
+    def get_provider_bank_code(self, obj):
+        s = self._get_service(obj)
+        return s.provider.bank_code if s and s.provider else ''
+
+    def get_provider_bank_account_no(self, obj):
+        s = self._get_service(obj)
+        return s.provider.bank_account_no if s and s.provider else ''
+
+    def get_provider_bank_account_holder(self, obj):
+        s = self._get_service(obj)
+        return s.provider.bank_account_holder if s and s.provider else ''
+
+    def get_departure_date(self, obj):
+        if obj.tour_departure:
+            return obj.tour_departure.departure_date
+        return obj.move_in_date
+
+    def get_unit_price(self, obj):
+        s = self._get_service(obj)
+        return s.price if s else 0
 
     def get_transfer_memo(self, obj):
         return f"VIETUAL BOOKING {obj.id}"
@@ -62,19 +154,20 @@ class BookingDetailSerializer(serializers.ModelSerializer):
         return (profile.full_name if profile and profile.full_name else '') or obj.user.username or obj.user.email
 
     def get_tour_image(self, obj):
-        try:
-            service = obj.tour_departure.tour_detail.service
-            primary = service.media_files.filter(is_primary=True).first() or service.media_files.first()
-            if primary and primary.file:
-                return primary.file.url
-        except Exception:
-            pass
+        s = self._get_service(obj)
+        if s:
+            primary = s.media_files.first()
+            if primary:
+                return primary.file_url or (primary.file.url if hasattr(primary, 'file') and primary.file else None)
         return None
 
     class Meta:
         model = Booking
         fields = [
             'id',
+            'booking_type',
+            'service_id',
+            'service_type',
             'tour_id',
             'tour_title',
             'tour_image',
@@ -85,6 +178,8 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'provider_bank_account_no',
             'provider_bank_account_holder',
             'departure_date',
+            'move_in_date',
+            'lease_duration_months',
             'unit_price',
             'quantity',
             'total_amount',
@@ -107,6 +202,70 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'cancelled_at'
         ]
         read_only_fields = fields
+
+
+class ContactRequestSerializer(serializers.ModelSerializer):
+    service_id = serializers.IntegerField(source='service.id', read_only=True)
+    service_title = serializers.CharField(source='service.title', read_only=True)
+    service_type = serializers.CharField(source='service.service_type', read_only=True)
+    provider_id = serializers.IntegerField(source='service.provider.id', read_only=True)
+    provider_business_name = serializers.CharField(source='service.provider.business_name', read_only=True)
+    user_name = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    request_type_display = serializers.CharField(source='get_request_type_display', read_only=True)
+    primary_image = serializers.SerializerMethodField()
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'foreigner_profile', None)
+        return (profile.full_name if profile and profile.full_name else '') or obj.user.username or obj.user.email
+
+    def get_primary_image(self, obj):
+        if obj.service:
+            media = obj.service.media_files.first()
+            if media:
+                return media.file_url
+        return None
+
+    class Meta:
+        from apps.interactions.models import ContactRequest
+        model = ContactRequest
+        fields = [
+            'id', 'service_id', 'service_title', 'service_type',
+            'provider_id', 'provider_business_name',
+            'user', 'user_name',
+            'request_type', 'request_type_display',
+            'phone', 'email', 'move_in_date', 'lease_months',
+            'message', 'provider_note',
+            'status', 'status_display',
+            'primary_image', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'user', 'created_at', 'updated_at']
+
+
+class ContactRequestCreateSerializer(serializers.ModelSerializer):
+    service_id = serializers.IntegerField(write_only=True)
+
+    class Meta:
+        from apps.interactions.models import ContactRequest
+        model = ContactRequest
+        fields = [
+            'service_id', 'request_type', 'phone', 'email',
+            'move_in_date', 'lease_months', 'message'
+        ]
+
+    def validate_service_id(self, value):
+        from apps.services.models import Service, ServiceStatus
+        try:
+            service = Service.objects.get(pk=value, status=ServiceStatus.PUBLISHED)
+        except Service.DoesNotExist:
+            raise serializers.ValidationError("Dịch vụ không tồn tại hoặc chưa được xuất bản.")
+        return value
+
+    def validate(self, attrs):
+        move_in = attrs.get('move_in_date')
+        if move_in and move_in < timezone.now().date():
+            raise serializers.ValidationError({"move_in_date": "Ngày dự kiến nhận nhà / xem nhà không được ở trong quá khứ."})
+        return attrs
 
 
 class BookingPaymentQRSerializer(serializers.Serializer):
