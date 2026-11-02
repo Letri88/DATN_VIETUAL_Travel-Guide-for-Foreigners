@@ -357,3 +357,139 @@ class HouseRentalListingAPITests(APITestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.CONFIRMED)
 
+    # =========================================================================
+    # 4. TEST CHỐNG GIAO DỊCH NGOÀI SÀN (AIRBNB ANTI-LEAKAGE) & MỞ KHÓA LIÊN HỆ
+    # =========================================================================
+    def test_anti_leakage_message_masking_and_contact_unlock(self):
+        """
+        Kiểm tra:
+        1. Tin nhắn của khách & phản hồi của chủ nhà tự động che SĐT, Email, Zalo, WhatsApp.
+        2. Trước khi đặt cọc: SĐT của khách bị ẩn ('+84***321', is_contact_unlocked=False).
+        3. Sau khi khách đặt cọc từ phiếu hỏi đáp: Phiếu tự động chuyển sang 'converted' và mở khóa SĐT 100%.
+        """
+        self.client.force_authenticate(user=self.customer)
+        future_date = (timezone.now() + timezone.timedelta(days=10)).date()
+
+        create_res = self.client.post('/api/contact-requests/', {
+            'service_id': self.house1.id,
+            'request_type': 'inquiry',
+            'phone': '+84987654321',
+            'email': 'john.secret@gmail.com',
+            'move_in_date': future_date.isoformat(),
+            'lease_months': 3,
+            'message': 'Nhắn cho tôi qua WhatsApp số 0987654321 hoặc email test@gmail.com nhé!'
+        })
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        req_data = create_res.data['data']
+        req_id = req_data['id']
+
+        # SĐT, Email, WhatsApp trong lời nhắn đã bị bộ lọc Anti-Leakage che
+        self.assertNotIn('0987654321', req_data['message'])
+        self.assertNotIn('test@gmail.com', req_data['message'])
+        self.assertFalse(req_data['is_contact_unlocked'])
+        self.assertEqual(req_data['phone'], '+84***321')
+
+        # Chủ nhà trả lời kèm gạ liên hệ Zalo & SĐT riêng -> cũng bị tự động che
+        self.client.force_authenticate(user=self.provider_user)
+        reply_res = self.client.patch(f'/api/provider/contact-requests/{req_id}/', {
+            'status': ContactRequestStatus.RESPONDED,
+            'provider_note': 'Phòng còn trống bạn nhé, kết bạn Zalo 0909111222 để thương lượng riêng!'
+        })
+        self.assertEqual(reply_res.status_code, status.HTTP_200_OK)
+        self.assertNotIn('0909111222', reply_res.data['data']['provider_note'])
+
+        # Khách đặt cọc từ phiếu hỏi đáp này -> Tự động chuyển sang 'converted' và mở khóa SĐT
+        self.client.force_authenticate(user=self.customer)
+        deposit_res = self.client.post('/api/bookings/create-with-wallet/', {
+            'booking_type': 'house_deposit',
+            'service_id': self.house1.id,
+            'move_in_date': future_date.isoformat(),
+            'lease_duration_months': 3,
+            'contact_request_id': req_id
+        })
+        self.assertEqual(deposit_res.status_code, status.HTTP_201_CREATED)
+
+        # Kiểm tra lại phiếu hỏi đáp đã chuyển sang converted và mở khóa SĐT thật
+        self.client.force_authenticate(user=self.provider_user)
+        prov_list = self.client.get('/api/provider/contact-requests/')
+        item = prov_list.data['data'][0]
+        self.assertEqual(item['status'], ContactRequestStatus.CONVERTED)
+        self.assertTrue(item['is_contact_unlocked'])
+        self.assertEqual(item['phone'], '+84987654321')
+
+    def test_notifications_list_and_mark_read(self):
+        """Khách hàng lấy danh sách thông báo trên Chuông và đánh dấu đã đọc"""
+        Notification.objects.create(
+            user=self.customer,
+            type='lease_reminder',
+            content='Chủ nhà đã phản hồi câu hỏi của bạn.',
+            scheduled_at=timezone.now(),
+            sent_at=timezone.now()
+        )
+        self.client.force_authenticate(user=self.customer)
+
+        res = self.client.get('/api/notifications/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['unread_count'], 1)
+        self.assertEqual(len(res.data['data']), 1)
+
+        mark_res = self.client.post('/api/notifications/mark-read/', {})
+        self.assertEqual(mark_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(mark_res.data['unread_count'], 0)
+
+    def test_admin_payout_and_refund_for_house_deposit(self):
+        """Admin giải ngân về Ví chủ nhà và hoàn tiền tranh chấp cho đơn Đặt cọc nhà (house_deposit)"""
+        admin_user = User.objects.create_user(
+            username='admin_escrow',
+            email='admin_escrow@example.com',
+            password='password123',
+            role='admin'
+        )
+        move_in = (timezone.now() + timezone.timedelta(days=7)).date()
+
+        # Đơn cọc 1: Admin giải ngân vào ví chủ nhà
+        b1 = Booking.objects.create(
+            user=self.customer,
+            booking_type=BookingType.HOUSE_DEPOSIT,
+            service=self.house1,
+            move_in_date=move_in,
+            lease_duration_months=3,
+            total_amount=Decimal('7000000.00'),
+            commission_rate=Decimal('10.00'),
+            commission_amount=Decimal('700000.00'),
+            provider_payout_amount=Decimal('6300000.00'),
+            status=BookingStatus.CONFIRMED,
+            paid_at=timezone.now(),
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+
+        self.client.force_authenticate(user=admin_user)
+        payout_res = self.client.post(f'/api/admin/bookings/{b1.id}/payout-to-wallet/')
+        self.assertEqual(payout_res.status_code, status.HTTP_200_OK)
+        self.provider_user.refresh_from_db()
+        self.assertEqual(self.provider_user.wallet_balance, Decimal('6300000.00'))
+
+        # Đơn cọc 2: Admin hoàn tiền tranh chấp cho khách
+        b2 = Booking.objects.create(
+            user=self.customer,
+            booking_type=BookingType.HOUSE_DEPOSIT,
+            service=self.house2,
+            move_in_date=move_in,
+            lease_duration_months=6,
+            total_amount=Decimal('10000000.00'),
+            commission_rate=Decimal('10.00'),
+            commission_amount=Decimal('1000000.00'),
+            provider_payout_amount=Decimal('9000000.00'),
+            status=BookingStatus.CONFIRMED,
+            paid_at=timezone.now(),
+            payout_status=PayoutStatus.ELIGIBLE
+        )
+        before_refund_bal = self.customer.wallet_balance
+        refund_res = self.client.post(f'/api/admin/bookings/{b2.id}/refund/', {
+            'reason': 'Căn hộ thực tế đang sửa chữa không thể bàn giao đúng hẹn.'
+        })
+        self.assertEqual(refund_res.status_code, status.HTTP_200_OK)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.wallet_balance, before_refund_bal + Decimal('10000000.00'))
+
+

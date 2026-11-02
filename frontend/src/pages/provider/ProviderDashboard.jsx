@@ -118,6 +118,7 @@ export default function ProviderDashboard() {
     // House specific
     area_sqm: '',
     min_lease_months: 1,
+    deposit_amount: '',
     property_type: 'Căn hộ chung cư cao cấp (Condo)',
     bedrooms: '1 phòng ngủ',
     furnishing: 'Đầy đủ nội thất cao cấp (Fully Furnished)',
@@ -372,6 +373,7 @@ export default function ProviderDashboard() {
       // House
       area_sqm: service.listing_detail?.area_sqm || '',
       min_lease_months: service.listing_detail?.min_lease_months || 1,
+      deposit_amount: service.listing_detail?.deposit_amount || '',
       property_type: service.listing_detail?.extra_attributes?.property_type || 'Căn hộ chung cư cao cấp (Condo)',
       bedrooms: service.listing_detail?.extra_attributes?.bedrooms || '1 phòng ngủ',
       furnishing: service.listing_detail?.extra_attributes?.furnishing || 'Đầy đủ nội thất cao cấp (Fully Furnished)',
@@ -471,10 +473,11 @@ export default function ProviderDashboard() {
           }
         };
       } else if (activeType === 'house') {
-        // BẤT ĐỘNG SẢN: Lưu diện tích, hạn thuê tháng, địa chỉ chi tiết & phòng
+        // BẤT ĐỘNG SẢN: Lưu diện tích, hạn thuê tháng, tiền cọc giữ chỗ, địa chỉ chi tiết & phòng
         payload.listing_detail = {
           area_sqm: formData.area_sqm ? parseFloat(formData.area_sqm) : null,
           min_lease_months: parseInt(formData.min_lease_months) || 1,
+          deposit_amount: formData.deposit_amount ? parseFloat(formData.deposit_amount) : null,
           extra_attributes: {
             ...(formData.extra_attributes || {}),
             detailed_address: (formData.detailed_address || '').trim(),
@@ -1960,6 +1963,21 @@ export default function ProviderDashboard() {
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                      Tiền đặt cọc giữ chỗ qua Sàn Escrow (VND) — <span style={{ fontWeight: '500', color: '#64748b' }}>Để trống sẽ lấy mặc định bằng 1 tháng tiền thuê</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50000"
+                      placeholder="VD: 5000000 (5.000.000 đ)"
+                      value={formData.deposit_amount}
+                      onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
                   </div>
                 </div>
               )}

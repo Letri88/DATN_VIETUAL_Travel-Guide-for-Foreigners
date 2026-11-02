@@ -159,3 +159,21 @@ export async function createHouseDepositWithWallet(data) {
   });
   return res.data;
 }
+
+/**
+ * API Lấy danh sách thông báo trên Chuông thông báo (Notification Bell)
+ */
+export async function getMyNotifications() {
+  const res = await apiClient.get('/api/notifications/');
+  return res.data;
+}
+
+/**
+ * API Đánh dấu 1 hoặc toàn bộ thông báo là đã đọc
+ */
+export async function markNotificationsRead(notificationId = null) {
+  const payload = notificationId ? { notification_id: notificationId } : {};
+  const res = await apiClient.post('/api/notifications/mark-read/', payload);
+  return res.data;
+}
+

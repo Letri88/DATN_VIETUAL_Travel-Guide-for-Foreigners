@@ -1,11 +1,60 @@
+import re
 import urllib.parse
 from decimal import Decimal
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.interactions.models import Booking, BookingStatus, PayoutStatus
+from apps.interactions.models import Booking, BookingStatus, PayoutStatus, Notification
 from apps.services.models import TourDeparture, ServiceStatus
+
+
+def sanitize_in_app_message(text):
+    """
+    Bộ lọc chống rò rỉ giao dịch ngoài sàn (Airbnb Anti-Leakage Filter):
+    Tự động che số điện thoại, email và tài khoản mạng xã hội ngoài luồng
+    trong tin nhắn hỏi đáp trước khi đặt cọc.
+    """
+    if not text:
+        return ''
+    cleaned = str(text)
+    # 1. Che địa chỉ email
+    cleaned = re.sub(
+        r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+',
+        '[🔒 Email bảo mật theo chính sách Sàn]',
+        cleaned
+    )
+    # 2. Che chuỗi số điện thoại (từ 8 đến 13 chữ số, kể cả có dấu cách, dấu chấm hoặc gạch ngang)
+    cleaned = re.sub(
+        r'(?:\+?\d[\d\s.\-]{7,13}\d)',
+        '[🔒 SĐT bảo mật cho đến khi Đặt cọc giữ chỗ]',
+        cleaned
+    )
+    # 3. Che các từ khóa rủ giao dịch ngoài luồng (Zalo, WhatsApp, Telegram, WeChat, Viber)
+    cleaned = re.sub(
+        r'\b(zalo|whatsapp|telegram|wechat|viber)\b',
+        '[🔒 Kênh liên hệ ngoài Sàn đã ẩn]',
+        cleaned,
+        flags=re.IGNORECASE
+    )
+    return cleaned
+
+
+def mask_phone_number(phone):
+    if not phone:
+        return '🔒 Mở khóa sau khi đặt cọc'
+    s = str(phone).strip()
+    if len(s) <= 5:
+        return '***'
+    return f"{s[:3]}***{s[-3:]}"
+
+
+def mask_email_address(email):
+    if not email or '@' not in str(email):
+        return '🔒 Mở khóa sau khi đặt cọc'
+    local, domain = str(email).strip().split('@', 1)
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
 
 
 class BookingCreateSerializer(serializers.Serializer):
@@ -20,6 +69,7 @@ class BookingCreateSerializer(serializers.Serializer):
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
     lease_duration_months = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    contact_request_id = serializers.IntegerField(required=False, allow_null=True)
     note = serializers.CharField(required=False, allow_blank=True, default='')
 
     def validate(self, attrs):
@@ -42,7 +92,7 @@ class BookingCreateSerializer(serializers.Serializer):
             svc_id = attrs.get('service_id')
             if not svc_id:
                 raise serializers.ValidationError({"service_id": "Vui lòng chọn căn hộ/nhà muốn đặt cọc giữ chỗ."})
-            from apps.services.models import Service, ServiceType
+            from apps.services.models import Service
             try:
                 service = Service.objects.select_related('provider', 'listing_detail').get(pk=svc_id, status=ServiceStatus.PUBLISHED)
             except Service.DoesNotExist:
@@ -90,6 +140,8 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     user_name = serializers.SerializerMethodField()
     tour_image = serializers.SerializerMethodField()
     transfer_memo = serializers.SerializerMethodField()
+    unlocked_address = serializers.SerializerMethodField()
+    unlocked_provider_email = serializers.SerializerMethodField()
 
     def _get_service(self, obj):
         if obj.service:
@@ -161,6 +213,30 @@ class BookingDetailSerializer(serializers.ModelSerializer):
                 return primary.file_url or (primary.file.url if hasattr(primary, 'file') and primary.file else None)
         return None
 
+    def get_unlocked_address(self, obj):
+        """
+        Chỉ mở khóa địa chỉ số nhà cụ thể (detailed_address) sau khi đơn đặt cọc đã CONFIRMED hoặc COMPLETED.
+        """
+        if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return None
+        s = self._get_service(obj)
+        if s and hasattr(s, 'listing_detail') and s.listing_detail:
+            extra = s.listing_detail.extra_attributes or {}
+            addr = extra.get('detailed_address') or extra.get('address')
+            if addr:
+                return addr
+        if s and s.region:
+            return f"Khu vực {s.region.name} (Liên hệ chủ nhà để nhận định vị chi tiết)"
+        return None
+
+    def get_unlocked_provider_email(self, obj):
+        if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return None
+        s = self._get_service(obj)
+        if s and s.provider and s.provider.user:
+            return s.provider.user.email
+        return None
+
     class Meta:
         model = Booking
         fields = [
@@ -193,6 +269,8 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'transfer_memo',
             'user_email',
             'user_name',
+            'unlocked_address',
+            'unlocked_provider_email',
             'customer_transferred_at',
             'booked_at',
             'paid_at',
@@ -208,12 +286,19 @@ class ContactRequestSerializer(serializers.ModelSerializer):
     service_id = serializers.IntegerField(source='service.id', read_only=True)
     service_title = serializers.CharField(source='service.title', read_only=True)
     service_type = serializers.CharField(source='service.service_type', read_only=True)
+    service_price = serializers.DecimalField(source='service.price', max_digits=12, decimal_places=2, read_only=True)
+    deposit_amount = serializers.SerializerMethodField()
+    min_lease_months = serializers.SerializerMethodField()
+    region_name = serializers.SerializerMethodField()
     provider_id = serializers.IntegerField(source='service.provider.id', read_only=True)
     provider_business_name = serializers.CharField(source='service.provider.business_name', read_only=True)
     user_name = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     request_type_display = serializers.CharField(source='get_request_type_display', read_only=True)
     primary_image = serializers.SerializerMethodField()
+    is_contact_unlocked = serializers.SerializerMethodField()
+    phone = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
 
     def get_user_name(self, obj):
         profile = getattr(obj.user, 'foreigner_profile', None)
@@ -226,15 +311,64 @@ class ContactRequestSerializer(serializers.ModelSerializer):
                 return media.file_url
         return None
 
+    def get_deposit_amount(self, obj):
+        if obj.service and hasattr(obj.service, 'listing_detail') and obj.service.listing_detail:
+            dep = obj.service.listing_detail.deposit_amount
+            if dep is not None:
+                return str(dep)
+        return str(obj.service.price) if obj.service else '0'
+
+    def get_min_lease_months(self, obj):
+        if obj.service and hasattr(obj.service, 'listing_detail') and obj.service.listing_detail:
+            return obj.service.listing_detail.min_lease_months or 1
+        return 1
+
+    def get_region_name(self, obj):
+        if obj.service and obj.service.region:
+            return obj.service.region.name
+        return ''
+
+    def _check_unlocked(self, obj):
+        """
+        Thông tin liên hệ (SĐT/Email) chỉ mở khóa khi:
+        1. Yêu cầu đã chuyển sang trạng thái 'converted' (Đã chốt cọc/thuê), HOẶC
+        2. Khách hàng đã có đơn đặt cọc (Booking) ở trạng thái CONFIRMED / COMPLETED cho dịch vụ này.
+        """
+        if obj.status == 'converted':
+            return True
+        if obj.user_id and obj.service_id:
+            return Booking.objects.filter(
+                user_id=obj.user_id,
+                service_id=obj.service_id,
+                status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED]
+            ).exists()
+        return False
+
+    def get_is_contact_unlocked(self, obj):
+        return self._check_unlocked(obj)
+
+    def get_phone(self, obj):
+        if self._check_unlocked(obj):
+            return obj.phone
+        return mask_phone_number(obj.phone)
+
+    def get_email(self, obj):
+        if self._check_unlocked(obj):
+            return obj.email or (obj.user.email if obj.user else '')
+        raw_email = obj.email or (obj.user.email if obj.user else '')
+        return mask_email_address(raw_email)
+
     class Meta:
         from apps.interactions.models import ContactRequest
         model = ContactRequest
         fields = [
             'id', 'service_id', 'service_title', 'service_type',
+            'service_price', 'deposit_amount', 'min_lease_months', 'region_name',
             'provider_id', 'provider_business_name',
             'user', 'user_name',
             'request_type', 'request_type_display',
-            'phone', 'email', 'move_in_date', 'lease_months',
+            'is_contact_unlocked', 'phone', 'email',
+            'move_in_date', 'lease_months',
             'message', 'provider_note',
             'status', 'status_display',
             'primary_image', 'created_at', 'updated_at'
@@ -252,20 +386,47 @@ class ContactRequestCreateSerializer(serializers.ModelSerializer):
             'service_id', 'request_type', 'phone', 'email',
             'move_in_date', 'lease_months', 'message'
         ]
+        extra_kwargs = {
+            'phone': {'required': False, 'allow_blank': True},
+            'email': {'required': False, 'allow_blank': True},
+        }
 
     def validate_service_id(self, value):
         from apps.services.models import Service, ServiceStatus
         try:
-            service = Service.objects.get(pk=value, status=ServiceStatus.PUBLISHED)
+            Service.objects.get(pk=value, status=ServiceStatus.PUBLISHED)
         except Service.DoesNotExist:
             raise serializers.ValidationError("Dịch vụ không tồn tại hoặc chưa được xuất bản.")
         return value
 
+    def validate_message(self, value):
+        return sanitize_in_app_message(value)
+
     def validate(self, attrs):
         move_in = attrs.get('move_in_date')
         if move_in and move_in < timezone.now().date():
-            raise serializers.ValidationError({"move_in_date": "Ngày dự kiến nhận nhà / xem nhà không được ở trong quá khứ."})
+            raise serializers.ValidationError({"move_in_date": "Ngày dự kiến nhận nhà không được ở trong quá khứ."})
         return attrs
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    """
+    Serializer hiển thị thông báo trên Chuông thông báo (Notification Bell).
+    """
+    type_display = serializers.CharField(source='get_type_display', read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = [
+            'id',
+            'type',
+            'type_display',
+            'content',
+            'is_read',
+            'scheduled_at',
+            'sent_at'
+        ]
+        read_only_fields = fields
 
 
 class BookingPaymentQRSerializer(serializers.Serializer):
@@ -425,4 +586,3 @@ class WithdrawalCreateSerializer(serializers.Serializer):
     bank_code = serializers.CharField(max_length=50, required=True)
     bank_account_no = serializers.CharField(max_length=50, required=True)
     bank_account_holder = serializers.CharField(max_length=255, required=True)
-

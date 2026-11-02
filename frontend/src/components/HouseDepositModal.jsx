@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
 import { 
-  X, ShieldCheck, Calendar, CreditCard, Wallet, 
-  AlertCircle, CheckCircle2, RefreshCw, Lock, Sparkles, ArrowRight
+  X, ShieldCheck, CreditCard, Wallet, 
+  AlertCircle, RefreshCw, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createBooking, createHouseDepositWithWallet } from '../api/bookings';
@@ -13,21 +12,23 @@ export default function HouseDepositModal({
   isOpen, 
   onClose, 
   service, 
+  initialMoveInDate = '',
+  initialLeaseMonths = null,
+  contactRequestId = null,
   onOpenVietQRModal, 
   onOpenWalletDepositModal, 
   onSuccess 
 }) {
-  const { t } = useTranslation();
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   const minLease = service?.min_lease_months || 1;
   const depositAmount = service?.deposit_amount !== undefined && service?.deposit_amount !== null
     ? Number(service.deposit_amount)
     : Number(service?.price || 0);
 
-  const [moveInDate, setMoveInDate] = useState('');
-  const [leaseMonths, setLeaseMonths] = useState(minLease);
-  const [paymentMethod, setPaymentMethod] = useState('vietqr'); // 'vietqr' | 'wallet'
+  const [moveInDate, setMoveInDate] = useState(initialMoveInDate || '');
+  const [leaseMonths, setLeaseMonths] = useState(initialLeaseMonths || minLease);
+  const [paymentMethod, setPaymentMethod] = useState('wallet'); // 'wallet' | 'vietqr'
   const [submitting, setSubmitting] = useState(false);
 
   // Ví cá nhân
@@ -35,14 +36,21 @@ export default function HouseDepositModal({
   const [loadingBalance, setLoadingBalance] = useState(false);
 
   useEffect(() => {
+    if (isOpen) {
+      if (initialMoveInDate) setMoveInDate(initialMoveInDate);
+      if (initialLeaseMonths) setLeaseMonths(Math.max(minLease, Number(initialLeaseMonths)));
+      else setLeaseMonths(minLease);
+    }
+  }, [isOpen, initialMoveInDate, initialLeaseMonths, minLease]);
+
+  useEffect(() => {
     if (isOpen && isAuthenticated) {
       async function loadBal() {
         setLoadingBalance(true);
         try {
           const res = await getMyWalletBalance();
-          if (res?.balance !== undefined) {
-            setWalletBalance(Number(res.balance));
-          }
+          const bal = res?.data?.wallet_balance ?? res?.wallet_balance ?? res?.balance ?? 0;
+          setWalletBalance(Number(bal));
         } catch (err) {
           console.error('Lỗi lấy số dư ví:', err);
         } finally {
@@ -61,54 +69,57 @@ export default function HouseDepositModal({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isAuthenticated) {
-      toast.info('Vui lòng đăng nhập để thực hiện đặt cọc giữ chỗ căn hộ.');
+      toast.error('Vui lòng đăng nhập để thực hiện đặt cọc giữ chỗ căn hộ.');
       return;
     }
 
     if (!moveInDate) {
-      toast.warning('Vui lòng chọn ngày dự kiến tới nhận bàn giao nhà.');
+      toast.error('Vui lòng chọn ngày dự kiến tới nhận bàn giao nhà.');
       return;
     }
 
     if (parseInt(leaseMonths, 10) < minLease) {
-      toast.warning(`Thời hạn thuê tối thiểu của căn hộ này là ${minLease} tháng.`);
+      toast.error(`Thời hạn thuê tối thiểu của căn hộ này là ${minLease} tháng.`);
       return;
     }
 
     setSubmitting(true);
     try {
+      const payload = {
+        service_id: service.id,
+        move_in_date: moveInDate,
+        lease_duration_months: parseInt(leaseMonths, 10),
+        ...(contactRequestId ? { contact_request_id: contactRequestId } : {})
+      };
+
       if (paymentMethod === 'wallet') {
         if (!isWalletSufficient) {
-          toast.warning('Số dư ví không đủ. Vui lòng nạp thêm tiền để thanh toán cọc.');
+          toast.error('Số dư ví không đủ. Vui lòng nạp thêm tiền hoặc chọn Quét mã VietQR.');
           if (onOpenWalletDepositModal) {
             onClose();
-            onOpenWalletDepositModal();
+            onOpenWalletDepositModal(depositAmount - walletBalance);
           }
           return;
         }
 
-        const res = await createHouseDepositWithWallet({
-          service_id: service.id,
-          move_in_date: moveInDate,
-          lease_duration_months: parseInt(leaseMonths, 10)
-        });
+        const res = await createHouseDepositWithWallet(payload);
 
-        toast.success('Đặt cọc giữ chỗ căn hộ thành công qua Ví sàn Vietual!');
+        toast.success('Đặt cọc giữ chỗ căn hộ thành công! Đã mở khóa thông tin liên hệ chủ nhà.');
         if (onSuccess) onSuccess(res.data);
         onClose();
       } else {
         // VietQR
         const res = await createBooking({
           booking_type: 'house_deposit',
-          service_id: service.id,
-          move_in_date: moveInDate,
-          lease_duration_months: parseInt(leaseMonths, 10)
+          ...payload
         });
 
         toast.success('Đã tạo đơn giữ chỗ! Vui lòng quét mã VietQR để hoàn tất.');
         onClose();
         if (onOpenVietQRModal) {
           onOpenVietQRModal(res.data);
+        } else if (onSuccess) {
+          onSuccess(res.data);
         }
       }
     } catch (err) {
@@ -131,7 +142,7 @@ export default function HouseDepositModal({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      zIndex: 1000,
+      zIndex: 1100,
       padding: '20px',
       backdropFilter: 'blur(4px)'
     }}>
@@ -188,7 +199,7 @@ export default function HouseDepositModal({
             {service.title}
           </h4>
           <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '12px' }}>
-            Chủ nhà: <strong>{service.provider_business_name}</strong> • Khu vực: <strong>{service.region_name}</strong>
+            Chủ nhà: <strong>{service.provider_business_name}</strong> {service.region_name ? `• Khu vực: ${service.region_name}` : ''}
           </div>
 
           <div style={{
@@ -211,7 +222,7 @@ export default function HouseDepositModal({
                 Giá thuê hàng tháng
               </div>
               <div style={{ fontSize: '14px', fontWeight: '700', color: '#334155', marginTop: '2px' }}>
-                {Number(service.price).toLocaleString('vi-VN')} đ / tháng
+                {Number(service.price || depositAmount).toLocaleString('vi-VN')} đ / tháng
               </div>
             </div>
           </div>
@@ -229,7 +240,7 @@ export default function HouseDepositModal({
         }}>
           <ShieldCheck size={20} color="#059669" style={{ flexShrink: 0, marginTop: '2px' }} />
           <div style={{ fontSize: '12px', color: '#065f46', lineHeight: 1.5 }}>
-            <strong>Chính sách Bảo vệ Cọc của Sàn Vietual:</strong> Tiền cọc được giữ an toàn tại tài khoản trung gian của Sàn và chỉ chuyển cho Chủ nhà sau khi bạn tới Việt Nam nhận bàn giao nhà. Được <strong>hoàn tiền cọc 100%</strong> vào Ví nếu bạn hủy trước ngày nhận nhà tối thiểu 2 ngày.
+            <strong>Quyền lợi Đặt cọc qua Sàn Vietual:</strong> Ngay sau khi thanh toán cọc, bạn được <strong>mở khóa địa chỉ số nhà chính xác & thông tin liên hệ Chủ nhà</strong> để nhận bàn giao nhà. Tiền cọc được Sàn giữ bảo lãnh và <strong>hoàn 100% về Ví</strong> nếu hủy trước ngày nhận nhà tối thiểu 2 ngày hoặc nhà không đúng mô tả.
           </div>
         </div>
 
@@ -276,7 +287,7 @@ export default function HouseDepositModal({
                   backgroundColor: '#ffffff'
                 }}
               >
-                {[3, 6, 12, 24].filter(m => m >= minLease).map(m => (
+                {[1, 2, 3, 6, 12, 24].filter(m => m >= minLease).map(m => (
                   <option key={m} value={m}>{m} tháng {m === minLease ? '(Tối thiểu)' : ''}</option>
                 ))}
               </select>
@@ -289,6 +300,29 @@ export default function HouseDepositModal({
               Phương thức thanh toán cọc:
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              {/* Option Ví điện tử */}
+              <div
+                onClick={() => setPaymentMethod('wallet')}
+                style={{
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: paymentMethod === 'wallet' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                  backgroundColor: paymentMethod === 'wallet' ? '#f0f9ff' : '#ffffff',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <Wallet size={18} color={paymentMethod === 'wallet' ? '#0284c7' : '#64748b'} />
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Ví Vietual (1-Click)</div>
+                  <div style={{ fontSize: '11px', color: isWalletSufficient ? '#166534' : '#dc2626', fontWeight: '600' }}>
+                    {loadingBalance ? 'Đang tải...' : `Số dư: ${walletBalance.toLocaleString('vi-VN')} đ`}
+                  </div>
+                </div>
+              </div>
+
               {/* Option VietQR */}
               <div
                 onClick={() => setPaymentMethod('vietqr')}
@@ -306,37 +340,14 @@ export default function HouseDepositModal({
                 <CreditCard size={18} color={paymentMethod === 'vietqr' ? '#0284c7' : '#64748b'} />
                 <div>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Quét mã VietQR</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Chuyển khoản tức thì</div>
-                </div>
-              </div>
-
-              {/* Option Ví điện tử */}
-              <div
-                onClick={() => setPaymentMethod('wallet')}
-                style={{
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: paymentMethod === 'wallet' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: paymentMethod === 'wallet' ? '#f0f9ff' : '#ffffff',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <Wallet size={18} color={paymentMethod === 'wallet' ? '#0284c7' : '#64748b'} />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Ví cá nhân</div>
-                  <div style={{ fontSize: '11px', color: isWalletSufficient ? '#166534' : '#dc2626', fontWeight: '600' }}>
-                    {loadingBalance ? 'Đang tải...' : `${walletBalance.toLocaleString('vi-VN')} đ`}
-                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>Chuyển khoản ngân hàng</div>
                 </div>
               </div>
             </div>
 
             {paymentMethod === 'wallet' && !isWalletSufficient && (
               <div style={{ marginTop: '8px', fontSize: '12px', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <AlertCircle size={13} /> Số dư ví không đủ. Cần nạp thêm {(depositAmount - walletBalance).toLocaleString('vi-VN')} đ.
+                <AlertCircle size={13} /> Số dư ví không đủ. Cần nạp thêm {(depositAmount - walletBalance).toLocaleString('vi-VN')} đ hoặc chọn Quét mã VietQR.
               </div>
             )}
           </div>

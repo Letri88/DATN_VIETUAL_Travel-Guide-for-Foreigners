@@ -321,12 +321,21 @@ class PublicServiceListView(APIView):
                         Q(listing_detail__extra_attributes__bedrooms__gte=val) |
                         Q(listing_detail__extra_attributes__bedrooms=str(val)) |
                         Q(listing_detail__extra_attributes__bedrooms=f"{val}+") |
-                        Q(listing_detail__extra_attributes__bedrooms=val)
+                        Q(listing_detail__extra_attributes__bedrooms=val) |
+                        Q(listing_detail__extra_attributes__bedrooms__icontains=f"{val} phòng ngủ") |
+                        Q(listing_detail__extra_attributes__bedrooms__icontains="4+ phòng ngủ")
+                    )
+                elif val == 0:
+                    queryset = queryset.filter(
+                        Q(listing_detail__extra_attributes__bedrooms=0) |
+                        Q(listing_detail__extra_attributes__bedrooms="0") |
+                        Q(listing_detail__extra_attributes__bedrooms__icontains="Studio")
                     )
                 else:
                     queryset = queryset.filter(
                         Q(listing_detail__extra_attributes__bedrooms=val) |
-                        Q(listing_detail__extra_attributes__bedrooms=str(val))
+                        Q(listing_detail__extra_attributes__bedrooms=str(val)) |
+                        Q(listing_detail__extra_attributes__bedrooms__icontains=f"{val} phòng ngủ")
                     )
             except (ValueError, TypeError):
                 pass

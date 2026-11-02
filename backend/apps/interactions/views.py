@@ -40,6 +40,36 @@ from apps.services.models import Service, TourDeparture, ServiceStatus
 from apps.users.models import ProviderProfile, User
 
 
+def _get_booking_service(booking):
+    """
+    Hàm trợ giúp đa hình lấy đối tượng Service từ một Booking (dù là Tour hay House Deposit).
+    """
+    if getattr(booking, 'service_id', None) and getattr(booking, 'service', None):
+        return booking.service
+    if getattr(booking, 'tour_departure_id', None) and getattr(booking, 'tour_departure', None):
+        tour_detail = getattr(booking.tour_departure, 'tour_detail', None)
+        if tour_detail:
+            return getattr(tour_detail, 'service', None)
+    return None
+
+
+def _mark_contact_request_converted(user, service, contact_request_id=None):
+    """
+    Khi khách hàng đặt cọc giữ chỗ cho một căn hộ/dịch vụ, tự động chuyển trạng thái
+    phiếu hỏi đáp (ContactRequest) tương ứng sang 'converted' (Đã chốt cọc/thuê).
+    """
+    if not user or not service:
+        return
+    try:
+        qs = ContactRequest.objects.filter(user=user, service=service)
+        if contact_request_id:
+            qs.filter(pk=contact_request_id).update(status=ContactRequestStatus.CONVERTED)
+        else:
+            qs.exclude(status=ContactRequestStatus.CONVERTED).update(status=ContactRequestStatus.CONVERTED)
+    except Exception:
+        pass
+
+
 def auto_expire_unpaid_bookings():
     """
     Tự động hủy các đơn đặt tour quá hạn thanh toán (24 giờ kể từ khi đặt)
@@ -114,6 +144,12 @@ class BookingListCreateView(APIView):
                 commission_amount=commission_amount,
                 provider_payout_amount=provider_payout_amount,
                 payout_status=PayoutStatus.PENDING
+            )
+
+            _mark_contact_request_converted(
+                request.user,
+                service,
+                serializer.validated_data.get('contact_request_id')
             )
 
             try:
@@ -225,33 +261,38 @@ class BookingListCreateView(APIView):
         if is_admin and scope_param == 'all':
             base_qs = Booking.objects.all().select_related(
                 'user',
+                'service__region',
+                'service__provider',
+                'service__listing_detail',
                 'tour_departure__tour_detail__service__region',
                 'tour_departure__tour_detail__service__provider'
-            ).prefetch_related('tour_departure__tour_detail__service__media_files')
+            ).prefetch_related(
+                'service__media_files',
+                'tour_departure__tour_detail__service__media_files'
+            )
 
-            # Trích xuất danh sách Provider có đơn để làm bộ lọc cho Admin
-            distinct_providers = base_qs.values(
-                'tour_departure__tour_detail__service__provider__id',
-                'tour_departure__tour_detail__service__provider__business_name',
-                'tour_departure__tour_detail__service__provider__bank_code',
-                'tour_departure__tour_detail__service__provider__bank_account_no',
-                'tour_departure__tour_detail__service__provider__bank_account_holder',
-            ).distinct()
-
-            for p in distinct_providers:
-                if p['tour_departure__tour_detail__service__provider__id']:
+            # Trích xuất danh sách Provider có đơn (cả Tour lẫn Cọc nhà) để làm bộ lọc cho Admin
+            seen_provider_ids = set()
+            for b in base_qs:
+                svc = _get_booking_service(b)
+                prov = getattr(svc, 'provider', None) if svc else None
+                if prov and prov.id not in seen_provider_ids:
+                    seen_provider_ids.add(prov.id)
                     providers_list.append({
-                        "id": p['tour_departure__tour_detail__service__provider__id'],
-                        "business_name": p['tour_departure__tour_detail__service__provider__business_name'],
-                        "bank_code": p['tour_departure__tour_detail__service__provider__bank_code'],
-                        "bank_account_no": p['tour_departure__tour_detail__service__provider__bank_account_no'],
-                        "bank_account_holder": p['tour_departure__tour_detail__service__provider__bank_account_holder'],
+                        "id": prov.id,
+                        "business_name": prov.business_name,
+                        "bank_code": prov.bank_code,
+                        "bank_account_no": prov.bank_account_no,
+                        "bank_account_holder": prov.bank_account_holder,
                     })
 
             # Lọc theo Nhà cung cấp cụ thể
             if provider_id_param and provider_id_param.isdigit():
                 p_id = int(provider_id_param)
-                base_qs = base_qs.filter(tour_departure__tour_detail__service__provider__id=p_id)
+                base_qs = base_qs.filter(
+                    Q(tour_departure__tour_detail__service__provider__id=p_id) |
+                    Q(service__provider__id=p_id)
+                )
 
                 # Tính công nợ sàn đang còn nợ nhà cung cấp này
                 confirmed_p_qs = base_qs.filter(status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED])
@@ -269,9 +310,15 @@ class BookingListCreateView(APIView):
                 }
         else:
             base_qs = Booking.objects.filter(user=request.user).select_related(
+                'service__region',
+                'service__provider',
+                'service__listing_detail',
                 'tour_departure__tour_detail__service__region',
                 'tour_departure__tour_detail__service__provider'
-            ).prefetch_related('tour_departure__tour_detail__service__media_files')
+            ).prefetch_related(
+                'service__media_files',
+                'tour_departure__tour_detail__service__media_files'
+            )
 
         counts = {
             'all': base_qs.count(),
@@ -291,11 +338,13 @@ class BookingListCreateView(APIView):
                 queryset = queryset.filter(
                     Q(id=int(search_param)) |
                     Q(tour_departure__tour_detail__service__title__icontains=search_param) |
+                    Q(service__title__icontains=search_param) |
                     Q(user__email__icontains=search_param)
                 )
             else:
                 queryset = queryset.filter(
                     Q(tour_departure__tour_detail__service__title__icontains=search_param) |
+                    Q(service__title__icontains=search_param) |
                     Q(user__email__icontains=search_param)
                 )
 
@@ -409,14 +458,14 @@ class BookingDetailView(APIView):
             user_locked.wallet_balance += booking.total_amount
             user_locked.save(update_fields=['wallet_balance'])
 
-            tour_title = getattr(getattr(getattr(booking, 'tour_departure', None), 'tour_detail', None), 'service', None)
-            title_str = tour_title.title if tour_title else f"Tour #{booking.id}"
+            svc = _get_booking_service(booking)
+            title_str = svc.title if svc else f"Đơn #{booking.id}"
             WalletTransaction.objects.create(
                 user=user_locked,
                 amount=booking.total_amount,
                 balance_after=user_locked.wallet_balance,
                 tx_type=WalletTransactionType.TOUR_REFUND,
-                description=f"Hoàn tiền do hủy đơn đặt tour #{booking.id} ({title_str})",
+                description=f"Hoàn tiền do hủy đơn #{booking.id} ({title_str})",
                 booking=booking
             )
             booking.payout_status = PayoutStatus.REFUNDED
@@ -428,7 +477,7 @@ class BookingDetailView(APIView):
 
         return Response({
             "status": "success",
-            "message": "Đã hủy đơn đặt tour và hoàn lại số chỗ thành công." + (" Tiền đã được hoàn lại vào Ví của bạn." if was_confirmed else ""),
+            "message": "Đã hủy đơn thành công." + (" Tiền đã được hoàn lại vào Ví của bạn." if was_confirmed else ""),
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
 
@@ -445,6 +494,8 @@ class BookingPaymentQRView(APIView):
     def get(self, request, pk):
         booking = get_object_or_404(
             Booking.objects.select_related(
+                'service__region',
+                'service__provider',
                 'tour_departure__tour_detail__service__region',
                 'tour_departure__tour_detail__service__provider'
             ),
@@ -480,11 +531,14 @@ class BookingPaymentQRView(APIView):
             f"?amount={amount_int}&addInfo={encoded_content}&accountName={encoded_holder}"
         )
 
+        svc = _get_booking_service(booking)
+        event_date = booking.tour_departure.departure_date if booking.tour_departure else (booking.move_in_date or timezone.now().date())
+
         data = {
             "booking_id": booking.id,
             "status": booking.status,
-            "tour_title": booking.tour_departure.tour_detail.service.title,
-            "departure_date": booking.tour_departure.departure_date,
+            "tour_title": svc.title if svc else f"Đơn #{booking.id}",
+            "departure_date": event_date,
             "quantity": booking.quantity,
             "total_amount": booking.total_amount,
             "bank_code": bank_code,
@@ -494,7 +548,7 @@ class BookingPaymentQRView(APIView):
             "qr_url": qr_url,
             "escrow_notice": (
                 "Khoản thanh toán của bạn được Nền tảng Vietual tạm giữ an toàn (Escrow). "
-                "Tiền chỉ được giải ngân cho Đơn vị tổ chức sau khi chuyến tour kết thúc thuận lợi."
+                "Tiền chỉ được giải ngân cho Đối tác sau khi bàn giao dịch vụ thuận lợi."
             )
         }
 
@@ -524,13 +578,16 @@ class AdminConfirmBookingPaymentView(APIView):
         if booking.status == BookingStatus.CONFIRMED:
             return Response({
                 "status": "error",
-                "message": "Đơn đặt tour này đã được xác nhận thanh toán trước đó."
+                "message": "Đơn này đã được xác nhận thanh toán trước đó."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         booking.status = BookingStatus.CONFIRMED
         booking.paid_at = timezone.now()
         booking.payout_status = PayoutStatus.ELIGIBLE
         booking.save(update_fields=['status', 'paid_at', 'payout_status'])
+
+        if booking.booking_type == BookingType.HOUSE_DEPOSIT and booking.service_id:
+            _mark_contact_request_converted(booking.user, booking.service)
 
         return Response({
             "status": "success",
@@ -552,7 +609,7 @@ class BookingMarkTransferredView(APIView):
         if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REFUNDED]:
             return Response({
                 "status": "error",
-                "message": f"Đơn đặt tour đang ở trạng thái '{booking.get_status_display()}', không thể cập nhật."
+                "message": f"Đơn đang ở trạng thái '{booking.get_status_display()}', không thể cập nhật."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         booking.customer_transferred_at = timezone.now()
@@ -570,7 +627,7 @@ class BookingMarkTransferredView(APIView):
 class AdminPayoutBookingView(APIView):
     """
     API POST /api/admin/bookings/<id>/payout/
-    Admin xác nhận đã giải ngân chuyển khoản số tiền (90%) cho Provider sau khi tour hoàn thành.
+    Admin xác nhận đã giải ngân chuyển khoản số tiền (90%) cho Provider sau khi dịch vụ hoàn thành.
     """
     permission_classes = [IsAuthenticated]
 
@@ -582,20 +639,23 @@ class AdminPayoutBookingView(APIView):
             }, status=status.HTTP_403_FORBIDDEN)
 
         booking = get_object_or_404(
-            Booking.objects.select_related('tour_departure__tour_detail__service__provider'),
+            Booking.objects.select_related(
+                'service__provider',
+                'tour_departure__tour_detail__service__provider'
+            ),
             pk=pk
         )
 
         if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
             return Response({
                 "status": "error",
-                "message": "Chỉ có thể giải ngân cho đơn tour đã được khách thanh toán xác nhận."
+                "message": "Chỉ có thể giải ngân cho đơn đã được khách thanh toán xác nhận."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         if booking.payout_status == PayoutStatus.PAID:
             return Response({
                 "status": "error",
-                "message": "Đơn đặt tour này đã được giải ngân cho đối tác trước đó."
+                "message": "Đơn này đã được giải ngân cho đối tác trước đó."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         booking.payout_status = PayoutStatus.PAID
@@ -603,7 +663,8 @@ class AdminPayoutBookingView(APIView):
         booking.status = BookingStatus.COMPLETED
         booking.save(update_fields=['payout_status', 'payout_at', 'status'])
 
-        provider_name = booking.tour_departure.tour_detail.service.provider.business_name
+        svc = _get_booking_service(booking)
+        provider_name = svc.provider.business_name if (svc and svc.provider) else "Đối tác"
         return Response({
             "status": "success",
             "message": f"Đã giải ngân thành công số tiền {int(booking.provider_payout_amount):,} ₫ cho đối tác {provider_name}.",
@@ -626,7 +687,10 @@ class AdminRefundBookingView(APIView):
                 "message": "Chỉ Quản trị viên mới có quyền hoàn tiền."
             }, status=status.HTTP_403_FORBIDDEN)
 
-        booking = get_object_or_404(Booking, pk=pk)
+        booking = get_object_or_404(
+            Booking.objects.select_related('service', 'tour_departure__tour_detail__service'),
+            pk=pk
+        )
         reason = request.data.get('reason', '').strip()
         if not reason:
             return Response({
@@ -640,11 +704,12 @@ class AdminRefundBookingView(APIView):
                 "message": "Đơn này đã được hoàn tiền trước đó."
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Hoàn trả lại số chỗ trống nếu ngày khởi hành chưa qua
-        departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
-        if departure.departure_date >= timezone.now().date():
-            departure.seats_available += booking.quantity
-            departure.save(update_fields=['seats_available'])
+        # Hoàn trả lại số chỗ trống nếu là đơn Tour và ngày khởi hành chưa qua
+        if booking.tour_departure_id:
+            departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
+            if departure.departure_date >= timezone.now().date():
+                departure.seats_available += booking.quantity
+                departure.save(update_fields=['seats_available'])
 
         # Hoàn tiền lại vào Ví điện tử của du khách nếu đơn đã được thanh toán
         was_paid = booking.paid_at is not None or booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]
@@ -653,14 +718,14 @@ class AdminRefundBookingView(APIView):
             user_locked.wallet_balance += booking.total_amount
             user_locked.save(update_fields=['wallet_balance'])
 
-            tour_title = getattr(getattr(getattr(booking, 'tour_departure', None), 'tour_detail', None), 'service', None)
-            title_str = tour_title.title if tour_title else f"Tour #{booking.id}"
+            svc = _get_booking_service(booking)
+            title_str = svc.title if svc else f"Đơn #{booking.id}"
             WalletTransaction.objects.create(
                 user=user_locked,
                 amount=booking.total_amount,
                 balance_after=user_locked.wallet_balance,
                 tx_type=WalletTransactionType.TOUR_REFUND,
-                description=f"Hoàn tiền đơn đặt tour #{booking.id} ({title_str}) do Admin duyệt hủy: {reason}",
+                description=f"Hoàn tiền đơn #{booking.id} ({title_str}) do Admin duyệt hủy: {reason}",
                 booking=booking
             )
 
@@ -921,7 +986,8 @@ class AdminProviderBatchPayoutView(APIView):
         provider = get_object_or_404(ProviderProfile, pk=provider_id)
 
         eligible_bookings = Booking.objects.filter(
-            tour_departure__tour_detail__service__provider=provider,
+            Q(tour_departure__tour_detail__service__provider=provider) |
+            Q(service__provider=provider),
             status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED],
             payout_status=PayoutStatus.ELIGIBLE
         )
@@ -1327,6 +1393,12 @@ class BookingCreateWithWalletView(APIView):
                 booking=booking
             )
 
+            _mark_contact_request_converted(
+                user_locked,
+                service,
+                serializer.validated_data.get('contact_request_id')
+            )
+
             try:
                 Notification.objects.create(
                     user=service.provider.user,
@@ -1424,13 +1496,16 @@ class BookingCreateWithWalletView(APIView):
 class BookingPayWithWalletView(APIView):
     """
     API POST /api/bookings/<int:pk>/pay-with-wallet/
-    Thanh toán đơn đặt tour đã tạo sẵn (PENDING / AWAITING_PAYMENT) bằng số dư Ví điện tử.
+    Thanh toán đơn đặt tour hoặc đơn đặt cọc nhà đã tạo sẵn (PENDING / AWAITING_PAYMENT) bằng số dư Ví điện tử.
     """
     permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def post(self, request, pk):
-        booking = get_object_or_404(Booking.objects.select_related('tour_departure__tour_detail__service'), pk=pk)
+        booking = get_object_or_404(
+            Booking.objects.select_related('service__provider', 'tour_departure__tour_detail__service'),
+            pk=pk
+        )
 
         # Chỉ người đặt đơn hoặc admin mới có quyền thanh toán
         if booking.user_id != request.user.id and getattr(request.user, 'role', '') != 'admin':
@@ -1476,19 +1551,23 @@ class BookingPayWithWalletView(APIView):
         booking.payout_status = PayoutStatus.ELIGIBLE
         booking.save(update_fields=['status', 'paid_at', 'customer_transferred_at', 'payout_status'])
 
-        tour_title = booking.tour_departure.tour_detail.service.title
+        svc = _get_booking_service(booking)
+        svc_title = svc.title if svc else f"Đơn #{booking.id}"
+        if booking.booking_type == BookingType.HOUSE_DEPOSIT and svc:
+            _mark_contact_request_converted(user_locked, svc)
+
         WalletTransaction.objects.create(
             user=user_locked,
             amount=-booking.total_amount,
             balance_after=user_locked.wallet_balance,
             tx_type=WalletTransactionType.TOUR_PAYMENT,
-            description=f"Thanh toán tour '{tour_title}' (Đơn #{booking.id})",
+            description=f"Thanh toán '{svc_title}' (Đơn #{booking.id})",
             booking=booking
         )
 
         return Response({
             "status": "success",
-            "message": f"Thanh toán đơn tour #{booking.id} bằng Ví thành công!",
+            "message": f"Thanh toán đơn #{booking.id} bằng Ví thành công!",
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
 
@@ -1497,7 +1576,8 @@ class BookingPayWithWalletView(APIView):
 class AdminPayoutToWalletView(APIView):
     """
     API POST /api/admin/bookings/<int:booking_id>/payout-to-wallet/
-    Admin thực hiện giải ngân tiền tour (sau khi trừ 10% hoa hồng) thẳng vào Ví của Nhà cung cấp (Provider).
+    Admin thực hiện giải ngân tiền tour hoặc tiền đặt cọc nhà (sau khi trừ 10% hoa hồng)
+    thẳng vào Ví của Nhà cung cấp (Provider).
     """
     permission_classes = [IsAuthenticated]
 
@@ -1505,18 +1585,21 @@ class AdminPayoutToWalletView(APIView):
         if getattr(request.user, 'role', '') != 'admin':
             return Response({
                 "status": "error",
-                "message": "Chỉ Quản trị viên mới có quyền giải ngân tiền tour."
+                "message": "Chỉ Quản trị viên mới có quyền giải ngân."
             }, status=status.HTTP_403_FORBIDDEN)
 
         booking = get_object_or_404(
-            Booking.objects.select_related('tour_departure__tour_detail__service__provider__user'),
+            Booking.objects.select_related(
+                'service__provider__user',
+                'tour_departure__tour_detail__service__provider__user'
+            ),
             pk=booking_id
         )
 
         if booking.payout_status == PayoutStatus.PAID:
             return Response({
                 "status": "error",
-                "message": "Đơn đặt tour này đã được giải ngân trước đó."
+                "message": "Đơn này đã được giải ngân trước đó."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
@@ -1525,7 +1608,13 @@ class AdminPayoutToWalletView(APIView):
                 "message": f"Không thể giải ngân đơn hàng ở trạng thái {booking.get_status_display()}."
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        provider_user = booking.tour_departure.tour_detail.service.provider.user
+        svc = _get_booking_service(booking)
+        provider_user = svc.provider.user if (svc and svc.provider) else None
+        if not provider_user:
+            return Response({
+                "status": "error",
+                "message": "Không tìm thấy tài khoản Đối tác của đơn hàng này."
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             provider_locked = User.objects.select_for_update().get(pk=provider_user.pk)
@@ -1537,13 +1626,13 @@ class AdminPayoutToWalletView(APIView):
             booking.status = BookingStatus.COMPLETED
             booking.save(update_fields=['payout_status', 'payout_at', 'status'])
 
-            tour_title = booking.tour_departure.tour_detail.service.title
+            svc_title = svc.title if svc else f"Đơn #{booking.id}"
             WalletTransaction.objects.create(
                 user=provider_locked,
                 amount=booking.provider_payout_amount,
                 balance_after=provider_locked.wallet_balance,
                 tx_type=WalletTransactionType.PAYOUT_RECEIVED,
-                description=f"Nhận giải ngân từ Sàn cho đơn #{booking.id} ({tour_title})",
+                description=f"Nhận giải ngân từ Sàn cho đơn #{booking.id} ({svc_title})",
                 booking=booking
             )
 
@@ -1751,7 +1840,7 @@ class ContactRequestListCreateView(APIView):
         req_type = request.query_params.get('request_type', '').strip().lower()
 
         queryset = ContactRequest.objects.filter(user=request.user).select_related(
-            'service__provider', 'service__region'
+            'service__provider', 'service__region', 'service__listing_detail'
         ).prefetch_related('service__media_files').order_by('-created_at')
 
         if status_param:
@@ -1850,7 +1939,7 @@ class ProviderContactRequestListView(APIView):
         queryset = ContactRequest.objects.filter(
             service__provider=provider
         ).select_related(
-            'user', 'service', 'service__region'
+            'user', 'service', 'service__region', 'service__listing_detail'
         ).prefetch_related('service__media_files').order_by('-created_at')
 
         if status_param:
@@ -1924,17 +2013,18 @@ class ProviderContactRequestDetailView(APIView):
             contact_req.status = new_status
 
         if provider_note is not None:
-            contact_req.provider_note = provider_note.strip()
+            from apps.interactions.serializers import sanitize_in_app_message
+            contact_req.provider_note = sanitize_in_app_message(provider_note.strip())
 
         contact_req.save()
 
         # Thong bao cho khach neu chu nha da phan hoi
-        if new_status == ContactRequestStatus.RESPONDED and contact_req.user:
+        if (new_status == ContactRequestStatus.RESPONDED or provider_note) and contact_req.user:
             try:
                 Notification.objects.create(
                     user=contact_req.user,
                     type=NotificationType.LEASE_REMINDER,
-                    content=f"Chủ nhà '{provider.business_name}' đã phản hồi yêu cầu tư vấn cho căn hộ '{contact_req.service.title}'.",
+                    content=f"Chủ nhà '{provider.business_name}' đã phản hồi câu hỏi của bạn cho dịch vụ '{contact_req.service.title}'.",
                     scheduled_at=timezone.now(),
                     sent_at=timezone.now()
                 )
@@ -1943,6 +2033,47 @@ class ProviderContactRequestDetailView(APIView):
 
         return Response({
             "status": "success",
-            "message": "Cập nhật yêu cầu tư vấn thành công.",
+            "message": "Đã gửi phản hồi (kèm bộ lọc bảo mật thông tin Sàn) thành công.",
             "data": ContactRequestSerializer(contact_req).data
         }, status=status.HTTP_200_OK)
+
+
+class NotificationListView(APIView):
+    """
+    API GET /api/notifications/
+    Lấy danh sách 25 thông báo mới nhất của người dùng hiện tại kèm số lượng chưa đọc (unread_count).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.interactions.serializers import NotificationSerializer
+        qs = Notification.objects.filter(user=request.user).order_by('-scheduled_at', '-id')
+        unread_count = qs.filter(is_read=False).count()
+        items = qs[:25]
+        return Response({
+            "status": "success",
+            "unread_count": unread_count,
+            "data": NotificationSerializer(items, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class NotificationMarkReadView(APIView):
+    """
+    API POST /api/notifications/mark-read/
+    Đánh dấu 1 thông báo (notification_id) hoặc toàn bộ thông báo của người dùng là đã đọc (is_read=True).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        notif_id = request.data.get('notification_id')
+        qs = Notification.objects.filter(user=request.user, is_read=False)
+        if notif_id:
+            qs = qs.filter(pk=notif_id)
+        updated = qs.update(is_read=True)
+        unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+        return Response({
+            "status": "success",
+            "updated": updated,
+            "unread_count": unread_count
+        }, status=status.HTTP_200_OK)
+

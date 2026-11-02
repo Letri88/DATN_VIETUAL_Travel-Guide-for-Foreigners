@@ -1,22 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { 
   MessageSquare, Calendar, Phone, Mail, Clock, CheckCircle2, 
-  AlertCircle, Search, Filter, RefreshCw, X, Send, ExternalLink,
-  User, Home, ArrowRight, Check
+  Search, RefreshCw, X, Send, User, Lock, Unlock, ShieldCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderContactRequests, updateProviderContactRequest } from '../api/bookings';
 
-export default function ProviderContactManagement({ providerProfile, hasHouse = true }) {
+export default function ProviderContactManagement({ hasHouse = true }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [totalItems, setTotalItems] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [currentPage] = useState(1);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState(''); // '' | 'new' | 'responded' | 'converted'
-  const [typeFilter, setTypeFilter] = useState(''); // '' | 'viewing' | 'inquiry'
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modal State for responding
@@ -25,25 +21,33 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
   const [responseNote, setResponseNote] = useState('');
   const [savingResponse, setSavingResponse] = useState(false);
 
+  const quickHostReplies = hasHouse
+    ? [
+        'Chào bạn, căn hộ hiện vẫn còn trống vào ngày bạn chọn. Bạn có thể bấm Đặt cọc giữ chỗ ngay trên Vietual để khóa lịch phòng nhé!',
+        'Chúng tôi hỗ trợ đầy đủ thủ tục đăng ký tạm trú (Temporary Residence) cho người nước ngoài và hợp đồng song ngữ.',
+        'Giá thuê đã bao gồm phí quản lý tòa nhà và internet tốc độ cao. Điện nước tính theo giá nhà nước.'
+      ]
+    : [
+        'Chào bạn, dịch vụ hiện sẵn sàng phục vụ theo yêu cầu của bạn. Vui lòng xác nhận trên hệ thống để chúng tôi hỗ trợ ngay!',
+        'Chúng tôi đã nhận được thông tin và sẵn sàng cung cấp dịch vụ theo đúng tiêu chuẩn cam kết trên Sàn.'
+      ];
+
   const fetchRequests = async () => {
     setLoading(true);
     try {
       const params = {
         page: currentPage,
-        page_size: 15
+        page_size: 25
       };
       if (statusFilter) params.status = statusFilter;
-      if (typeFilter) params.request_type = typeFilter;
 
       const res = await getProviderContactRequests(params);
       if (res?.data) {
         setRequests(res.data);
-        setTotalItems(res.total_items || 0);
-        setTotalPages(res.total_pages || 1);
       }
     } catch (err) {
       console.error('Lỗi tải danh sách yêu cầu liên hệ:', err);
-      toast.error('Không thể tải danh sách khách hỏi thuê. Vui lòng thử lại.');
+      toast.error('Không thể tải danh sách khách hỏi dịch vụ. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
@@ -51,7 +55,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
 
   useEffect(() => {
     fetchRequests();
-  }, [statusFilter, typeFilter, currentPage]);
+  }, [statusFilter, currentPage]);
 
   const handleOpenRespondModal = (req) => {
     setSelectedRequest(req);
@@ -62,6 +66,10 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
   const handleSaveResponse = async (e) => {
     e.preventDefault();
     if (!selectedRequest) return;
+    if (!responseNote.trim()) {
+      toast.warning('Vui lòng nhập nội dung phản hồi gửi tới khách hàng.');
+      return;
+    }
 
     setSavingResponse(true);
     try {
@@ -70,7 +78,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
         provider_note: responseNote.trim()
       });
 
-      toast.success('Cập nhật trạng thái phản hồi thành công!');
+      toast.success('Đã gửi phản hồi tới Hộp thư & Chuông thông báo của khách hàng!');
       setSelectedRequest(null);
       fetchRequests();
     } catch (err) {
@@ -87,8 +95,6 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
     const q = searchQuery.toLowerCase();
     return (
       (req.user_name || '').toLowerCase().includes(q) ||
-      (req.phone || '').toLowerCase().includes(q) ||
-      (req.email || '').toLowerCase().includes(q) ||
       (req.service_title || '').toLowerCase().includes(q) ||
       (req.message || '').toLowerCase().includes(q) ||
       String(req.id).includes(q)
@@ -132,7 +138,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
           </div>
           <div>
             <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>
-              Mới tiếp nhận (Chưa xử lý)
+              Câu hỏi mới (Chờ trả lời)
             </div>
             <div style={{ fontSize: '24px', fontWeight: '800', color: '#b45309', marginTop: '2px' }}>
               {countNew}
@@ -164,7 +170,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
           </div>
           <div>
             <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>
-              Đã phản hồi khách
+              Đã phản hồi & Duyệt phòng
             </div>
             <div style={{ fontSize: '24px', fontWeight: '800', color: '#0369a1', marginTop: '2px' }}>
               {countResponded}
@@ -196,7 +202,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
           </div>
           <div>
             <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>
-              Đã chốt thuê thành công
+              Đã đặt cọc / Chốt trên Sàn
             </div>
             <div style={{ fontSize: '24px', fontWeight: '800', color: '#15803d', marginTop: '2px' }}>
               {countConverted}
@@ -218,12 +224,11 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
         gap: '14px'
       }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', flex: 1, minWidth: '280px' }}>
-          {/* Ô tìm kiếm */}
           <div style={{ position: 'relative', minWidth: '240px', flex: 1 }}>
             <Search size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
             <input
               type="text"
-              placeholder="Tìm theo tên khách, WhatsApp, căn hộ..."
+              placeholder="Tìm theo tên khách, tên căn hộ/dịch vụ, nội dung câu hỏi..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -238,13 +243,9 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
             />
           </div>
 
-          {/* Lọc trạng thái */}
           <select
             value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setCurrentPage(1);
-            }}
+            onChange={(e) => setStatusFilter(e.target.value)}
             style={{
               padding: '8px 12px',
               borderRadius: '8px',
@@ -257,32 +258,9 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
             }}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="new">Mới tiếp nhận</option>
-            <option value="responded">Đã phản hồi</option>
-            <option value="converted">Đã chốt thuê</option>
-          </select>
-
-          {/* Lọc loại yêu cầu */}
-          <select
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#f8fafc',
-              fontSize: '13.5px',
-              color: '#334155',
-              cursor: 'pointer',
-              outline: 'none'
-            }}
-          >
-            <option value="">Mọi loại yêu cầu</option>
-            <option value="viewing">{hasHouse ? '🗓 Hẹn xem nhà trực tiếp' : '🗓 Hẹn lịch gặp trực tiếp'}</option>
-            <option value="inquiry">💬 Tư vấn thông tin / Trao đổi</option>
+            <option value="new">⏳ Câu hỏi mới</option>
+            <option value="responded">✓ Đã phản hồi & Duyệt trước</option>
+            <option value="converted">🎉 Đã đặt cọc trên Sàn</option>
           </select>
         </div>
 
@@ -318,23 +296,20 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
         {loading ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <RefreshCw size={26} style={{ animation: 'spin 1s linear infinite', margin: '0 auto 12px', color: '#0284c7' }} />
-            Đang tải danh sách khách hỏi thuê...
+            Đang tải hộp thư hỏi đáp khách hàng...
           </div>
         ) : filteredRequests.length === 0 ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <MessageSquare size={44} style={{ color: '#cbd5e1', margin: '0 auto 12px', display: 'block' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: '16px', color: '#1e293b' }}>Chưa có yêu cầu nào phù hợp</h4>
-            <p style={{ margin: 0, fontSize: '13.5px' }}>Khi du khách hoặc khách nước ngoài gửi tin nhắn tư vấn / hẹn xem phòng, yêu cầu sẽ xuất hiện tại đây.</p>
+            <h4 style={{ margin: '0 0 6px', fontSize: '16px', color: '#1e293b' }}>Chưa có câu hỏi nào từ khách hàng</h4>
+            <p style={{ margin: 0, fontSize: '13.5px' }}>Khi khách nước ngoài gửi câu hỏi kiểm tra phòng trống hoặc tư vấn dịch vụ, yêu cầu sẽ hiển thị tại đây.</p>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {filteredRequests.map((req) => {
               const isNew = req.status === 'new';
               const isResponded = req.status === 'responded';
-              const isConverted = req.status === 'converted';
-
-              // Clean phone for WhatsApp Link (e.g. +84987654321 -> 84987654321)
-              const cleanPhone = (req.phone || '').replace(/[^0-9]/g, '');
+              const isUnlocked = !!req.is_contact_unlocked;
 
               return (
                 <div
@@ -348,18 +323,17 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
                     
-                    {/* Căn hộ & Phân loại yêu cầu */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <span style={{
                         padding: '3px 10px',
                         borderRadius: '20px',
                         fontSize: '12px',
                         fontWeight: '700',
-                        backgroundColor: req.request_type === 'viewing' ? '#e0f2fe' : '#f3e8ff',
-                        color: req.request_type === 'viewing' ? '#0369a1' : '#7c3aed',
-                        border: req.request_type === 'viewing' ? '1px solid #bae6fd' : '1px solid #ddd6fe'
+                        backgroundColor: '#f3e8ff',
+                        color: '#7c3aed',
+                        border: '1px solid #ddd6fe'
                       }}>
-                        {req.request_type === 'viewing' ? '🗓 Hẹn xem nhà' : '💬 Tư vấn thông tin'}
+                        💬 Hỏi đáp trên Sàn
                       </span>
 
                       <strong style={{ fontSize: '15px', color: '#0f172a' }}>
@@ -367,7 +341,6 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                       </strong>
                     </div>
 
-                    {/* Trạng thái Badge & Nút phản hồi */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <span style={{
                         padding: '4px 10px',
@@ -378,7 +351,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                         color: isNew ? '#b45309' : (isResponded ? '#0369a1' : '#15803d'),
                         border: isNew ? '1px solid #fde68a' : (isResponded ? '1px solid #bae6fd' : '1px solid #bbf7d0')
                       }}>
-                        {isNew ? '⏳ Mới tiếp nhận' : (isResponded ? '✓ Đã phản hồi' : '🎉 Đã chốt thuê')}
+                        {isNew ? '⏳ Chờ phản hồi' : (isResponded ? '✓ Đã phản hồi & Duyệt phòng' : '🎉 Đã đặt cọc trên Sàn')}
                       </span>
 
                       <button
@@ -398,7 +371,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                           gap: '5px'
                         }}
                       >
-                        <Send size={13} /> Phản hồi / Cập nhật
+                        <Send size={13} /> {req.provider_note ? 'Cập nhật phản hồi' : 'Trả lời & Duyệt phòng'}
                       </button>
                     </div>
                   </div>
@@ -414,46 +387,32 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                     border: '1px solid #e2e8f0',
                     fontSize: '13px'
                   }}>
-                    {/* Thông tin khách hàng & Hotline liên hệ */}
+                    {/* Thông tin khách hàng (Có khóa bảo mật chống giao dịch ngoài sàn) */}
                     <div>
-                      <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                        Khách hàng liên hệ
+                      <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        Khách hàng hỏi thuê
+                        {isUnlocked ? (
+                          <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                            <Unlock size={11} /> (Đã mở khóa)
+                          </span>
+                        ) : (
+                          <span style={{ color: '#d97706', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                            <Lock size={11} /> (Bảo mật Sàn)
+                          </span>
+                        )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', color: '#0f172a' }}>
                         <User size={14} color="#0284c7" /> {req.user_name}
                       </div>
-                      {req.email && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', marginTop: '2px' }}>
-                          <Mail size={13} color="#64748b" /> {req.email}
-                        </div>
-                      )}
-                      {req.phone && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                          <span style={{ fontWeight: '700', color: '#0284c7', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Phone size={13} /> {req.phone}
-                          </span>
-                          {/* Nút mở WhatsApp chat */}
-                          {cleanPhone && (
-                            <a
-                              href={`https://wa.me/${cleanPhone}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '2px 8px',
-                                borderRadius: '4px',
-                                backgroundColor: '#25d366',
-                                color: '#ffffff',
-                                textDecoration: 'none',
-                                fontSize: '11.5px',
-                                fontWeight: '700'
-                              }}
-                            >
-                              WhatsApp <ExternalLink size={10} />
-                            </a>
-                          )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', marginTop: '3px', fontSize: '12px' }}>
+                        <Mail size={12} color="#64748b" /> {req.email}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: isUnlocked ? '#0284c7' : '#64748b', marginTop: '3px', fontSize: '12px', fontWeight: isUnlocked ? '700' : '500' }}>
+                        <Phone size={12} /> {req.phone}
+                      </div>
+                      {!isUnlocked && (
+                        <div style={{ marginTop: '4px', fontSize: '11px', color: '#b45309', fontStyle: 'italic' }}>
+                          🔒 SĐT & Email đầy đủ sẽ tự động mở khóa khi khách hoàn tất Đặt cọc giữ chỗ trên Sàn.
                         </div>
                       )}
                     </div>
@@ -466,7 +425,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0f172a', fontWeight: '600' }}>
                         <Calendar size={14} color="#0284c7" />
                         {req.move_in_date ? (
-                          <span>Ngày hẹn / nhận: <strong>{new Date(req.move_in_date).toLocaleDateString('vi-VN')}</strong></span>
+                          <span>Ngày dự kiến dọn vào: <strong>{new Date(req.move_in_date).toLocaleDateString('vi-VN')}</strong></span>
                         ) : (
                           <span style={{ color: '#64748b', fontStyle: 'italic' }}>Chưa cố định ngày</span>
                         )}
@@ -478,9 +437,9 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                     </div>
 
                     {/* Nội dung lời nhắn của khách */}
-                    <div style={{ gridColumn: 'span 2' }}>
+                    <div style={{ gridColumn: '1 / -1' }}>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                        Nội dung lời nhắn từ khách
+                        Câu hỏi từ khách hàng:
                       </div>
                       <div style={{
                         padding: '8px 12px',
@@ -488,20 +447,19 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                         borderRadius: '6px',
                         border: '1px solid #cbd5e1',
                         color: '#1e293b',
-                        fontStyle: req.message ? 'normal' : 'italic',
                         whiteSpace: 'pre-line'
                       }}>
-                        "{req.message || 'Khách không để lại lời nhắn thêm.'}"
+                        &ldquo;{req.message || 'Khách không để lại lời nhắn thêm.'}&rdquo;
                       </div>
                     </div>
 
                     {/* Ghi chú phản hồi của chủ nhà nếu có */}
                     {req.provider_note && (
-                      <div style={{ gridColumn: 'span 2', marginTop: '4px' }}>
-                        <div style={{ color: '#0369a1', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '2px' }}>
-                          Ghi chú trao đổi của bạn:
+                      <div style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
+                        <div style={{ color: '#0369a1', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
+                          Phản hồi của bạn đã gửi cho khách:
                         </div>
-                        <div style={{ fontSize: '12.5px', color: '#334155', backgroundColor: '#e0f2fe', padding: '6px 10px', borderRadius: '6px' }}>
+                        <div style={{ fontSize: '13px', color: '#064e3b', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 12px', borderRadius: '6px', whiteSpace: 'pre-line' }}>
                           ✓ {req.provider_note}
                         </div>
                       </div>
@@ -514,7 +472,7 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
         )}
       </div>
 
-      {/* 4. MODAL PHẢN HỒI & CẬP NHẬT TRẠNG THÁI */}
+      {/* 4. MODAL PHẢN HỒI & DUYỆT TRƯỚC (PRE-APPROVE) */}
       {selectedRequest && (
         <div style={{
           position: 'fixed',
@@ -534,13 +492,13 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
             backgroundColor: '#ffffff',
             borderRadius: '16px',
             padding: '24px',
-            maxWidth: '500px',
+            maxWidth: '540px',
             width: '100%',
             boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                Cập nhật phản hồi yêu cầu #{selectedRequest.id}
+                Phản hồi khách hàng & Duyệt phòng #{selectedRequest.id}
               </h3>
               <button
                 type="button"
@@ -551,9 +509,26 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
               </button>
             </div>
 
+            <div style={{
+              padding: '10px 12px',
+              borderRadius: '8px',
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+              fontSize: '12px',
+              color: '#92400e',
+              marginBottom: '14px',
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'flex-start'
+            }}>
+              <ShieldCheck size={16} color="#d97706" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <span>
+                <strong>Quy định Bảo vệ Giao dịch Sàn:</strong> Không chèn Số điện thoại, Email, Zalo hoặc WhatsApp vào nội dung phản hồi. Khi khách bấm <strong>Đặt cọc giữ chỗ</strong>, hệ thống sẽ tự động mở khóa thông tin liên hệ cho cả 2 bên.
+              </span>
+            </div>
+
             <form onSubmit={handleSaveResponse}>
-              {/* Chọn trạng thái */}
-              <div style={{ marginBottom: '16px' }}>
+              <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
                   Trạng thái xử lý:
                 </label>
@@ -570,22 +545,50 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                     backgroundColor: '#ffffff'
                   }}
                 >
-                  <option value="new">⏳ Mới tiếp nhận (Chưa xử lý)</option>
-                  <option value="responded">✓ Đã phản hồi (Đã gọi/nhắn tin WhatsApp)</option>
-                  <option value="converted">🎉 Đã chốt thuê thành công (Đã ký hợp đồng)</option>
+                  <option value="responded">✅ Xác nhận còn phòng & Gửi phản hồi (Pre-Approve)</option>
+                  <option value="new">⏳ Đang kiểm tra thêm (Chưa duyệt)</option>
+                  <option value="converted">🎉 Đã chốt thuê / Đặt cọc thành công</option>
                 </select>
               </div>
 
-              {/* Nhập ghi chú trao đổi */}
+              {/* Mẫu câu trả lời nhanh cho Chủ nhà */}
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+                  Mẫu câu trả lời nhanh (Bấm để chèn):
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {quickHostReplies.map((tpl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setResponseNote((prev) => (prev ? `${prev}\n${tpl}` : tpl))}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        backgroundColor: '#f8fafc',
+                        fontSize: '11.5px',
+                        color: '#334155',
+                        textAlign: 'left',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      + {tpl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div style={{ marginBottom: '20px' }}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                  Ghi chú trao đổi & Thỏa thuận:
+                  Nội dung phản hồi gửi Khách hàng *
                 </label>
                 <textarea
-                  rows="3"
-                  placeholder="Ví dụ: Đã gửi video qua WhatsApp cho khách. Hẹn 10h sáng thứ Bảy đón khách tại sảnh căn hộ..."
+                  rows="4"
+                  placeholder="Nhập câu trả lời chi tiết cho khách hàng (Khách sẽ nhận được thông báo ngay trên Chuông thông báo & Hộp thư)..."
                   value={responseNote}
                   onChange={(e) => setResponseNote(e.target.value)}
+                  required
                   style={{
                     width: '100%',
                     padding: '10px 12px',
@@ -599,7 +602,6 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                 />
               </div>
 
-              {/* Actions */}
               <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
@@ -633,7 +635,8 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
                     cursor: savingResponse ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {savingResponse ? 'Đang lưu...' : 'Lưu phản hồi'}
+                  <Send size={14} />
+                  {savingResponse ? 'Đang gửi...' : 'Gửi phản hồi cho Khách'}
                 </button>
               </div>
             </form>
@@ -643,4 +646,3 @@ export default function ProviderContactManagement({ providerProfile, hasHouse = 
     </div>
   );
 }
-

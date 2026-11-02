@@ -26,12 +26,18 @@ from apps.interactions.views import (
     AdminWithdrawalRejectView,
     ContactRequestListCreateView,
     ProviderContactRequestListView,
-    ProviderContactRequestDetailView
+    ProviderContactRequestDetailView,
+    NotificationListView,
+    NotificationMarkReadView
 )
 
 app_name = 'interactions'
 
 urlpatterns = [
+    # APIs Chuông thông báo (Notification Bell)
+    path('notifications/', NotificationListView.as_view(), name='notification_list'),
+    path('notifications/mark-read/', NotificationMarkReadView.as_view(), name='notification_mark_read'),
+
     # APIs Yêu cầu Liên hệ & Tư vấn / Hẹn xem nhà (Chức năng #10)
     path('contact-requests/', ContactRequestListCreateView.as_view(), name='contact_request_list_create'),
     path('provider/contact-requests/', ProviderContactRequestListView.as_view(), name='provider_contact_requests'),
