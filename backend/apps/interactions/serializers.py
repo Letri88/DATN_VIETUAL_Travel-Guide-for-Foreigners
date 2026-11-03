@@ -337,10 +337,12 @@ class ContactRequestSerializer(serializers.ModelSerializer):
         if obj.status == 'converted':
             return True
         if obj.user_id and obj.service_id:
+            from django.db.models import Q
             return Booking.objects.filter(
                 user_id=obj.user_id,
-                service_id=obj.service_id,
                 status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED]
+            ).filter(
+                Q(service_id=obj.service_id) | Q(tour_departure__tour_detail__service_id=obj.service_id)
             ).exists()
         return False
 

@@ -183,13 +183,14 @@ export default function ProviderDashboard() {
   const hasHouse = approvedCategoryKeys.includes('house') || services.some(s => s.service_type === 'house');
   const hasListing = approvedCategoryKeys.some(k => ['house', 'vehicle', 'sim', 'job'].includes(k)) || 
                      services.some(s => ['house', 'vehicle', 'sim', 'job'].includes(s.service_type));
+  const canUseInquiries = hasListing || hasTour || approvedCategoryKeys.length > 0 || services.length > 0;
 
   // Tự động chuyển tab phòng trường hợp Provider đổi danh mục hoặc không có quyền xem
   useEffect(() => {
-    if (!hasListing && activeMainTab === 'contacts') {
+    if (!canUseInquiries && activeMainTab === 'contacts') {
       setActiveMainTab('services');
     }
-  }, [hasListing, activeMainTab]);
+  }, [canUseInquiries, activeMainTab]);
 
   // Lọc danh mục phù hợp theo service_type (Tour du lịch, Nhà ở, Thuê xe...)
   const getCategoriesForType = (serviceType) => {
@@ -716,8 +717,8 @@ export default function ProviderDashboard() {
           </button>
         )}
 
-        {/* Chỉ hiển thị tab Khách liên hệ nếu Provider kinh doanh dịch vụ dạng Tin đăng (House, Vehicle, Job, Sim) */}
-        {hasListing && (
+        {/* Hiển thị tab Hộp thư Hỏi đáp cho tất cả Nhà cung cấp (Tour, House, Vehicle, Job, Sim) */}
+        {canUseInquiries && (
           <button
             type="button"
             onClick={() => setActiveMainTab('contacts')}
@@ -739,10 +740,12 @@ export default function ProviderDashboard() {
           >
             <MessageSquare size={18} /> {
               hasHouse 
-                ? 'Khách hỏi thuê & Hẹn xem nhà' 
-                : (approvedCategoryKeys.includes('vehicle') 
-                    ? 'Khách liên hệ thuê xe' 
-                    : (approvedCategoryKeys.includes('job') ? 'Ứng viên liên hệ việc làm' : 'Khách liên hệ tư vấn'))
+                ? 'Hộp thư Hỏi thuê & Kiểm tra phòng' 
+                : (hasTour && !hasListing
+                    ? 'Hộp thư Hỏi Tour & Yêu cầu lịch riêng'
+                    : (approvedCategoryKeys.includes('vehicle') 
+                        ? 'Khách liên hệ thuê xe' 
+                        : (approvedCategoryKeys.includes('job') ? 'Ứng viên liên hệ việc làm' : 'Hộp thư Hỏi đáp Khách hàng')))
             }
           </button>
         )}
@@ -750,8 +753,8 @@ export default function ProviderDashboard() {
 
       {activeMainTab === 'bookings' ? (
         <ProviderBookingManagement providerProfile={profile} />
-      ) : activeMainTab === 'contacts' && hasListing ? (
-        <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} />
+      ) : activeMainTab === 'contacts' && canUseInquiries ? (
+        <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} hasTour={hasTour} />
       ) : (
         <>
           {/* THÔNG BÁO NỔI BẬT NẾU CÓ BÀI BỊ ADMIN TỪ CHỐI (YÊU CẦU 3) */}

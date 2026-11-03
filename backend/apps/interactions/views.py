@@ -228,6 +228,9 @@ class BookingListCreateView(APIView):
             payout_status=PayoutStatus.PENDING
         )
 
+        # Tự động đánh dấu phiếu Hỏi đáp Tour (nếu có) thành Đã chuyển đổi
+        _mark_contact_request_converted(request.user, service)
+
         return Response({
             "status": "success",
             "message": "Đặt tour giữ chỗ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",

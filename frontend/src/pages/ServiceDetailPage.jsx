@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
-import { createBooking, getBookingPaymentQR } from '../api/bookings';
+import { createBooking, getBookingPaymentQR, createContactRequest } from '../api/bookings';
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';
@@ -63,6 +63,8 @@ export default function ServiceDetailPage() {
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
+  const [contactPreferredDate, setContactPreferredDate] = useState('');
+  const [contactSubmitting, setContactSubmitting] = useState(false);
 
   // Payment QR Modal State (Chức năng #8)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -195,15 +197,35 @@ export default function ServiceDetailPage() {
     }
   };
 
-  const handleSendContact = (e) => {
+  const handleSendContact = async (e) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      toast.info('Vui lòng đăng nhập để gửi câu hỏi tư vấn trên Sàn.');
+      navigate('/login', { state: { from: `/services/${id}` } });
+      return;
+    }
     if (!contactMessage.trim()) {
       toast.warning('Vui lòng nhập nội dung cần tư vấn hoặc câu hỏi.');
       return;
     }
-    toast.success('Yêu cầu tư vấn của bạn đã được gửi thành công tới nhà cung cấp!');
-    setIsContactModalOpen(false);
-    setContactMessage('');
+    setContactSubmitting(true);
+    try {
+      await createContactRequest({
+        service_id: service.id,
+        request_type: 'inquiry',
+        move_in_date: contactPreferredDate || null,
+        message: contactMessage.trim()
+      });
+      toast.success('Đã gửi câu hỏi tới nhà cung cấp! Bạn sẽ nhận thông báo tại Chuông thông báo & Hộp thư Hỏi đáp.');
+      setIsContactModalOpen(false);
+      setContactMessage('');
+      setContactPreferredDate('');
+    } catch (err) {
+      const errMsg = err.response?.data?.message || err.response?.data?.error || 'Không thể gửi câu hỏi lúc này. Vui lòng thử lại.';
+      toast.error(errMsg);
+    } finally {
+      setContactSubmitting(false);
+    }
   };
 
   const handleShare = () => {
@@ -749,6 +771,31 @@ export default function ServiceDetailPage() {
                       </>
                     )}
                   </button>
+
+                  {/* Nút phụ: Hỏi thông tin Tour / Yêu cầu ngày đi riêng */}
+                  <button
+                    type="button"
+                    onClick={() => setIsContactModalOpen(true)}
+                    style={{
+                      width: '100%',
+                      marginTop: '10px',
+                      padding: '12px',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '10px',
+                      fontSize: '13.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <MessageSquare size={16} color="#0284c7" /> Hỏi thông tin Tour / Yêu cầu ngày đi riêng
+                  </button>
                 </div>
               ) : service.service_type === 'house' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -989,7 +1036,7 @@ export default function ServiceDetailPage() {
           </div>
         )}
 
-        {/* MODAL LIEN HE DANH CHO LISTING (HOUSE, VEHICLE, SIM, JOB) */}
+        {/* MODAL HỎI ĐÁP TRÊN SÀN DÀNH CHO TOUR & LISTING (TOUR, VEHICLE, SIM, JOB) */}
         {isContactModalOpen && (
           <div style={{
             position: 'fixed',
@@ -1008,22 +1055,121 @@ export default function ServiceDetailPage() {
             <div style={{
               backgroundColor: '#ffffff',
               borderRadius: '16px',
-              padding: '28px',
-              maxWidth: '500px',
+              padding: '26px',
+              maxWidth: '520px',
               width: '100%',
               boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)'
             }}>
-              <h3 style={{ margin: '0 0 10px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                Gửi yêu cầu liên hệ tới {service.provider_business_name}
+              <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                {service.service_type === 'tour'
+                  ? `Hỏi thông tin Tour / Yêu cầu lịch riêng`
+                  : `Gửi câu hỏi tư vấn tới ${service.provider_business_name}`}
               </h3>
-              <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: '#64748b' }}>
-                Để lại lời nhắn chi tiết về nhu cầu của bạn. Nhà cung cấp sẽ phản hồi lại bạn qua tài khoản hoặc thông tin liên hệ.
+              <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#64748b', lineHeight: 1.45 }}>
+                Đặt câu hỏi trực tiếp cho <strong>{service.provider_business_name}</strong> trên Sàn. Bạn sẽ nhận được thông báo ngay tại Chuông thông báo & Hộp thư Hỏi đáp khi đối tác trả lời.
               </p>
 
+              {/* Banner bảo vệ giao dịch trên Sàn */}
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: '#fffbeb',
+                border: '1px solid #fde68a',
+                fontSize: '12px',
+                color: '#92400e',
+                marginBottom: '14px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                lineHeight: 1.45
+              }}>
+                <ShieldCheck size={16} color="#d97706" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  <strong>Bảo mật Thông tin:</strong> Số điện thoại & Email của bạn được ẩn an toàn. Vui lòng không gửi SĐT/Zalo trong tin nhắn để được bảo vệ 100% quyền lợi trên Vietual.
+                </span>
+              </div>
+
               <form onSubmit={handleSendContact}>
+                {/* Chọn ngày dự kiến khởi hành / sử dụng dịch vụ (Tùy chọn) */}
+                {(service.service_type === 'tour' || service.service_type === 'vehicle') && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#334155', marginBottom: '5px' }}>
+                      {service.service_type === 'tour'
+                        ? 'Ngày dự kiến muốn khởi hành (nếu yêu cầu ngày riêng):'
+                        : 'Ngày dự kiến thuê xe:'}
+                    </label>
+                    <input
+                      type="date"
+                      min={new Date().toISOString().split('T')[0]}
+                      value={contactPreferredDate}
+                      onChange={(e) => setContactPreferredDate(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '13.5px',
+                        boxSizing: 'border-box',
+                        outline: 'none'
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Gợi ý câu hỏi nhanh theo loại dịch vụ */}
+                <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
+                    Gợi ý câu hỏi nhanh (Bấm để chọn):
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {(service.service_type === 'tour'
+                      ? [
+                          'Tour có xe đón tận nơi tại khách sạn không?',
+                          'Có hỗ trợ thực đơn ăn chay (Vegetarian/Halal) không?',
+                          'Tôi muốn yêu cầu mở lịch khởi hành riêng cho nhóm.',
+                          'Hướng dẫn viên của tour sử dụng ngôn ngữ nào?'
+                        ]
+                      : service.service_type === 'vehicle'
+                      ? [
+                          'Xe hiện còn trống vào ngày tôi cần thuê không?',
+                          'Thủ tục thuê xe cho người nước ngoài cần giấy tờ gì?',
+                          'Có hỗ trợ giao xe tận nơi tại khách sạn/sân bay không?'
+                        ]
+                      : [
+                          'Dịch vụ hiện còn sẵn sàng cung cấp không?',
+                          'Vui lòng tư vấn chi tiết thủ tục và chi phí trọn gói.'
+                        ]
+                    ).map((qText, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          setContactMessage((prev) => (prev ? `${prev}\n- ${qText}` : `- ${qText}`))
+                        }
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          border: '1px solid #bae6fd',
+                          backgroundColor: '#f0f9ff',
+                          color: '#0369a1',
+                          fontSize: '11.5px',
+                          fontWeight: '600',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        + {qText}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <textarea
                   rows="4"
-                  placeholder="Ví dụ: Tôi muốn hỏi thêm về thủ tục thuê nhà / thời gian nhận xe / điều kiện làm việc..."
+                  placeholder={
+                    service.service_type === 'tour'
+                      ? 'Nhập câu hỏi về lịch trình, điểm đón, suất ăn đặc biệt hoặc số lượng khách đoàn riêng...'
+                      : 'Nhập nội dung cần tư vấn chi tiết về dịch vụ...'
+                  }
                   value={contactMessage}
                   onChange={(e) => setContactMessage(e.target.value)}
                   style={{
@@ -1031,7 +1177,7 @@ export default function ServiceDetailPage() {
                     padding: '12px',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
-                    fontSize: '14px',
+                    fontSize: '13.5px',
                     boxSizing: 'border-box',
                     marginBottom: '16px',
                     outline: 'none',
@@ -1043,6 +1189,7 @@ export default function ServiceDetailPage() {
                   <button
                     type="button"
                     onClick={() => setIsContactModalOpen(false)}
+                    disabled={contactSubmitting}
                     style={{
                       padding: '10px 18px',
                       backgroundColor: '#f1f5f9',
@@ -1058,18 +1205,19 @@ export default function ServiceDetailPage() {
 
                   <button
                     type="submit"
+                    disabled={contactSubmitting}
                     style={{
                       padding: '10px 20px',
-                      backgroundColor: '#0284c7',
+                      backgroundColor: contactSubmitting ? '#94a3b8' : '#0284c7',
                       color: '#ffffff',
                       border: 'none',
                       borderRadius: '8px',
                       fontSize: '13.5px',
                       fontWeight: '700',
-                      cursor: 'pointer'
+                      cursor: contactSubmitting ? 'not-allowed' : 'pointer'
                     }}
                   >
-                    Gửi yêu cầu ngay
+                    {contactSubmitting ? 'Đang gửi...' : 'Gửi câu hỏi trên Sàn'}
                   </button>
                 </div>
               </form>
@@ -1102,8 +1250,14 @@ export default function ServiceDetailPage() {
           isOpen={isHouseDepositOpen}
           onClose={() => setIsHouseDepositOpen(false)}
           service={service}
-          onOpenVietQRModal={(bData) => {
-            setPaymentData(bData);
+          onOpenVietQRModal={async (bData) => {
+            try {
+              const qrRes = await getBookingPaymentQR(bData.id);
+              setPaymentData(qrRes.data);
+            } catch (err) {
+              console.error('Lỗi lấy mã VietQR cho đơn đặt cọc căn hộ:', err);
+              setPaymentData(bData);
+            }
             setIsPaymentModalOpen(true);
           }}
           onSuccess={() => {

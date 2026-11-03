@@ -277,7 +277,7 @@ export default function MyBookingsPage() {
             }}
           >
             <MessageSquare size={18} />
-            <span>Hộp thư Hỏi đáp Chủ nhà ({inquiries.length})</span>
+            <span>Hộp thư Hỏi đáp Dịch vụ ({inquiries.length})</span>
             {respondedInquiriesCount > 0 && (
               <span style={{
                 padding: '2px 8px',
@@ -862,7 +862,7 @@ export default function MyBookingsPage() {
                               color: '#059669',
                               border: '1px solid #a7f3d0'
                             }}>
-                              <CheckCircle2 size={13} /> 🎉 Đã đặt cọc giữ chỗ trên Sàn
+                              <CheckCircle2 size={13} /> 🎉 {req.service_type === 'tour' ? 'Đã đặt Tour trên Sàn' : 'Đã đặt cọc giữ chỗ trên Sàn'}
                             </span>
                           ) : isResponded ? (
                             <span style={{
@@ -877,7 +877,7 @@ export default function MyBookingsPage() {
                               color: '#0284c7',
                               border: '1px solid #7dd3fc'
                             }}>
-                              <CheckCircle2 size={13} /> ✅ Chủ nhà đã phản hồi & Xác nhận phòng
+                              <CheckCircle2 size={13} /> ✅ {req.service_type === 'house' ? 'Chủ nhà đã phản hồi & Xác nhận phòng' : 'Nhà cung cấp đã phản hồi tư vấn'}
                             </span>
                           ) : (
                             <span style={{
@@ -892,7 +892,7 @@ export default function MyBookingsPage() {
                               color: '#d97706',
                               border: '1px solid #fef08a'
                             }}>
-                              <Clock size={13} /> ⏳ Đang chờ chủ nhà phản hồi
+                              <Clock size={13} /> ⏳ Đang chờ nhà cung cấp phản hồi
                             </span>
                           )}
                         </div>
@@ -918,9 +918,9 @@ export default function MyBookingsPage() {
                             </Link>
                             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px', fontSize: '0.82rem', color: '#475569' }}>
                               {req.move_in_date && (
-                                <span>🗓 <strong>Ngày dự kiến nhận nhà:</strong> {new Date(req.move_in_date).toLocaleDateString('vi-VN')}</span>
+                                <span>🗓 <strong>{req.service_type === 'tour' ? 'Ngày dự kiến khởi hành:' : 'Ngày dự kiến nhận nhà:'}</strong> {new Date(req.move_in_date).toLocaleDateString('vi-VN')}</span>
                               )}
-                              {req.lease_months && (
+                              {req.lease_months && req.service_type === 'house' && (
                                 <span>⏳ <strong>Thời hạn thuê dự kiến:</strong> {req.lease_months} tháng</span>
                               )}
                               {req.deposit_amount && req.service_type === 'house' && (
@@ -941,12 +941,12 @@ export default function MyBookingsPage() {
                           marginBottom: req.provider_note ? '14px' : '0'
                         }}>
                           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px', textTransform: 'uppercase' }}>
-                            Câu hỏi của bạn gửi Chủ nhà:
+                            Câu hỏi của bạn gửi Đối tác:
                           </div>
                           <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{req.message}</div>
                         </div>
 
-                        {/* PHẢN HỒI TỪ CHỦ NHÀ (PROVIDER NOTE) */}
+                        {/* PHẢN HỒI TỪ CHỦ NHÀ / ĐỐI TÁC (PROVIDER NOTE) */}
                         {req.provider_note ? (
                           <div style={{
                             padding: '16px',
@@ -957,7 +957,7 @@ export default function MyBookingsPage() {
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
                               <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#047857', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <CheckCircle2 size={16} /> Phản hồi chính thức từ Chủ nhà ({req.provider_business_name}):
+                                <CheckCircle2 size={16} /> Phản hồi chính thức từ {req.provider_business_name}:
                               </span>
                               {req.updated_at && (
                                 <span style={{ fontSize: '0.75rem', color: '#059669' }}>
@@ -971,11 +971,11 @@ export default function MyBookingsPage() {
                           </div>
                         ) : (
                           <div style={{ marginTop: '10px', fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>
-                            Chủ nhà đang kiểm tra lịch phòng trống và sẽ gửi phản hồi cho bạn tại đây.
+                            Nhà cung cấp đang kiểm tra yêu cầu của bạn và sẽ gửi phản hồi tại đây.
                           </div>
                         )}
 
-                        {/* NÚT HÀNH ĐỘNG ĐẶT CỌC GIỮ CHỖ NGAY TRÊN PHIẾU HỎI ĐÁP */}
+                        {/* NÚT HÀNH ĐỘNG ĐẶT CỌC GIỮ CHỖ / ĐẶT TOUR NGAY TRÊN PHIẾU HỎI ĐÁP */}
                         <div style={{
                           display: 'flex',
                           justifyContent: 'flex-end',
@@ -999,7 +999,7 @@ export default function MyBookingsPage() {
                               fontWeight: 700
                             }}
                           >
-                            Xem chi tiết căn hộ
+                            {req.service_type === 'tour' ? 'Xem chi tiết & Đặt Tour' : 'Xem chi tiết dịch vụ'}
                           </Link>
 
                           {req.service_type === 'house' && !isConverted && (

@@ -2,7 +2,7 @@ import React from 'react';
 import { 
   X, CheckCircle2, Clock, XCircle, ShieldCheck, 
   Printer, Calendar, Users, MapPin, Building2, 
-  Receipt, CreditCard, Download, ExternalLink, Copy 
+  Receipt, CreditCard, Unlock
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -13,9 +13,10 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
     return Number(amount || 0).toLocaleString('vi-VN') + ' ₫';
   };
 
-  const isConfirmed = booking.status === 'confirmed';
+  const isConfirmed = booking.status === 'confirmed' || booking.status === 'completed';
   const isAwaiting = booking.status === 'awaiting_payment' || booking.status === 'pending';
   const isCancelled = booking.status === 'cancelled';
+  const isHouseDeposit = booking.booking_type === 'house_deposit';
 
   const handlePrint = () => {
     window.print();
@@ -27,6 +28,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
       toast.success(`Đã sao chép ${label}!`);
     }
   };
+
+  const eventDate = booking.departure_date || booking.move_in_date;
 
   return (
     <div style={{
@@ -73,7 +76,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               width: '36px',
               height: '36px',
               borderRadius: '8px',
-              backgroundColor: '#e11d48',
+              backgroundColor: isHouseDeposit ? '#0284c7' : '#e11d48',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -83,7 +86,9 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               <Receipt size={20} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>HÓA ĐƠN ĐẶT TOUR / RECEIPT</h3>
+              <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800 }}>
+                {isHouseDeposit ? 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ / ESCROW RECEIPT' : 'HÓA ĐƠN ĐẶT TOUR / RECEIPT'}
+              </h3>
               <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
                 Mã đơn: <strong style={{ color: '#f8fafc' }}>#{booking.id}</strong> • Vietual Escrow Certified
               </p>
@@ -180,7 +185,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 {booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}
               </div>
               <span style={{ fontSize: '0.72rem', color: '#60a5fa' }}>
-                Khách chuyển đúng nội dung này để hệ thống đối soát khớp đơn
+                Mã định danh giao dịch bảo chứng trên hệ thống Vietual
               </span>
             </div>
             <button
@@ -203,7 +208,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             </button>
           </div>
 
-          {/* Tour Service Card */}
+          {/* Service Info Card */}
           <div style={{
             border: '1px solid #e2e8f0',
             borderRadius: '12px',
@@ -231,7 +236,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   fontSize: '0.75rem',
                   fontWeight: 700
                 }}>
-                  TOUR
+                  {isHouseDeposit ? 'HOUSE' : 'TOUR'}
                 </div>
               )}
               <div style={{ flex: 1 }}>
@@ -258,20 +263,54 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               borderTop: '1px solid #e2e8f0'
             }}>
               <div>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Ngày khởi hành:</span>
-                <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
+                  {isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : 'Ngày khởi hành:'}
+                </span>
+                <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   <Calendar size={14} color="#0284c7" />
-                  {booking.departure_date ? new Date(booking.departure_date).toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '---'}
+                  {eventDate ? new Date(eventDate).toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '---'}
                 </strong>
               </div>
               <div>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Số lượng khách:</span>
-                <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  <Users size={14} color="#059669" />
-                  {booking.quantity} người lớn
+                <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
+                  {isHouseDeposit ? 'Thời hạn thuê cam kết:' : 'Số lượng khách:'}
+                </span>
+                <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
+                  {isHouseDeposit ? (
+                    <>
+                      <Building2 size={14} color="#059669" />
+                      {booking.lease_duration_months || 1} tháng
+                    </>
+                  ) : (
+                    <>
+                      <Users size={14} color="#059669" />
+                      {booking.quantity} người lớn
+                    </>
+                  )}
                 </strong>
               </div>
             </div>
+
+            {/* Khung thông tin bàn giao nhà đã mở khóa */}
+            {isHouseDeposit && isConfirmed && (
+              <div style={{
+                marginTop: '14px',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: '#ecfdf5',
+                border: '1px solid #a7f3d0',
+                fontSize: '0.8rem',
+                color: '#065f46'
+              }}>
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <Unlock size={13} color="#059669" /> Thông tin Nhận bàn giao nhà (Đã mở khóa):
+                </div>
+                <div>📍 <strong>Địa chỉ:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}</div>
+                {booking.unlocked_provider_email && (
+                  <div style={{ marginTop: '2px' }}>✉️ <strong>Email Chủ nhà:</strong> {booking.unlocked_provider_email}</div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Pricing Table */}
@@ -281,7 +320,11 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             </div>
             <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
-                <span>Giá vé đơn vị ({formatVND(booking.unit_price)} × {booking.quantity})</span>
+                <span>
+                  {isHouseDeposit
+                    ? `Tiền đặt cọc giữ chỗ căn hộ (Giá thuê: ${formatVND(booking.unit_price)}/tháng)`
+                    : `Giá vé đơn vị (${formatVND(booking.unit_price)} × ${booking.quantity})`}
+                </span>
                 <span style={{ fontWeight: 600 }}>{formatVND(booking.total_amount)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
@@ -297,7 +340,9 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 borderTop: '1px dashed #cbd5e1',
                 marginTop: '4px'
               }}>
-                <strong style={{ fontWeight: 800 }}>TỔNG TIỀN THANH TOÁN:</strong>
+                <strong style={{ fontWeight: 800 }}>
+                  {isHouseDeposit ? 'TỔNG TIỀN CỌC GIỮ CHỖ:' : 'TỔNG TIỀN THANH TOÁN:'}
+                </strong>
                 <strong style={{ fontWeight: 800, color: '#e11d48', fontSize: '1.2rem' }}>
                   {formatVND(booking.total_amount)}
                 </strong>
@@ -316,8 +361,10 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           }}>
             <ShieldCheck size={24} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div style={{ fontSize: '0.78rem', color: '#166534', lineHeight: 1.45 }}>
-              <strong>Chính sách Bảo chứng Escrow Vietual:</strong> Tiền của bạn được Sàn Vietual tạm giữ an toàn. 
-              Nhà cung cấp dịch vụ chỉ nhận được khoản thanh toán sau khi chuyến tour kết thúc theo cam kết.
+              <strong>Chính sách Bảo chứng Escrow Vietual:</strong> Tiền của bạn được Sàn Vietual tạm giữ an toàn.{' '}
+              {isHouseDeposit
+                ? 'Chủ nhà chỉ nhận được tiền cọc sau khi bàn giao căn hộ đúng mô tả. Hoàn cọc 100% nếu bạn hủy trước ngày nhận nhà tối thiểu 2 ngày.'
+                : 'Nhà cung cấp dịch vụ chỉ nhận được khoản thanh toán sau khi chuyến tour kết thúc theo cam kết.'}
             </div>
           </div>
         </div>

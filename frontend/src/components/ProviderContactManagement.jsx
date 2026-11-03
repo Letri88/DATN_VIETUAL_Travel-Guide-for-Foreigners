@@ -6,7 +6,7 @@ import {
 import { toast } from 'sonner';
 import { getProviderContactRequests, updateProviderContactRequest } from '../api/bookings';
 
-export default function ProviderContactManagement({ hasHouse = true }) {
+export default function ProviderContactManagement({ hasHouse = true, hasTour = false }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentPage] = useState(1);
@@ -21,16 +21,24 @@ export default function ProviderContactManagement({ hasHouse = true }) {
   const [responseNote, setResponseNote] = useState('');
   const [savingResponse, setSavingResponse] = useState(false);
 
-  const quickHostReplies = hasHouse
-    ? [
-        'Chào bạn, căn hộ hiện vẫn còn trống vào ngày bạn chọn. Bạn có thể bấm Đặt cọc giữ chỗ ngay trên Vietual để khóa lịch phòng nhé!',
-        'Chúng tôi hỗ trợ đầy đủ thủ tục đăng ký tạm trú (Temporary Residence) cho người nước ngoài và hợp đồng song ngữ.',
-        'Giá thuê đã bao gồm phí quản lý tòa nhà và internet tốc độ cao. Điện nước tính theo giá nhà nước.'
-      ]
-    : [
-        'Chào bạn, dịch vụ hiện sẵn sàng phục vụ theo yêu cầu của bạn. Vui lòng xác nhận trên hệ thống để chúng tôi hỗ trợ ngay!',
-        'Chúng tôi đã nhận được thông tin và sẵn sàng cung cấp dịch vụ theo đúng tiêu chuẩn cam kết trên Sàn.'
-      ];
+  const activeReplyType = selectedRequest?.service_type || (hasHouse ? 'house' : hasTour ? 'tour' : 'other');
+  const quickHostReplies =
+    activeReplyType === 'house'
+      ? [
+          'Chào bạn, căn hộ hiện vẫn còn trống vào ngày bạn chọn. Bạn có thể bấm Đặt cọc giữ chỗ ngay trên Vietual để khóa lịch phòng nhé!',
+          'Chúng tôi hỗ trợ đầy đủ thủ tục đăng ký tạm trú (Temporary Residence) cho người nước ngoài và hợp đồng song ngữ.',
+          'Giá thuê đã bao gồm phí quản lý tòa nhà và internet tốc độ cao. Điện nước tính theo giá nhà nước.'
+        ]
+      : activeReplyType === 'tour'
+      ? [
+          'Chào bạn, Tour hiện vẫn còn chỗ trống và sẵn sàng phục vụ vào ngày bạn chọn. Bạn có thể bấm Đặt Tour ngay trên Vietual để giữ vé nhé!',
+          'Chúng tôi có xe đón tận nơi tại khách sạn trung tâm và hỗ trợ thực đơn ăn chay (Vegetarian/Halal) theo yêu cầu của quý khách.',
+          'Chúng tôi đã mở thêm lịch khởi hành theo ngày bạn yêu cầu trên hệ thống. Vui lòng vào trang chi tiết Tour để đặt vé!'
+        ]
+      : [
+          'Chào bạn, dịch vụ hiện sẵn sàng phục vụ theo yêu cầu của bạn. Vui lòng xác nhận trên hệ thống để chúng tôi hỗ trợ ngay!',
+          'Chúng tôi đã nhận được thông tin và sẵn sàng cung cấp dịch vụ theo đúng tiêu chuẩn cam kết trên Sàn.'
+        ];
 
   const fetchRequests = async () => {
     setLoading(true);
@@ -351,7 +359,15 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                         color: isNew ? '#b45309' : (isResponded ? '#0369a1' : '#15803d'),
                         border: isNew ? '1px solid #fde68a' : (isResponded ? '1px solid #bae6fd' : '1px solid #bbf7d0')
                       }}>
-                        {isNew ? '⏳ Chờ phản hồi' : (isResponded ? '✓ Đã phản hồi & Duyệt phòng' : '🎉 Đã đặt cọc trên Sàn')}
+                        {isNew
+                          ? '⏳ Chờ phản hồi'
+                          : isResponded
+                          ? req.service_type === 'house'
+                            ? '✓ Đã phản hồi & Duyệt phòng'
+                            : '✓ Đã phản hồi tư vấn'
+                          : req.service_type === 'tour'
+                          ? '🎉 Đã đặt Tour trên Sàn'
+                          : '🎉 Đã đặt cọc trên Sàn'}
                       </span>
 
                       <button
@@ -371,7 +387,12 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                           gap: '5px'
                         }}
                       >
-                        <Send size={13} /> {req.provider_note ? 'Cập nhật phản hồi' : 'Trả lời & Duyệt phòng'}
+                        <Send size={13} />{' '}
+                        {req.provider_note
+                          ? 'Cập nhật phản hồi'
+                          : req.service_type === 'house'
+                          ? 'Trả lời & Duyệt phòng'
+                          : 'Trả lời & Tư vấn'}
                       </button>
                     </div>
                   </div>
@@ -390,7 +411,7 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                     {/* Thông tin khách hàng (Có khóa bảo mật chống giao dịch ngoài sàn) */}
                     <div>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        Khách hàng hỏi thuê
+                        Khách hàng gửi câu hỏi
                         {isUnlocked ? (
                           <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                             <Unlock size={11} /> (Đã mở khóa)
@@ -412,7 +433,7 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                       </div>
                       {!isUnlocked && (
                         <div style={{ marginTop: '4px', fontSize: '11px', color: '#b45309', fontStyle: 'italic' }}>
-                          🔒 SĐT & Email đầy đủ sẽ tự động mở khóa khi khách hoàn tất Đặt cọc giữ chỗ trên Sàn.
+                          🔒 SĐT & Email đầy đủ sẽ tự động mở khóa khi khách hoàn tất Đặt chỗ / Đặt cọc trên Sàn.
                         </div>
                       )}
                     </div>
@@ -420,20 +441,29 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                     {/* Kế hoạch thuê / hẹn ngày */}
                     <div>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                        Kế hoạch nhận nhà & Thời hạn
+                        {req.service_type === 'tour'
+                          ? 'Ngày khởi hành yêu cầu'
+                          : req.service_type === 'house'
+                          ? 'Kế hoạch nhận nhà & Thời hạn'
+                          : 'Thời gian dự kiến sử dụng'}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0f172a', fontWeight: '600' }}>
                         <Calendar size={14} color="#0284c7" />
                         {req.move_in_date ? (
-                          <span>Ngày dự kiến dọn vào: <strong>{new Date(req.move_in_date).toLocaleDateString('vi-VN')}</strong></span>
+                          <span>
+                            {req.service_type === 'tour' ? 'Ngày dự kiến khởi hành:' : 'Ngày dự kiến:'}{' '}
+                            <strong>{new Date(req.move_in_date).toLocaleDateString('vi-VN')}</strong>
+                          </span>
                         ) : (
                           <span style={{ color: '#64748b', fontStyle: 'italic' }}>Chưa cố định ngày</span>
                         )}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', marginTop: '4px' }}>
-                        <Clock size={14} color="#64748b" />
-                        <span>Thời gian thuê dự kiến: <strong>{req.lease_months ? `${req.lease_months} tháng` : 'Thỏa thuận'}</strong></span>
-                      </div>
+                      {req.service_type === 'house' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', marginTop: '4px' }}>
+                          <Clock size={14} color="#64748b" />
+                          <span>Thời gian thuê dự kiến: <strong>{req.lease_months ? `${req.lease_months} tháng` : 'Thỏa thuận'}</strong></span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Nội dung lời nhắn của khách */}
@@ -498,7 +528,9 @@ export default function ProviderContactManagement({ hasHouse = true }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                Phản hồi khách hàng & Duyệt phòng #{selectedRequest.id}
+                {selectedRequest.service_type === 'house'
+                  ? `Phản hồi khách hàng & Duyệt phòng #${selectedRequest.id}`
+                  : `Phản hồi tư vấn khách hàng #${selectedRequest.id}`}
               </h3>
               <button
                 type="button"
@@ -545,9 +577,17 @@ export default function ProviderContactManagement({ hasHouse = true }) {
                     backgroundColor: '#ffffff'
                   }}
                 >
-                  <option value="responded">✅ Xác nhận còn phòng & Gửi phản hồi (Pre-Approve)</option>
+                  <option value="responded">
+                    {selectedRequest.service_type === 'house'
+                      ? '✅ Xác nhận còn phòng & Gửi phản hồi (Pre-Approve)'
+                      : '✅ Xác nhận sẵn sàng phục vụ & Gửi phản hồi'}
+                  </option>
                   <option value="new">⏳ Đang kiểm tra thêm (Chưa duyệt)</option>
-                  <option value="converted">🎉 Đã chốt thuê / Đặt cọc thành công</option>
+                  <option value="converted">
+                    {selectedRequest.service_type === 'tour'
+                      ? '🎉 Đã chốt Đặt Tour thành công'
+                      : '🎉 Đã chốt thuê / Đặt cọc thành công'}
+                  </option>
                 </select>
               </div>
 
