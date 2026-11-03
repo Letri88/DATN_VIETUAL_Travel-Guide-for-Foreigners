@@ -340,6 +340,54 @@ class PublicServiceListView(APIView):
             except (ValueError, TypeError):
                 pass
 
+        furnishing = request.query_params.get('furnishing')
+        if furnishing:
+            f_val = str(furnishing).strip().lower()
+            if f_val == 'full':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__furnishing__icontains='Đầy đủ') |
+                    Q(listing_detail__extra_attributes__furnishing__icontains='Full') |
+                    Q(listing_detail__extra_attributes__furnishing='full')
+                )
+            elif f_val == 'basic':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__furnishing__icontains='cơ bản') |
+                    Q(listing_detail__extra_attributes__furnishing__icontains='Partially') |
+                    Q(listing_detail__extra_attributes__furnishing='basic')
+                )
+            elif f_val == 'none':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__furnishing__icontains='Nhà trống') |
+                    Q(listing_detail__extra_attributes__furnishing__icontains='Unfurnished') |
+                    Q(listing_detail__extra_attributes__furnishing='none')
+                )
+
+        pet_friendly = request.query_params.get('pet_friendly')
+        if str(pet_friendly).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__pet_friendly=True) |
+                Q(listing_detail__extra_attributes__pet_friendly='true') |
+                Q(listing_detail__extra_attributes__house_rules__pet_friendly=True)
+            )
+
+        trc_support = request.query_params.get('trc_support')
+        if str(trc_support).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__trc_support=True) |
+                Q(listing_detail__extra_attributes__trc_support='true') |
+                Q(listing_detail__extra_attributes__TRC_registration=True) |
+                Q(listing_detail__extra_attributes__house_rules__TRC_registration=True)
+            )
+
+        state_utility = request.query_params.get('state_utility')
+        if str(state_utility).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__state_utility=True) |
+                Q(listing_detail__extra_attributes__state_utility='true') |
+                Q(listing_detail__extra_attributes__state_utility_price=True) |
+                Q(listing_detail__extra_attributes__house_rules__state_utility_price=True)
+            )
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',

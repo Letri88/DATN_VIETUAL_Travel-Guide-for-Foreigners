@@ -75,14 +75,43 @@ export default function Navbar({ onOpenEmergency }) {
       }
     }
     setNotifOpen(false);
-    if (user?.role === 'provider') {
-      navigate('/provider/dashboard');
-    } else if (
-      notif.content?.toLowerCase().includes('phản hồi') ||
-      notif.content?.toLowerCase().includes('tư vấn') ||
-      notif.content?.toLowerCase().includes('câu hỏi')
+    const contentLower = (notif.content || '').toLowerCase();
+
+    // 1. Thông báo dành cho Khách hàng (nhận phản hồi tư vấn hoặc xác nhận đặt chỗ của chính mình)
+    if (
+      contentLower.includes('đã phản hồi câu hỏi của bạn') ||
+      contentLower.includes('phản hồi câu hỏi của bạn')
     ) {
       navigate('/my-bookings?tab=inquiries');
+      return;
+    }
+    if (contentLower.includes('bạn đã đặt')) {
+      navigate('/my-bookings');
+      return;
+    }
+
+    // 2. Thông báo dành cho Nhà cung cấp / Chủ nhà (nhận câu hỏi mới hoặc đơn đặt chỗ/đặt cọc mới từ khách)
+    if (contentLower.includes('vừa gửi câu hỏi')) {
+      navigate('/provider/dashboard?tab=contacts');
+      return;
+    }
+    if (
+      contentLower.includes('đơn đặt cọc giữ chỗ mới') ||
+      contentLower.includes('khách hàng đã thanh toán')
+    ) {
+      navigate('/provider/dashboard?tab=bookings');
+      return;
+    }
+
+    // 3. Fallback theo ngữ cảnh và vai trò
+    if (
+      contentLower.includes('phản hồi') ||
+      contentLower.includes('tư vấn') ||
+      contentLower.includes('câu hỏi')
+    ) {
+      navigate(user?.role === 'provider' ? '/provider/dashboard?tab=contacts' : '/my-bookings?tab=inquiries');
+    } else if (user?.role === 'provider') {
+      navigate('/provider/dashboard?tab=bookings');
     } else {
       navigate('/my-bookings');
     }

@@ -10,8 +10,10 @@ import { getProviderBookings } from '../api/bookings';
 import { getMyWalletBalance, createWithdrawal, getWithdrawalRequests } from '../api/wallet';
 import BookingBillModal from './BookingBillModal';
 
-export default function ProviderBookingManagement({ providerProfile }) {
+export default function ProviderBookingManagement({ providerProfile, hasTour = false, hasHouse = false }) {
   const [bookings, setBookings] = useState([]);
+  const isHouseOnly = hasHouse && !hasTour;
+  const isMixed = hasHouse && hasTour;
   const [stats, setStats] = useState({
     total_revenue_gross: 0,
     total_commission_deducted: 0,
@@ -233,7 +235,11 @@ export default function ProviderBookingManagement({ providerProfile }) {
             {formatVND(stats.unpaid_amount)}
           </div>
           <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-            Sẽ chuyển khoản sau khi tour hoàn thành
+            {isHouseOnly
+              ? 'Sẽ giải ngân sau khi khách nhận nhà'
+              : isMixed
+              ? 'Sẽ giải ngân sau khi hoàn tất dịch vụ'
+              : 'Sẽ chuyển khoản sau khi tour hoàn thành'}
           </span>
         </div>
 
@@ -271,7 +277,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Lượt khách đặt tour
+              {isHouseOnly ? 'Đơn đặt cọc căn hộ' : isMixed ? 'Tổng đơn đặt & Cọc nhà' : 'Lượt khách đặt tour'}
             </span>
             <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Users size={18} />
@@ -281,7 +287,11 @@ export default function ProviderBookingManagement({ providerProfile }) {
             {stats.total_bookings} đơn
           </div>
           <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-            Toàn bộ các chuyến tour của bạn
+            {isHouseOnly
+              ? 'Toàn bộ đơn giữ chỗ căn hộ của bạn'
+              : isMixed
+              ? 'Toàn bộ đơn đặt dịch vụ của bạn'
+              : 'Toàn bộ các chuyến tour của bạn'}
           </span>
         </div>
       </div>
@@ -343,7 +353,13 @@ export default function ProviderBookingManagement({ providerProfile }) {
           }}
         >
           <Users size={16} />
-          <span>Danh sách Khách đặt Tour ({bookings.length})</span>
+          <span>
+            {isHouseOnly
+              ? `Danh sách Khách đặt cọc Căn hộ (${bookings.length})`
+              : isMixed
+              ? `Danh sách Khách đặt Tour & Cọc nhà (${bookings.length})`
+              : `Danh sách Khách đặt Tour (${bookings.length})`}
+          </span>
         </button>
 
         <button
@@ -389,7 +405,11 @@ export default function ProviderBookingManagement({ providerProfile }) {
           <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
           <input
             type="text"
-            placeholder="Tìm theo tên khách, email, tên tour hoặc mã đơn #..."
+            placeholder={
+              isHouseOnly
+                ? 'Tìm theo tên khách, email, tên căn hộ hoặc mã đơn #...'
+                : 'Tìm theo tên khách, email, tên dịch vụ hoặc mã đơn #...'
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{
@@ -406,7 +426,9 @@ export default function ProviderBookingManagement({ providerProfile }) {
 
         {/* Date Filter */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Khởi hành:</span>
+          <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
+            {isHouseOnly ? 'Ngày nhận nhà:' : isMixed ? 'Ngày đi / nhận nhà:' : 'Khởi hành:'}
+          </span>
           <input
             type="date"
             value={departureDateFilter}
@@ -443,9 +465,13 @@ export default function ProviderBookingManagement({ providerProfile }) {
           }}
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="confirmed">Đã thanh toán (Sẵn sàng đi tour)</option>
+          <option value="confirmed">
+            {isHouseOnly ? 'Đã thanh toán cọc (Giữ chỗ căn hộ)' : 'Đã thanh toán (Đã xác nhận)'}
+          </option>
           <option value="awaiting_payment">Chờ khách thanh toán VietQR</option>
-          <option value="completed">Tour hoàn tất (Đã giải ngân)</option>
+          <option value="completed">
+            {isHouseOnly ? 'Đã bàn giao nhà (Đã giải ngân)' : 'Hoàn tất dịch vụ (Đã giải ngân)'}
+          </option>
           <option value="refunded">Đã hoàn tiền cho khách</option>
           <option value="cancelled">Đã hủy</option>
         </select>
@@ -481,13 +507,19 @@ export default function ProviderBookingManagement({ providerProfile }) {
         {loading ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 12px', display: 'block', color: '#2563eb' }} />
-            Đang tải danh sách khách đặt tour...
+            {isHouseOnly ? 'Đang tải danh sách đơn đặt cọc căn hộ...' : 'Đang tải danh sách khách đặt chỗ...'}
           </div>
         ) : filteredBookings.length === 0 ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <Users size={48} style={{ color: '#cbd5e1', margin: '0 auto 12px', display: 'block' }} />
-            <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#334155' }}>Chưa có lượt đặt tour nào</h3>
-            <p style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>Chưa có du khách nào đặt chỗ khớp với bộ lọc hiện tại.</p>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#334155' }}>
+              {isHouseOnly ? 'Chưa có đơn đặt cọc căn hộ nào' : 'Chưa có lượt đặt chỗ nào'}
+            </h3>
+            <p style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>
+              {isHouseOnly
+                ? 'Chưa có khách thuê nào đặt cọc giữ chỗ căn hộ khớp với bộ lọc hiện tại.'
+                : 'Chưa có khách hàng nào đặt chỗ khớp với bộ lọc hiện tại.'}
+            </p>
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
@@ -495,8 +527,12 @@ export default function ProviderBookingManagement({ providerProfile }) {
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 700, fontSize: '0.78rem', textTransform: 'uppercase' }}>
                   <th style={{ padding: '14px 18px' }}>Mã & Ngày đặt</th>
-                  <th style={{ padding: '14px 16px' }}>Tour & Khởi hành</th>
-                  <th style={{ padding: '14px 16px' }}>Hành khách (Khách đặt)</th>
+                  <th style={{ padding: '14px 16px' }}>
+                    {isHouseOnly ? 'Căn hộ & Ngày nhận nhà' : isMixed ? 'Dịch vụ & Ngày hẹn' : 'Tour & Khởi hành'}
+                  </th>
+                  <th style={{ padding: '14px 16px' }}>
+                    {isHouseOnly ? 'Khách thuê (Người đặt cọc)' : 'Khách hàng (Người đặt)'}
+                  </th>
                   <th style={{ padding: '14px 16px' }}>Phân bổ tài chính</th>
                   <th style={{ padding: '14px 16px' }}>Thanh toán của khách</th>
                   <th style={{ padding: '14px 16px' }}>Giải ngân từ sàn</th>
@@ -556,7 +592,7 @@ export default function ProviderBookingManagement({ providerProfile }) {
                           Thực nhận: {formatVND(booking.provider_payout_amount)}
                         </div>
                         <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                          Giá vé: {formatVND(booking.total_amount)} (Phí sàn: -{formatVND(booking.commission_amount)})
+                          {booking.booking_type === 'house_deposit' ? 'Tiền cọc' : 'Giá vé'}: {formatVND(booking.total_amount)} (Phí sàn: -{formatVND(booking.commission_amount)})
                         </span>
                       </td>
 

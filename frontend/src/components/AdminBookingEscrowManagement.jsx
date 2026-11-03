@@ -675,7 +675,7 @@ export default function AdminBookingEscrowManagement() {
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 700, fontSize: '0.78rem', textTransform: 'uppercase' }}>
                   <th style={{ padding: '14px 18px' }}>Mã & Memo đối soát</th>
                   <th style={{ padding: '14px 16px' }}>Khách hàng</th>
-                  <th style={{ padding: '14px 16px' }}>Tour & Khởi hành</th>
+                  <th style={{ padding: '14px 16px' }}>Dịch vụ & Lịch hẹn</th>
                   <th style={{ padding: '14px 16px' }}>Nhà cung cấp</th>
                   <th style={{ padding: '14px 16px' }}>Phân bổ tài chính</th>
                   <th style={{ padding: '14px 16px' }}>Trạng thái</th>
@@ -738,14 +738,20 @@ export default function AdminBookingEscrowManagement() {
                         )}
                       </td>
 
-                      {/* Tour Info */}
+                      {/* Service / Tour / House Deposit Info */}
                       <td style={{ padding: '14px 16px', maxWidth: '220px' }}>
                         <strong style={{ color: '#0f172a', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={booking.tour_title}>
                           {booking.tour_title}
                         </strong>
-                        <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
-                          📅 {new Date(booking.departure_date).toLocaleDateString('vi-VN')} • 👥 {booking.quantity} vé
-                        </div>
+                        {booking.booking_type === 'house_deposit' ? (
+                          <div style={{ fontSize: '0.76rem', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
+                            🏠 Cọc căn hộ • Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')} ({booking.lease_duration_months || 1} tháng)
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
+                            📅 {new Date(booking.departure_date).toLocaleDateString('vi-VN')} • 👥 {booking.quantity} vé
+                          </div>
+                        )}
                       </td>
 
                       {/* Provider */}

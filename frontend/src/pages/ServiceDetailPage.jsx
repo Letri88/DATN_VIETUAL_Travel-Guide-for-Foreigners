@@ -580,11 +580,12 @@ export default function ServiceDetailPage() {
                     </div>
                   </div>
 
-                  {service.extra_attributes?.bedrooms && (
+                  {service.extra_attributes?.bedrooms !== undefined && service.extra_attributes?.bedrooms !== '' && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>Số phòng ngủ</div>
                       <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        🛏 {String(service.extra_attributes.bedrooms).toLowerCase().includes('phòng')
+                        🛏 {String(service.extra_attributes.bedrooms).toLowerCase().includes('phòng') ||
+                        String(service.extra_attributes.bedrooms).toLowerCase().includes('studio')
                           ? service.extra_attributes.bedrooms
                           : `${service.extra_attributes.bedrooms} Phòng ngủ`}
                       </div>
@@ -602,16 +603,48 @@ export default function ServiceDetailPage() {
                 </div>
 
                 {/* Tiện nghi & Bảo mật địa chỉ chuẩn Airbnb */}
-                {service.extra_attributes && Object.keys(service.extra_attributes).length > 0 && (
-                  <div>
-                    <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
-                      Tiện ích & Trang bị nội thất:
-                    </h4>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {Object.entries(service.extra_attributes)
-                        .filter(([k]) => !['detailed_address', 'address'].includes(k))
-                        .map(([k, v]) => (
-                          <span key={k} style={{
+                {service.extra_attributes && Object.keys(service.extra_attributes).length > 0 && (() => {
+                  const ea = service.extra_attributes || {};
+                  const hr = ea.house_rules || {};
+                  const hasPet = !!(ea.pet_friendly || hr.pet_friendly);
+                  const hasTRC = !!(ea.trc_support || ea.TRC_registration || hr.TRC_registration);
+                  const hasStateUtility = !!(ea.state_utility || ea.state_utility_price || hr.state_utility_price);
+
+                  const ignoredKeys = new Set([
+                    'detailed_address',
+                    'address',
+                    'bedrooms',
+                    'bathrooms',
+                    'property_type',
+                    'furnishing',
+                    'pet_friendly',
+                    'trc_support',
+                    'TRC_registration',
+                    'state_utility',
+                    'state_utility_price',
+                    'house_rules',
+                    'amenities'
+                  ]);
+
+                  const amenityLabels = {
+                    wifi: 'Wifi tốc độ cao',
+                    washing_machine: 'Máy giặt riêng',
+                    balcony: 'Ban công thoáng mát',
+                    security_24_7: 'An ninh bảo vệ 24/7',
+                    parking: 'Chỗ để xe miễn phí',
+                    elevator: 'Thang máy tòa nhà',
+                    pool: 'Hồ bơi nội khu',
+                    gym: 'Phòng tập Gym'
+                  };
+
+                  return (
+                    <div>
+                      <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
+                        Tiện ích, Trang bị nội thất & Quy định Expat:
+                      </h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        {ea.property_type && (
+                          <span style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '6px',
@@ -623,26 +656,133 @@ export default function ServiceDetailPage() {
                             color: '#334155'
                           }}>
                             <Check size={14} color="#059669" />
-                            <span style={{ textTransform: 'capitalize' }}>{k}: <strong>{String(v)}</strong></span>
+                            <span>Loại hình: <strong>{ea.property_type}</strong></span>
                           </span>
-                        ))}
-                      <span style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '7px 14px',
-                        borderRadius: '8px',
-                        backgroundColor: '#f0f9ff',
-                        border: '1px solid #bae6fd',
-                        fontSize: '13px',
-                        color: '#0369a1',
-                        fontWeight: '600'
-                      }}>
-                        🔒 Địa chỉ số nhà cụ thể: <strong>Mở khóa ngay sau khi Đặt cọc giữ chỗ</strong>
-                      </span>
+                        )}
+
+                        {ea.furnishing && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            fontSize: '13px',
+                            color: '#334155'
+                          }}>
+                            <Check size={14} color="#059669" />
+                            <span>Nội thất: <strong>{ea.furnishing === 'full' ? 'Đầy đủ nội thất (Full đồ)' : ea.furnishing === 'basic' ? 'Nội thất cơ bản' : ea.furnishing === 'none' ? 'Nhà trống' : ea.furnishing}</strong></span>
+                          </span>
+                        )}
+
+                        {hasPet && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#f3e8ff',
+                            border: '1px solid #ddd6fe',
+                            fontSize: '13px',
+                            color: '#6d28d9',
+                            fontWeight: '700'
+                          }}>
+                            🐾 Cho phép nuôi thú cưng (Pet-friendly)
+                          </span>
+                        )}
+
+                        {hasTRC && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#ecfdf5',
+                            border: '1px solid #a7f3d0',
+                            fontSize: '13px',
+                            color: '#047857',
+                            fontWeight: '700'
+                          }}>
+                            🛂 Hỗ trợ khai báo tạm trú (TRC)
+                          </span>
+                        )}
+
+                        {hasStateUtility && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: '#fef3c7',
+                            border: '1px solid #fde68a',
+                            fontSize: '13px',
+                            color: '#b45309',
+                            fontWeight: '700'
+                          }}>
+                            ⚡ Điện nước tính theo giá Nhà nước
+                          </span>
+                        )}
+
+                        {Array.isArray(ea.amenities) &&
+                          ea.amenities.map((amKey) => (
+                            <span key={amKey} style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '7px 14px',
+                              borderRadius: '8px',
+                              backgroundColor: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              fontSize: '13px',
+                              color: '#334155'
+                            }}>
+                              <Check size={14} color="#059669" />
+                              <strong>{amenityLabels[amKey] || amKey}</strong>
+                            </span>
+                          ))}
+
+                        {Object.entries(ea)
+                          .filter(([k, v]) => !ignoredKeys.has(k) && v !== false && v !== null && v !== '')
+                          .map(([k, v]) => (
+                            <span key={k} style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '7px 14px',
+                              borderRadius: '8px',
+                              backgroundColor: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              fontSize: '13px',
+                              color: '#334155'
+                            }}>
+                              <Check size={14} color="#059669" />
+                              <span>{amenityLabels[k] || k}: <strong>{typeof v === 'boolean' ? 'Có hỗ trợ' : String(v)}</strong></span>
+                            </span>
+                          ))}
+
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '7px 14px',
+                          borderRadius: '8px',
+                          backgroundColor: '#f0f9ff',
+                          border: '1px solid #bae6fd',
+                          fontSize: '13px',
+                          color: '#0369a1',
+                          fontWeight: '600'
+                        }}>
+                          🔒 Địa chỉ số nhà cụ thể: <strong>Mở khóa ngay sau khi Đặt cọc giữ chỗ</strong>
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 

@@ -54,6 +54,11 @@ export default function ServicesPage() {
   const departureDate = searchParams.get('departure_date') || '';
   const areaRange = searchParams.get('area_range') || '';
   const bedroomsFilter = searchParams.get('bedrooms') || '';
+  const furnishingFilter = searchParams.get('furnishing') || '';
+  const minLeaseFilter = searchParams.get('min_lease_months') || '';
+  const petFriendlyFilter = searchParams.get('pet_friendly') === 'true';
+  const trcSupportFilter = searchParams.get('trc_support') === 'true';
+  const stateUtilityFilter = searchParams.get('state_utility') === 'true';
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -92,7 +97,17 @@ export default function ServicesPage() {
   const updateParams = (updates) => {
     const next = new URLSearchParams(searchParams);
     Object.entries(updates).forEach(([key, val]) => {
-      if (val !== undefined && val !== null && val !== '' && val !== 'all' && val !== '-created_at' && val !== 1 && val !== '1') {
+      const isDefaultPage = key === 'page' && (val === 1 || val === '1');
+      if (
+        val !== undefined &&
+        val !== null &&
+        val !== '' &&
+        val !== false &&
+        val !== 'false' &&
+        val !== 'all' &&
+        val !== '-created_at' &&
+        !isDefaultPage
+      ) {
         next.set(key, String(val));
       } else {
         next.delete(key);
@@ -165,8 +180,23 @@ export default function ServicesPage() {
             params.min_area = 100;
           }
 
-          if (bedroomsFilter) {
+          if (bedroomsFilter !== '') {
             params.bedrooms = bedroomsFilter;
+          }
+          if (furnishingFilter) {
+            params.furnishing = furnishingFilter;
+          }
+          if (minLeaseFilter) {
+            params.min_lease_months = minLeaseFilter;
+          }
+          if (petFriendlyFilter) {
+            params.pet_friendly = 'true';
+          }
+          if (trcSupportFilter) {
+            params.trc_support = 'true';
+          }
+          if (stateUtilityFilter) {
+            params.state_utility = 'true';
           }
         }
 
@@ -190,7 +220,22 @@ export default function ServicesPage() {
 
     fetchServices();
     return () => { isMounted = false; };
-  }, [activeType, paramSearch, selectedRegion, priceRange, departureDate, areaRange, bedroomsFilter, ordering, currentPage]);
+  }, [
+    activeType,
+    paramSearch,
+    selectedRegion,
+    priceRange,
+    departureDate,
+    areaRange,
+    bedroomsFilter,
+    furnishingFilter,
+    minLeaseFilter,
+    petFriendlyFilter,
+    trcSupportFilter,
+    stateUtilityFilter,
+    ordering,
+    currentPage
+  ]);
 
   // Xu ly chuyen tab loai hinh
   const handleTypeChange = (typeKey) => {
@@ -472,30 +517,80 @@ export default function ServicesPage() {
               </div>
             )}
 
-            {/* Lọc theo Số phòng ngủ (House) */}
+            {/* Lọc theo Số phòng ngủ, Nội thất & Kỳ hạn thuê (House) */}
             {activeType === 'house' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <select
-                  value={bedroomsFilter}
-                  onChange={(e) => updateParams({ bedrooms: e.target.value, page: 1 })}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    backgroundColor: bedroomsFilter ? '#f3e8ff' : '#f8fafc',
-                    color: bedroomsFilter ? '#7c3aed' : '#334155',
-                    fontSize: '13.5px',
-                    fontWeight: bedroomsFilter ? '700' : '500',
-                    cursor: 'pointer',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="">Số phòng ngủ</option>
-                  <option value="1">1 Phòng ngủ</option>
-                  <option value="2">2 Phòng ngủ</option>
-                  <option value="3+">3+ Phòng ngủ</option>
-                </select>
-              </div>
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={bedroomsFilter}
+                    onChange={(e) => updateParams({ bedrooms: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: bedroomsFilter !== '' ? '#f3e8ff' : '#f8fafc',
+                      color: bedroomsFilter !== '' ? '#7c3aed' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: bedroomsFilter !== '' ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Số phòng ngủ</option>
+                    <option value="0">Studio (0 phòng ngủ)</option>
+                    <option value="1">1 Phòng ngủ</option>
+                    <option value="2">2 Phòng ngủ</option>
+                    <option value="3+">3+ Phòng ngủ</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={furnishingFilter}
+                    onChange={(e) => updateParams({ furnishing: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: furnishingFilter ? '#f3e8ff' : '#f8fafc',
+                      color: furnishingFilter ? '#7c3aed' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: furnishingFilter ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi nội thất</option>
+                    <option value="full">Full nội thất</option>
+                    <option value="basic">Nội thất cơ bản</option>
+                    <option value="none">Nhà trống</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={minLeaseFilter}
+                    onChange={(e) => updateParams({ min_lease_months: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: minLeaseFilter ? '#f3e8ff' : '#f8fafc',
+                      color: minLeaseFilter ? '#7c3aed' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: minLeaseFilter ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Kỳ hạn thuê tối đa</option>
+                    <option value="1">Cho thuê từ 1 tháng</option>
+                    <option value="3">Cho thuê từ ≤ 3 tháng</option>
+                    <option value="6">Cho thuê từ ≤ 6 tháng</option>
+                    <option value="12">Cho thuê từ ≤ 12 tháng</option>
+                  </select>
+                </div>
+              </>
             )}
 
             {/* Sap xep */}
@@ -525,7 +620,18 @@ export default function ServicesPage() {
             </div>
 
             {/* Nut xoa nhanh bo loc */}
-            {(activeType !== 'all' || selectedRegion || priceRange || paramSearch || ordering !== '-created_at') && (
+            {(activeType !== 'all' ||
+              selectedRegion ||
+              priceRange ||
+              paramSearch ||
+              areaRange ||
+              bedroomsFilter !== '' ||
+              furnishingFilter ||
+              minLeaseFilter ||
+              petFriendlyFilter ||
+              trcSupportFilter ||
+              stateUtilityFilter ||
+              ordering !== '-created_at') && (
               <button
                 type="button"
                 onClick={handleResetFilters}
@@ -552,6 +658,57 @@ export default function ServicesPage() {
           <div style={{ fontSize: '13.5px', color: '#64748b', fontWeight: '500' }}>
             Tìm thấy <strong style={{ color: '#0f172a' }}>{totalItems}</strong> dịch vụ phù hợp
           </div>
+
+          {/* THANH BỘ LỌC TIỆN ÍCH EXPAT DÀNH RIÊNG CHO NHÀ Ở (🐾 Thú cưng, 🛂 Tạm trú, ⚡ Điện nước giá nhà nước) */}
+          {activeType === 'house' && (
+            <div style={{
+              width: '100%',
+              paddingTop: '12px',
+              borderTop: '1px dashed #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}>
+              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569', marginRight: '4px' }}>
+                Tiện ích ưu tiên cho Expat:
+              </span>
+
+              {[
+                { key: 'pet_friendly', active: petFriendlyFilter, label: '🐾 Cho nuôi thú cưng' },
+                { key: 'trc_support', active: trcSupportFilter, label: '🛂 Hỗ trợ khai báo tạm trú' },
+                { key: 'state_utility', active: stateUtilityFilter, label: '⚡ Điện nước giá nhà nước' }
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateParams({ [chip.key]: chip.active ? '' : 'true', page: 1 })}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: chip.active ? '1.5px solid #7c3aed' : '1px solid #cbd5e1',
+                    backgroundColor: chip.active ? '#f3e8ff' : '#f8fafc',
+                    color: chip.active ? '#6d28d9' : '#475569',
+                    fontSize: '13px',
+                    fontWeight: chip.active ? '700' : '600',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={chip.active}
+                    readOnly
+                    style={{ accentColor: '#7c3aed', cursor: 'pointer', margin: 0 }}
+                  />
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* LOADING STATE */}
@@ -746,13 +903,21 @@ export default function ServicesPage() {
                       )}
 
                       {svc.service_type === 'house' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                             {svc.area_sqm && <span style={{ fontWeight: '600' }}>📐 {svc.area_sqm} m²</span>}
-                            {svc.extra_attributes?.bedrooms && <span>🛏 {svc.extra_attributes.bedrooms} PN</span>}
-                            {svc.min_lease_months && <span>🗓 Thuê tối thiểu: {svc.min_lease_months} tháng</span>}
+                            {svc.extra_attributes?.bedrooms !== undefined && svc.extra_attributes?.bedrooms !== '' && (
+                              <span>
+                                🛏{' '}
+                                {String(svc.extra_attributes.bedrooms).toLowerCase().includes('phòng') ||
+                                String(svc.extra_attributes.bedrooms).toLowerCase().includes('studio')
+                                  ? svc.extra_attributes.bedrooms
+                                  : `${svc.extra_attributes.bedrooms} phòng ngủ`}
+                              </span>
+                            )}
+                            {svc.min_lease_months && <span>🗓 Tối thiểu: {svc.min_lease_months} tháng</span>}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
                             <span style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -766,6 +931,49 @@ export default function ServicesPage() {
                             }}>
                               🛡 Hỗ trợ cọc Escrow
                             </span>
+
+                            {(svc.extra_attributes?.pet_friendly || svc.extra_attributes?.house_rules?.pet_friendly) && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f3e8ff',
+                                color: '#6d28d9',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                🐾 Thú cưng
+                              </span>
+                            )}
+
+                            {(svc.extra_attributes?.trc_support ||
+                              svc.extra_attributes?.TRC_registration ||
+                              svc.extra_attributes?.house_rules?.TRC_registration) && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#e0f2fe',
+                                color: '#0369a1',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                🛂 Hỗ trợ TRC
+                              </span>
+                            )}
+
+                            {(svc.extra_attributes?.state_utility ||
+                              svc.extra_attributes?.state_utility_price ||
+                              svc.extra_attributes?.house_rules?.state_utility_price) && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#fef3c7',
+                                color: '#b45309',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                ⚡ Giá nhà nước
+                              </span>
+                            )}
                           </div>
                         </div>
                       )}

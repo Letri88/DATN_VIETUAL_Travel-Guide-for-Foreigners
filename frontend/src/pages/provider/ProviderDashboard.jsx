@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   Plus, MessageSquare, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
@@ -69,11 +70,19 @@ const extractErrorMessage = (error) => {
 };
 
 export default function ProviderDashboard() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [services, setServices] = useState([]);
   const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
   const [loading, setLoading] = useState(true);
-  const [activeMainTab, setActiveMainTab] = useState('services'); // 'services' | 'bookings'
+  const [activeMainTab, setActiveMainTab] = useState(searchParams.get('tab') || 'services'); // 'services' | 'bookings' | 'contacts'
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam && ['services', 'bookings', 'contacts'].includes(tabParam)) {
+      setActiveMainTab(tabParam);
+    }
+  }, [searchParams]);
   
   // Filters
   const [filterType, setFilterType] = useState('');
@@ -122,6 +131,9 @@ export default function ProviderDashboard() {
     property_type: 'Căn hộ chung cư cao cấp (Condo)',
     bedrooms: '1 phòng ngủ',
     furnishing: 'Đầy đủ nội thất cao cấp (Fully Furnished)',
+    pet_friendly: false,
+    trc_support: true,
+    state_utility: true,
     // Vehicle specific (Thuê xe chi tiết)
     min_rental_days: 1,
     vehicle_type: 'Xe máy tay ga (Scooter)',
@@ -378,6 +390,22 @@ export default function ProviderDashboard() {
       property_type: service.listing_detail?.extra_attributes?.property_type || 'Căn hộ chung cư cao cấp (Condo)',
       bedrooms: service.listing_detail?.extra_attributes?.bedrooms || '1 phòng ngủ',
       furnishing: service.listing_detail?.extra_attributes?.furnishing || 'Đầy đủ nội thất cao cấp (Fully Furnished)',
+      pet_friendly: !!(
+        service.listing_detail?.extra_attributes?.pet_friendly ??
+        service.listing_detail?.extra_attributes?.house_rules?.pet_friendly
+      ),
+      trc_support:
+        service.listing_detail?.extra_attributes?.trc_support !== undefined
+          ? !!service.listing_detail.extra_attributes.trc_support
+          : service.listing_detail?.extra_attributes?.TRC_registration !== undefined
+          ? !!service.listing_detail.extra_attributes.TRC_registration
+          : true,
+      state_utility:
+        service.listing_detail?.extra_attributes?.state_utility !== undefined
+          ? !!service.listing_detail.extra_attributes.state_utility
+          : service.listing_detail?.extra_attributes?.state_utility_price !== undefined
+          ? !!service.listing_detail.extra_attributes.state_utility_price
+          : true,
       // Vehicle details
       min_rental_days: service.listing_detail?.extra_attributes?.min_rental_days || 1,
       vehicle_type: service.listing_detail?.extra_attributes?.vehicle_type || 'Xe máy tay ga (Scooter)',
@@ -484,7 +512,12 @@ export default function ProviderDashboard() {
             detailed_address: (formData.detailed_address || '').trim(),
             property_type: formData.property_type || 'Căn hộ chung cư',
             bedrooms: formData.bedrooms || '1 phòng ngủ',
-            furnishing: formData.furnishing || 'Đầy đủ nội thất'
+            furnishing: formData.furnishing || 'Đầy đủ nội thất',
+            pet_friendly: !!formData.pet_friendly,
+            trc_support: !!formData.trc_support,
+            TRC_registration: !!formData.trc_support,
+            state_utility: !!formData.state_utility,
+            state_utility_price: !!formData.state_utility
           }
         };
       } else if (activeType === 'sim') {
@@ -752,7 +785,7 @@ export default function ProviderDashboard() {
       </div>
 
       {activeMainTab === 'bookings' ? (
-        <ProviderBookingManagement providerProfile={profile} />
+        <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} />
       ) : activeMainTab === 'contacts' && canUseInquiries ? (
         <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} hasTour={hasTour} />
       ) : (
@@ -1981,6 +2014,36 @@ export default function ProviderDashboard() {
                       onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
                     />
+                  </div>
+
+                  {/* Hàng 4: Tiện ích & Quy định chuẩn Expat (Thú cưng, Khai báo tạm trú, Điện nước giá nhà nước) */}
+                  <div style={{ paddingTop: '10px', borderTop: '1px dashed #bbf7d0', display: 'flex', flexWrap: 'wrap', gap: '18px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#166534', cursor: 'pointer', fontWeight: '700' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.pet_friendly}
+                        onChange={(e) => setFormData({ ...formData, pet_friendly: e.target.checked })}
+                      />
+                      🐾 Cho nuôi thú cưng (Pet-friendly)
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#166534', cursor: 'pointer', fontWeight: '700' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.trc_support}
+                        onChange={(e) => setFormData({ ...formData, trc_support: e.target.checked })}
+                      />
+                      🛂 Hỗ trợ khai báo tạm trú (TRC)
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#166534', cursor: 'pointer', fontWeight: '700' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.state_utility}
+                        onChange={(e) => setFormData({ ...formData, state_utility: e.target.checked })}
+                      />
+                      ⚡ Điện nước giá nhà nước
+                    </label>
                   </div>
                 </div>
               )}
