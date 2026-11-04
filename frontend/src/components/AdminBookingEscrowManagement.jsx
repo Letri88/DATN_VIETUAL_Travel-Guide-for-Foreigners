@@ -743,7 +743,11 @@ export default function AdminBookingEscrowManagement() {
                         <strong style={{ color: '#0f172a', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={booking.tour_title}>
                           {booking.tour_title}
                         </strong>
-                        {booking.booking_type === 'house_deposit' ? (
+                        {booking.booking_type === 'vehicle_rental' ? (
+                          <div style={{ fontSize: '0.76rem', color: '#ea580c', fontWeight: 600, marginTop: '2px' }}>
+                            🛵 Thuê xe • Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')} ({booking.lease_duration_months || 1} ngày • {booking.quantity} xe)
+                          </div>
+                        ) : booking.booking_type === 'house_deposit' ? (
                           <div style={{ fontSize: '0.76rem', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
                             🏠 Cọc căn hộ • Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')} ({booking.lease_duration_months || 1} tháng)
                           </div>

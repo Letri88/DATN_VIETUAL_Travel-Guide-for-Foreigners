@@ -10,10 +10,11 @@ import { getProviderBookings } from '../api/bookings';
 import { getMyWalletBalance, createWithdrawal, getWithdrawalRequests } from '../api/wallet';
 import BookingBillModal from './BookingBillModal';
 
-export default function ProviderBookingManagement({ providerProfile, hasTour = false, hasHouse = false }) {
+export default function ProviderBookingManagement({ providerProfile, hasTour = false, hasHouse = false, hasVehicle = false }) {
   const [bookings, setBookings] = useState([]);
-  const isHouseOnly = hasHouse && !hasTour;
-  const isMixed = hasHouse && hasTour;
+  const isVehicleOnly = hasVehicle && !hasTour && !hasHouse;
+  const isHouseOnly = hasHouse && !hasTour && !hasVehicle;
+  const isMixed = (hasHouse ? 1 : 0) + (hasTour ? 1 : 0) + (hasVehicle ? 1 : 0) > 1;
   const [stats, setStats] = useState({
     total_revenue_gross: 0,
     total_commission_deducted: 0,
@@ -564,7 +565,11 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         <strong style={{ color: '#0f172a', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {booking.tour_title}
                         </strong>
-                        {booking.booking_type === 'house_deposit' ? (
+                        {booking.booking_type === 'vehicle_rental' ? (
+                          <div style={{ fontSize: '0.76rem', color: '#ea580c', fontWeight: 600, marginTop: '2px' }}>
+                            🛵 Thuê xe • Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')} ({booking.lease_duration_months || 1} ngày)
+                          </div>
+                        ) : booking.booking_type === 'house_deposit' ? (
                           <div style={{ fontSize: '0.76rem', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
                             🏠 Cọc giữ chỗ • Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
                           </div>
@@ -582,7 +587,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                           <strong style={{ color: '#0f172a' }}>{booking.user_name || 'Khách nước ngoài'}</strong>
                         </div>
                         <span style={{ fontSize: '0.76rem', color: '#64748b', display: 'block' }}>
-                          {booking.user_email} • <strong>{booking.booking_type === 'house_deposit' ? `${booking.lease_duration_months || 1} tháng thuê` : `${booking.quantity} khách`}</strong>
+                          {booking.user_email} • <strong>{booking.booking_type === 'vehicle_rental' ? `${booking.lease_duration_months || 1} ngày (${booking.quantity} xe)` : booking.booking_type === 'house_deposit' ? `${booking.lease_duration_months || 1} tháng thuê` : `${booking.quantity} khách`}</strong>
                         </span>
                       </td>
 
@@ -592,7 +597,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                           Thực nhận: {formatVND(booking.provider_payout_amount)}
                         </div>
                         <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                          {booking.booking_type === 'house_deposit' ? 'Tiền cọc' : 'Giá vé'}: {formatVND(booking.total_amount)} (Phí sàn: -{formatVND(booking.commission_amount)})
+                          {booking.booking_type === 'vehicle_rental' ? 'Tiền thuê xe' : booking.booking_type === 'house_deposit' ? 'Tiền cọc' : 'Giá vé'}: {formatVND(booking.total_amount)} (Phí sàn: -{formatVND(booking.commission_amount)})
                         </span>
                       </td>
 

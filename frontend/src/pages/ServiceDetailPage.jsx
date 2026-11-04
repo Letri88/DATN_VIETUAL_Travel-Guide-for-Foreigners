@@ -13,6 +13,7 @@ import { createBooking, getBookingPaymentQR, createContactRequest } from '../api
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';
+import VehicleRentalModal from '../components/VehicleRentalModal';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -62,6 +63,7 @@ export default function ServiceDetailPage() {
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
+  const [isVehicleRentalOpen, setIsVehicleRentalOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
   const [contactPreferredDate, setContactPreferredDate] = useState('');
   const [contactSubmitting, setContactSubmitting] = useState(false);
@@ -786,8 +788,171 @@ export default function ServiceDetailPage() {
               </div>
             )}
 
-            {/* 4. KHOI THUOC TINH PHUONG TIEN, SIM, VIEC LAM */}
-            {['vehicle', 'sim', 'job'].includes(service.service_type) && service.extra_attributes && (
+            {/* 4. KHOI PHUONG TIEN (VEHICLE SPECS - CHUC NANG #12) */}
+            {service.service_type === 'vehicle' && (
+              <div style={{
+                backgroundColor: '#ffffff',
+                borderRadius: '16px',
+                padding: '28px',
+                border: '1px solid #e2e8f0',
+                marginBottom: '28px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                    Thông số kỹ thuật & Chính sách bàn giao xe
+                  </h2>
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    backgroundColor: '#fff7ed',
+                    color: '#c2410c',
+                    fontSize: '12px',
+                    fontWeight: '700'
+                  }}>
+                    <ShieldCheck size={14} /> Thuê xe qua Sàn Escrow
+                  </span>
+                </div>
+
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '14px',
+                  marginBottom: '22px'
+                }}>
+                  {service.extra_attributes?.vehicle_model && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Dòng xe / Model</div>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        🏍 {service.extra_attributes.vehicle_model}
+                      </div>
+                    </div>
+                  )}
+
+                  {service.extra_attributes?.vehicle_transmission && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Hộp số truyền động</div>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        ⚙️ {service.extra_attributes.vehicle_transmission}
+                      </div>
+                    </div>
+                  )}
+
+                  {service.extra_attributes?.vehicle_seats && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Số chỗ ngồi</div>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        💺 {service.extra_attributes.vehicle_seats}
+                      </div>
+                    </div>
+                  )}
+
+                  {service.extra_attributes?.vehicle_fuel && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Nhiên liệu</div>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        ⛽ {service.extra_attributes.vehicle_fuel}
+                      </div>
+                    </div>
+                  )}
+
+                  {service.extra_attributes?.vehicle_engine && (
+                    <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Phân khối / Động cơ</div>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                        🚀 {service.extra_attributes.vehicle_engine}
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thuê tối thiểu</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                      🗓 {service.extra_attributes?.min_rental_days || 1} ngày
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tiện ích và Trang bị đi kèm */}
+                <div>
+                  <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
+                    Trang bị đi kèm & Chính sách nhận xe:
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {service.extra_attributes?.delivery_available && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        fontSize: '13px',
+                        color: '#15803d',
+                        fontWeight: '700'
+                      }}>
+                        🚚 Hỗ trợ giao xe tận nơi (Khách sạn / Sân bay)
+                      </span>
+                    )}
+
+                    {service.extra_attributes?.included_helmets && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        fontSize: '13px',
+                        color: '#1d4ed8',
+                        fontWeight: '700'
+                      }}>
+                        ⛑️ Kèm 2 mũ bảo hiểm đạt chuẩn
+                      </span>
+                    )}
+
+                    {service.extra_attributes?.included_phone_mount && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        fontSize: '13px',
+                        color: '#334155',
+                        fontWeight: '600'
+                      }}>
+                        📱 Kèm giá đỡ điện thoại xem Google Maps
+                      </span>
+                    )}
+
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '7px 14px',
+                      borderRadius: '8px',
+                      backgroundColor: '#fff7ed',
+                      border: '1px solid #ffedd5',
+                      fontSize: '13px',
+                      color: '#c2410c',
+                      fontWeight: '600'
+                    }}>
+                      🔒 Địa chỉ cửa hàng & Hotline nhà xe: <strong>Mở khóa ngay sau khi đặt thuê xe</strong>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 5. KHOI THUOC TINH SIM, VIEC LAM */}
+            {['sim', 'job'].includes(service.service_type) && service.extra_attributes && (
               <div style={{
                 backgroundColor: '#ffffff',
                 borderRadius: '16px',
@@ -999,6 +1164,70 @@ export default function ServiceDetailPage() {
                     lineHeight: 1.4
                   }}>
                     🛡 <strong>Bảo vệ cọc 100%:</strong> Tiền cọc giữ qua Sàn, hoàn 100% nếu hủy trước ngày nhận nhà $\ge 2$ ngày.
+                  </div>
+                </div>
+              ) : service.service_type === 'vehicle' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* Nút 1: Đặt thuê xe Escrow */}
+                  <button
+                    type="button"
+                    onClick={() => setIsVehicleRentalOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '14px',
+                      backgroundColor: '#ea580c',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      fontSize: '15px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      boxShadow: '0 4px 14px rgba(234, 88, 12, 0.35)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Car size={18} /> Đặt thuê xe ngay (Escrow)
+                  </button>
+
+                  {/* Nút 2: Hỏi Chủ xe / Kiểm tra xe trống */}
+                  <button
+                    type="button"
+                    onClick={() => setIsContactModalOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '10px',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <MessageSquare size={16} color="#ea580c" /> Hỏi Chủ xe / Kiểm tra xe trống
+                  </button>
+
+                  <div style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fff7ed',
+                    border: '1px solid #fed7aa',
+                    fontSize: '11.5px',
+                    color: '#9a3412',
+                    textAlign: 'center',
+                    lineHeight: 1.4
+                  }}>
+                    🛡 <strong>Bảo vệ tiền thuê 100%:</strong> Giữ qua Sàn Escrow, hoàn 100% nếu hủy trước ngày nhận xe ≥ 2 ngày.
                   </div>
                 </div>
               ) : (
@@ -1396,6 +1625,26 @@ export default function ServiceDetailPage() {
               setPaymentData(qrRes.data);
             } catch (err) {
               console.error('Lỗi lấy mã VietQR cho đơn đặt cọc căn hộ:', err);
+              setPaymentData(bData);
+            }
+            setIsPaymentModalOpen(true);
+          }}
+          onSuccess={() => {
+            // Callback khi thanh toan vi thanh cong
+          }}
+        />
+
+        {/* MODAL ĐẶT THUÊ XE ESCROW (CHỨC NĂNG #12) */}
+        <VehicleRentalModal
+          isOpen={isVehicleRentalOpen}
+          onClose={() => setIsVehicleRentalOpen(false)}
+          service={service}
+          onOpenVietQRModal={async (bData) => {
+            try {
+              const qrRes = await getBookingPaymentQR(bData.id);
+              setPaymentData(qrRes.data);
+            } catch (err) {
+              console.error('Lỗi lấy mã VietQR cho đơn thuê xe:', err);
               setPaymentData(bData);
             }
             setIsPaymentModalOpen(true);

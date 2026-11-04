@@ -116,6 +116,7 @@ export default function MyBookingsPage() {
   const handleCancelBooking = async (booking) => {
     const isPaid = booking.status === 'confirmed';
     const isHouse = booking.booking_type === 'house_deposit';
+    const isVehicle = booking.booking_type === 'vehicle_rental';
 
     if (isPaid) {
       const todayZero = new Date();
@@ -126,7 +127,7 @@ export default function MyBookingsPage() {
 
       if (daysUntilDep < 2) {
         toast.error(
-          `Chính sách hủy: Khách hàng chỉ được hoàn tiền trước ngày ${isHouse ? 'nhận nhà' : 'khởi hành'} tối thiểu 2 ngày (${new Date(booking.departure_date).toLocaleDateString('vi-VN')}).`
+          `Chính sách hủy: Khách hàng chỉ được hoàn tiền trước ngày ${isVehicle ? 'nhận xe' : (isHouse ? 'nhận nhà' : 'khởi hành')} tối thiểu 2 ngày (${new Date(booking.departure_date).toLocaleDateString('vi-VN')}).`
         );
         return;
       }
@@ -432,6 +433,7 @@ export default function MyBookingsPage() {
                   const isAwaiting = booking.status === 'awaiting_payment' || booking.status === 'pending';
                   const isCancelled = booking.status === 'cancelled';
                   const isHouseDeposit = booking.booking_type === 'house_deposit';
+                  const isVehicleRental = booking.booking_type === 'vehicle_rental';
 
                   return (
                     <div
@@ -466,10 +468,10 @@ export default function MyBookingsPage() {
                             borderRadius: '6px',
                             fontSize: '0.73rem',
                             fontWeight: 700,
-                            backgroundColor: isHouseDeposit ? '#ede9fe' : '#e0f2fe',
-                            color: isHouseDeposit ? '#6d28d9' : '#0369a1'
+                            backgroundColor: isVehicleRental ? '#ffedd5' : (isHouseDeposit ? '#ede9fe' : '#e0f2fe'),
+                            color: isVehicleRental ? '#c2410c' : (isHouseDeposit ? '#6d28d9' : '#0369a1')
                           }}>
-                            {isHouseDeposit ? '🏠 Đặt cọc Căn hộ (Escrow)' : '🧭 Đặt Tour Du lịch'}
+                            {isVehicleRental ? '🛵 Thuê Xe Tự Lái (Escrow)' : (isHouseDeposit ? '🏠 Đặt cọc Căn hộ (Escrow)' : '🧭 Đặt Tour Du lịch')}
                           </span>
                           <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
                             • Đặt lúc: {new Date(booking.booked_at).toLocaleDateString('vi-VN')} {new Date(booking.booked_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
@@ -541,7 +543,7 @@ export default function MyBookingsPage() {
                             fontWeight: 800,
                             fontSize: '0.8rem'
                           }}>
-                            {isHouseDeposit ? 'HOUSE' : 'TOUR'}
+                            {isVehicleRental ? 'VEHICLE' : (isHouseDeposit ? 'HOUSE' : 'TOUR')}
                           </div>
                         )}
 
@@ -566,7 +568,16 @@ export default function MyBookingsPage() {
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <Building2 size={14} color="#0284c7" /> {booking.provider_business_name}
                             </span>
-                            {isHouseDeposit ? (
+                            {isVehicleRental ? (
+                              <>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                                  <Calendar size={14} color="#ea580c" /> Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                </span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                                  <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} ngày ({booking.quantity} xe)
+                                </span>
+                              </>
+                            ) : isHouseDeposit ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
                                   <Calendar size={14} color="#7c3aed" /> Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
@@ -587,26 +598,26 @@ export default function MyBookingsPage() {
                             )}
                           </div>
 
-                          {/* Khung Mở khóa Địa chỉ & Liên hệ Chủ nhà sau khi Đặt cọc CONFIRMED */}
-                          {isHouseDeposit && isConfirmed && (
+                          {/* Khung Mở khóa Địa chỉ & Liên hệ Chủ nhà / Nhà xe sau khi Đặt cọc / Thanh toán CONFIRMED */}
+                          {(isHouseDeposit || isVehicleRental) && isConfirmed && (
                             <div style={{
                               marginTop: '10px',
                               padding: '10px 14px',
                               borderRadius: '8px',
-                              backgroundColor: '#ecfdf5',
-                              border: '1px solid #a7f3d0',
+                              backgroundColor: isVehicleRental ? '#fff7ed' : '#ecfdf5',
+                              border: isVehicleRental ? '1px solid #fed7aa' : '1px solid #a7f3d0',
                               fontSize: '0.8rem',
-                              color: '#065f46'
+                              color: isVehicleRental ? '#9a3412' : '#065f46'
                             }}>
                               <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                                <Unlock size={14} color="#059669" /> Thông tin Nhận bàn giao nhà (Đã mở khóa sau khi đặt cọc):
+                                <Unlock size={14} color={isVehicleRental ? '#ea580c' : '#059669'} /> Thông tin Bàn giao (Đã mở khóa sau khi thanh toán):
                               </div>
                               <div>
-                                📍 <strong>Địa chỉ chi tiết:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}
+                                📍 <strong>Địa chỉ nhận {isVehicleRental ? 'xe / Cửa hàng' : 'nhà'}:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}
                               </div>
                               {booking.unlocked_provider_email && (
                                 <div style={{ marginTop: '2px' }}>
-                                  ✉️ <strong>Email liên hệ Chủ nhà:</strong> {booking.unlocked_provider_email}
+                                  ✉️ <strong>Email Đối tác:</strong> {booking.unlocked_provider_email}
                                 </div>
                               )}
                             </div>

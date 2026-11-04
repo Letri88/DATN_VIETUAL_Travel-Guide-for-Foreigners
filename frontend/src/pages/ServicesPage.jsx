@@ -59,6 +59,14 @@ export default function ServicesPage() {
   const petFriendlyFilter = searchParams.get('pet_friendly') === 'true';
   const trcSupportFilter = searchParams.get('trc_support') === 'true';
   const stateUtilityFilter = searchParams.get('state_utility') === 'true';
+
+  // Bo loc Chuyen sau cho Phuong tien di chuyen (Vehicle - Chuc nang #12)
+  const vehicleTransmission = searchParams.get('vehicle_transmission') || '';
+  const vehicleSeats = searchParams.get('vehicle_seats') || '';
+  const vehicleFuel = searchParams.get('vehicle_fuel') || '';
+  const deliveryAvailable = searchParams.get('delivery_available') === 'true';
+  const includedHelmets = searchParams.get('included_helmets') === 'true';
+
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -200,6 +208,25 @@ export default function ServicesPage() {
           }
         }
 
+        // Lọc chuyên biệt cho Phương tiện di chuyển (Chức năng #12)
+        if (activeType === 'vehicle' || activeType === 'all') {
+          if (vehicleTransmission) {
+            params.vehicle_transmission = vehicleTransmission;
+          }
+          if (vehicleSeats) {
+            params.vehicle_seats = vehicleSeats;
+          }
+          if (vehicleFuel) {
+            params.vehicle_fuel = vehicleFuel;
+          }
+          if (deliveryAvailable) {
+            params.delivery_available = 'true';
+          }
+          if (includedHelmets) {
+            params.included_helmets = 'true';
+          }
+        }
+
         const res = await getPublicServices(params);
         if (isMounted) {
           setServices(res.results || []);
@@ -233,6 +260,11 @@ export default function ServicesPage() {
     petFriendlyFilter,
     trcSupportFilter,
     stateUtilityFilter,
+    vehicleTransmission,
+    vehicleSeats,
+    vehicleFuel,
+    deliveryAvailable,
+    includedHelmets,
     ordering,
     currentPage
   ]);
@@ -593,6 +625,81 @@ export default function ServicesPage() {
               </>
             )}
 
+            {/* Lọc chuyên biệt cho Phương tiện di chuyển (Vehicle) */}
+            {activeType === 'vehicle' && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={vehicleTransmission}
+                    onChange={(e) => updateParams({ vehicle_transmission: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: vehicleTransmission ? '#ffedd5' : '#f8fafc',
+                      color: vehicleTransmission ? '#c2410c' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: vehicleTransmission ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi loại hộp số</option>
+                    <option value="auto">Tự động / Tay ga</option>
+                    <option value="manual">Số sàn (Manual)</option>
+                    <option value="semi_auto">Số côn tay (Clutch)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={vehicleSeats}
+                    onChange={(e) => updateParams({ vehicle_seats: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: vehicleSeats ? '#ffedd5' : '#f8fafc',
+                      color: vehicleSeats ? '#c2410c' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: vehicleSeats ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi số chỗ ngồi</option>
+                    <option value="2">2 chỗ (Xe máy)</option>
+                    <option value="4">4 - 5 chỗ (Sedan/Hatchback)</option>
+                    <option value="7">7 chỗ (SUV/MPV)</option>
+                    <option value="16">16 chỗ (Xe du lịch)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={vehicleFuel}
+                    onChange={(e) => updateParams({ vehicle_fuel: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: vehicleFuel ? '#ffedd5' : '#f8fafc',
+                      color: vehicleFuel ? '#c2410c' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: vehicleFuel ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi nhiên liệu</option>
+                    <option value="gasoline">Xăng (Gasoline)</option>
+                    <option value="electric">Xe điện (Electric)</option>
+                    <option value="diesel">Dầu Diesel</option>
+                  </select>
+                </div>
+              </>
+            )}
+
             {/* Sap xep */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Filter size={16} color="#64748b" />
@@ -631,6 +738,11 @@ export default function ServicesPage() {
               petFriendlyFilter ||
               trcSupportFilter ||
               stateUtilityFilter ||
+              vehicleTransmission ||
+              vehicleSeats ||
+              vehicleFuel ||
+              deliveryAvailable ||
+              includedHelmets ||
               ordering !== '-created_at') && (
               <button
                 type="button"
@@ -703,6 +815,56 @@ export default function ServicesPage() {
                     checked={chip.active}
                     readOnly
                     style={{ accentColor: '#7c3aed', cursor: 'pointer', margin: 0 }}
+                  />
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* THANH BỘ LỌC TIỆN ÍCH EXPAT DÀNH RIÊNG CHO PHƯƠNG TIỆN (🚚 Giao xe tận nơi, ⛑️ Kèm mũ bảo hiểm) */}
+          {activeType === 'vehicle' && (
+            <div style={{
+              width: '100%',
+              paddingTop: '12px',
+              borderTop: '1px dashed #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}>
+              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569', marginRight: '4px' }}>
+                Tiện ích ưu tiên cho Expat:
+              </span>
+
+              {[
+                { key: 'delivery_available', active: deliveryAvailable, label: '🚚 Giao xe tận nơi KS / Sân bay' },
+                { key: 'included_helmets', active: includedHelmets, label: '⛑️ Kèm mũ bảo hiểm & Giá đỡ' }
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateParams({ [chip.key]: chip.active ? '' : 'true', page: 1 })}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: chip.active ? '1.5px solid #ea580c' : '1px solid #cbd5e1',
+                    backgroundColor: chip.active ? '#ffedd5' : '#f8fafc',
+                    color: chip.active ? '#c2410c' : '#475569',
+                    fontSize: '13px',
+                    fontWeight: chip.active ? '700' : '600',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={chip.active}
+                    readOnly
+                    style={{ accentColor: '#ea580c', cursor: 'pointer', margin: 0 }}
                   />
                   <span>{chip.label}</span>
                 </button>
@@ -978,7 +1140,88 @@ export default function ServicesPage() {
                         </div>
                       )}
 
-                      {['vehicle', 'sim', 'job'].includes(svc.service_type) && (
+                      {svc.service_type === 'vehicle' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            {svc.extra_attributes?.vehicle_model && (
+                              <span style={{ fontWeight: '700', color: '#0f172a' }}>
+                                🏍 {svc.extra_attributes.vehicle_model}
+                              </span>
+                            )}
+                            {svc.extra_attributes?.vehicle_transmission && (
+                              <span>
+                                ⚙️ {svc.extra_attributes.vehicle_transmission.split('(')[0].trim()}
+                              </span>
+                            )}
+                            {svc.extra_attributes?.vehicle_seats && (
+                              <span>
+                                💺 {svc.extra_attributes.vehicle_seats.split('(')[0].trim()}
+                              </span>
+                            )}
+                            {svc.extra_attributes?.vehicle_fuel && (
+                              <span>
+                                ⛽ {svc.extra_attributes.vehicle_fuel.split('(')[0].trim()}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              backgroundColor: '#fff7ed',
+                              color: '#c2410c',
+                              fontSize: '11px',
+                              fontWeight: '700'
+                            }}>
+                              🛡 Thuê xe Escrow
+                            </span>
+
+                            {svc.extra_attributes?.delivery_available && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f0fdf4',
+                                color: '#15803d',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                🚚 Giao tận nơi
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.included_helmets && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#eff6ff',
+                                color: '#1d4ed8',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                ⛑️ Kèm mũ BH
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.min_rental_days && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f8fafc',
+                                color: '#64748b',
+                                fontSize: '11px',
+                                fontWeight: '600'
+                              }}>
+                                🗓 Tối thiểu {svc.extra_attributes.min_rental_days} ngày
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {['sim', 'job'].includes(svc.service_type) && (
                         <p style={{
                           margin: 0,
                           fontSize: '12px',

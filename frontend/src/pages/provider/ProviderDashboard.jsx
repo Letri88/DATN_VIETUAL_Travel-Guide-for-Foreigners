@@ -193,6 +193,7 @@ export default function ProviderDashboard() {
   // Phân loại nghiệp vụ theo danh mục được cấp phép của Provider
   const hasTour = approvedCategoryKeys.includes('tour') || services.some(s => s.service_type === 'tour');
   const hasHouse = approvedCategoryKeys.includes('house') || services.some(s => s.service_type === 'house');
+  const hasVehicle = approvedCategoryKeys.includes('vehicle') || services.some(s => s.service_type === 'vehicle');
   const hasListing = approvedCategoryKeys.some(k => ['house', 'vehicle', 'sim', 'job'].includes(k)) || 
                      services.some(s => ['house', 'vehicle', 'sim', 'job'].includes(s.service_type));
   const canUseInquiries = hasListing || hasTour || approvedCategoryKeys.length > 0 || services.length > 0;
@@ -726,7 +727,7 @@ export default function ProviderDashboard() {
         >
           <FileText size={18} /> Quản lý Dịch vụ & Bài đăng ({services.length})
         </button>
-        {(hasTour || hasHouse) && (
+        {(hasTour || hasHouse || hasVehicle) && (
           <button
             type="button"
             onClick={() => setActiveMainTab('bookings')}
@@ -746,7 +747,7 @@ export default function ProviderDashboard() {
               transition: 'all 0.15s ease'
             }}
           >
-            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : 'Đơn cọc giữ chỗ & Doanh thu'}
+            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : (hasHouse ? 'Đơn cọc giữ chỗ & Doanh thu' : 'Đơn thuê xe & Doanh thu')}
           </button>
         )}
 
@@ -785,7 +786,7 @@ export default function ProviderDashboard() {
       </div>
 
       {activeMainTab === 'bookings' ? (
-        <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} />
+        <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} hasVehicle={hasVehicle} />
       ) : activeMainTab === 'contacts' && canUseInquiries ? (
         <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} hasTour={hasTour} />
       ) : (

@@ -17,6 +17,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
   const isAwaiting = booking.status === 'awaiting_payment' || booking.status === 'pending';
   const isCancelled = booking.status === 'cancelled';
   const isHouseDeposit = booking.booking_type === 'house_deposit';
+  const isVehicleRental = booking.booking_type === 'vehicle_rental';
 
   const handlePrint = () => {
     window.print();
@@ -76,7 +77,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               width: '36px',
               height: '36px',
               borderRadius: '8px',
-              backgroundColor: isHouseDeposit ? '#0284c7' : '#e11d48',
+              backgroundColor: isVehicleRental ? '#ea580c' : (isHouseDeposit ? '#0284c7' : '#e11d48'),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -87,7 +88,11 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800 }}>
-                {isHouseDeposit ? 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ / ESCROW RECEIPT' : 'HÓA ĐƠN ĐẶT TOUR / RECEIPT'}
+                {isVehicleRental
+                  ? 'VOUCHER & BIÊN LAI THUÊ PHƯƠNG TIỆN / RENTAL VOUCHER'
+                  : isHouseDeposit
+                  ? 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ / ESCROW RECEIPT'
+                  : 'HÓA ĐƠN ĐẶT TOUR / RECEIPT'}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
                 Mã đơn: <strong style={{ color: '#f8fafc' }}>#{booking.id}</strong> • Vietual Escrow Certified
@@ -236,7 +241,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   fontSize: '0.75rem',
                   fontWeight: 700
                 }}>
-                  {isHouseDeposit ? 'HOUSE' : 'TOUR'}
+                  {isVehicleRental ? 'VEHICLE' : (isHouseDeposit ? 'HOUSE' : 'TOUR')}
                 </div>
               )}
               <div style={{ flex: 1 }}>
@@ -264,7 +269,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             }}>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : 'Ngày khởi hành:'}
+                  {isVehicleRental ? 'Ngày nhận bàn giao xe:' : (isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : 'Ngày khởi hành:')}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   <Calendar size={14} color="#0284c7" />
@@ -273,10 +278,15 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               </div>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isHouseDeposit ? 'Thời hạn thuê cam kết:' : 'Số lượng khách:'}
+                  {isVehicleRental ? 'Thời gian & Số lượng xe:' : (isHouseDeposit ? 'Thời hạn thuê cam kết:' : 'Số lượng khách:')}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
-                  {isHouseDeposit ? (
+                  {isVehicleRental ? (
+                    <>
+                      <Building2 size={14} color="#ea580c" />
+                      {booking.lease_duration_months || 1} ngày ({booking.quantity} xe)
+                    </>
+                  ) : isHouseDeposit ? (
                     <>
                       <Building2 size={14} color="#059669" />
                       {booking.lease_duration_months || 1} tháng
@@ -291,23 +301,23 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               </div>
             </div>
 
-            {/* Khung thông tin bàn giao nhà đã mở khóa */}
-            {isHouseDeposit && isConfirmed && (
+            {/* Khung thông tin bàn giao nhà / xe đã mở khóa */}
+            {(isHouseDeposit || isVehicleRental) && isConfirmed && (
               <div style={{
                 marginTop: '14px',
                 padding: '10px 12px',
                 borderRadius: '8px',
-                backgroundColor: '#ecfdf5',
-                border: '1px solid #a7f3d0',
+                backgroundColor: isVehicleRental ? '#fff7ed' : '#ecfdf5',
+                border: isVehicleRental ? '1px solid #fed7aa' : '1px solid #a7f3d0',
                 fontSize: '0.8rem',
-                color: '#065f46'
+                color: isVehicleRental ? '#9a3412' : '#065f46'
               }}>
                 <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
-                  <Unlock size={13} color="#059669" /> Thông tin Nhận bàn giao nhà (Đã mở khóa):
+                  <Unlock size={13} color={isVehicleRental ? '#ea580c' : '#059669'} /> Thông tin Bàn giao (Đã mở khóa):
                 </div>
-                <div>📍 <strong>Địa chỉ:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}</div>
+                <div>📍 <strong>Địa chỉ nhận {isVehicleRental ? 'xe / Cửa hàng' : 'nhà'}:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}</div>
                 {booking.unlocked_provider_email && (
-                  <div style={{ marginTop: '2px' }}>✉️ <strong>Email Chủ nhà:</strong> {booking.unlocked_provider_email}</div>
+                  <div style={{ marginTop: '2px' }}>✉️ <strong>Email Đối tác:</strong> {booking.unlocked_provider_email}</div>
                 )}
               </div>
             )}
@@ -321,7 +331,9 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
                 <span>
-                  {isHouseDeposit
+                  {isVehicleRental
+                    ? `Giá thuê xe (${formatVND(booking.unit_price)}/ngày × ${booking.lease_duration_months || 1} ngày × ${booking.quantity} xe)`
+                    : isHouseDeposit
                     ? `Tiền đặt cọc giữ chỗ căn hộ (Giá thuê: ${formatVND(booking.unit_price)}/tháng)`
                     : `Giá vé đơn vị (${formatVND(booking.unit_price)} × ${booking.quantity})`}
                 </span>
@@ -343,7 +355,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 <strong style={{ fontWeight: 800 }}>
                   {isHouseDeposit ? 'TỔNG TIỀN CỌC GIỮ CHỖ:' : 'TỔNG TIỀN THANH TOÁN:'}
                 </strong>
-                <strong style={{ fontWeight: 800, color: '#e11d48', fontSize: '1.2rem' }}>
+                <strong style={{ fontWeight: 800, color: isVehicleRental ? '#ea580c' : '#e11d48', fontSize: '1.2rem' }}>
                   {formatVND(booking.total_amount)}
                 </strong>
               </div>
@@ -362,7 +374,9 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             <ShieldCheck size={24} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div style={{ fontSize: '0.78rem', color: '#166534', lineHeight: 1.45 }}>
               <strong>Chính sách Bảo chứng Escrow Vietual:</strong> Tiền của bạn được Sàn Vietual tạm giữ an toàn.{' '}
-              {isHouseDeposit
+              {isVehicleRental
+                ? 'Nhà xe chỉ nhận được tiền quyết toán sau khi đã bàn giao xe thành công cho bạn. Hoàn tiền 100% về Ví nếu bạn hủy trước ngày nhận xe tối thiểu 2 ngày.'
+                : isHouseDeposit
                 ? 'Chủ nhà chỉ nhận được tiền cọc sau khi bàn giao căn hộ đúng mô tả. Hoàn cọc 100% nếu bạn hủy trước ngày nhận nhà tối thiểu 2 ngày.'
                 : 'Nhà cung cấp dịch vụ chỉ nhận được khoản thanh toán sau khi chuyến tour kết thúc theo cam kết.'}
             </div>
