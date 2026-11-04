@@ -388,6 +388,68 @@ class PublicServiceListView(APIView):
                 Q(listing_detail__extra_attributes__house_rules__state_utility_price=True)
             )
 
+        # Bộ lọc chuyên sâu cho Phương tiện di chuyển (Vehicle - Chức năng #12)
+        vehicle_transmission = request.query_params.get('vehicle_transmission')
+        if vehicle_transmission:
+            vt = vehicle_transmission.strip().lower()
+            if vt in ['auto', 'automatic']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Tự động') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Automatic') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Tay ga')
+                )
+            elif vt == 'manual':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Số sàn') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Manual')
+                )
+            elif vt in ['clutch', 'semi_auto']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Số côn tay') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Clutch')
+                )
+
+        vehicle_seats = request.query_params.get('vehicle_seats')
+        if vehicle_seats:
+            vs = str(vehicle_seats).strip()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__vehicle_seats__icontains=f"{vs} chỗ") |
+                Q(listing_detail__extra_attributes__vehicle_seats__icontains=vs)
+            )
+
+        vehicle_fuel = request.query_params.get('vehicle_fuel')
+        if vehicle_fuel:
+            vf = str(vehicle_fuel).strip().lower()
+            if 'xăng' in vf or 'gasoline' in vf or vf == 'gasoline':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Xăng') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Gasoline')
+                )
+            elif 'điện' in vf or 'electric' in vf or vf == 'electric':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Điện') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Electric')
+                )
+            elif 'dầu' in vf or 'diesel' in vf or vf == 'diesel':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Dầu') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Diesel')
+                )
+
+        delivery_available = request.query_params.get('delivery_available')
+        if str(delivery_available).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__delivery_available=True) |
+                Q(listing_detail__extra_attributes__delivery_available='true')
+            )
+
+        included_helmets = request.query_params.get('included_helmets')
+        if str(included_helmets).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__included_helmets=True) |
+                Q(listing_detail__extra_attributes__included_helmets='true')
+            )
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',

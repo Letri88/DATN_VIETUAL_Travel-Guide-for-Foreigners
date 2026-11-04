@@ -59,13 +59,13 @@ def mask_email_address(email):
 
 class BookingCreateSerializer(serializers.Serializer):
     """
-    Serializer nhận yêu cầu đặt chỗ Tour hoặc Đặt cọc giữ nhà từ khách hàng.
+    Serializer nhận yêu cầu đặt chỗ Tour, Đặt cọc giữ nhà hoặc Thuê xe / Mua SIM.
     """
-    booking_type = serializers.ChoiceField(choices=['tour', 'house_deposit'], default='tour', required=False)
+    booking_type = serializers.ChoiceField(choices=['tour', 'house_deposit', 'vehicle_rental', 'sim_purchase'], default='tour', required=False)
     # Tour fields
     tour_departure_id = serializers.IntegerField(required=False, allow_null=True)
     quantity = serializers.IntegerField(min_value=1, default=1, required=False)
-    # House deposit fields
+    # House deposit & Vehicle rental fields
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
     lease_duration_months = serializers.IntegerField(min_value=1, required=False, allow_null=True)
@@ -109,6 +109,33 @@ class BookingCreateSerializer(serializers.Serializer):
             if lease_months < min_lease:
                 raise serializers.ValidationError({
                     "lease_duration_months": f"Thời hạn thuê tối thiểu của căn hộ này là {min_lease} tháng."
+                })
+            attrs['service_obj'] = service
+
+        elif b_type == 'vehicle_rental':
+            svc_id = attrs.get('service_id')
+            if not svc_id:
+                raise serializers.ValidationError({"service_id": "Vui lòng chọn phương tiện cần thuê."})
+            from apps.services.models import Service, ServiceType
+            try:
+                service = Service.objects.select_related('provider', 'listing_detail').get(pk=svc_id, status=ServiceStatus.PUBLISHED)
+            except Service.DoesNotExist:
+                raise serializers.ValidationError({"service_id": "Phương tiện này không tồn tại hoặc chưa được xuất bản."})
+            if service.service_type != ServiceType.VEHICLE:
+                raise serializers.ValidationError({"service_id": "Dịch vụ đã chọn không phải là dịch vụ Cho thuê Phương tiện."})
+
+            pickup_date = attrs.get('move_in_date')
+            if not pickup_date:
+                raise serializers.ValidationError({"move_in_date": "Vui lòng chọn ngày nhận xe."})
+            if pickup_date < timezone.now().date():
+                raise serializers.ValidationError({"move_in_date": "Ngày nhận xe không được ở trong quá khứ."})
+
+            rental_days = attrs.get('lease_duration_months') or 1
+            extra = getattr(service.listing_detail, 'extra_attributes', {}) or {}
+            min_days = int(extra.get('min_rental_days') or 1)
+            if rental_days < min_days:
+                raise serializers.ValidationError({
+                    "lease_duration_months": f"Số ngày thuê tối thiểu của phương tiện này là {min_days} ngày."
                 })
             attrs['service_obj'] = service
 

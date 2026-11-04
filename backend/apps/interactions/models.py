@@ -25,6 +25,8 @@ class PayoutStatus(models.TextChoices):
 class BookingType(models.TextChoices):
     TOUR = 'tour', 'Tour du lịch'
     HOUSE_DEPOSIT = 'house_deposit', 'Đặt cọc giữ nhà'
+    VEHICLE_RENTAL = 'vehicle_rental', 'Thuê phương tiện'
+    SIM_PURCHASE = 'sim_purchase', 'Mua SIM / eSIM'
 
 
 class Booking(models.Model):
@@ -168,6 +170,7 @@ class ContactRequestStatus(models.TextChoices):
 class ContactRequestType(models.TextChoices):
     INQUIRY = 'inquiry', 'Tư vấn thông tin'
     VIEWING = 'viewing', 'Hẹn xem nhà trực tiếp'
+    JOB_APPLICATION = 'job_application', 'Nộp hồ sơ ứng tuyển'
 
 
 class ContactRequest(models.Model):
