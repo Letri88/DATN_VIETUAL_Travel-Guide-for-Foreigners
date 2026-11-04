@@ -172,6 +172,17 @@ export async function createVehicleRentalWithWallet(data) {
 }
 
 /**
+ * API Đặt mua SIM & eSIM Du lịch 1-click qua Ví sàn (SIM Purchase Escrow)
+ */
+export async function createSimPurchaseWithWallet(data) {
+  const res = await apiClient.post('/api/bookings/create-with-wallet/', {
+    booking_type: 'sim_purchase',
+    ...data
+  });
+  return res.data;
+}
+
+/**
  * API Lấy danh sách thông báo trên Chuông thông báo (Notification Bell)
  */
 export async function getMyNotifications() {

@@ -18,6 +18,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
   const isCancelled = booking.status === 'cancelled';
   const isHouseDeposit = booking.booking_type === 'house_deposit';
   const isVehicleRental = booking.booking_type === 'vehicle_rental';
+  const isSimPurchase = booking.booking_type === 'sim_purchase';
 
   const handlePrint = () => {
     window.print();
@@ -77,7 +78,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               width: '36px',
               height: '36px',
               borderRadius: '8px',
-              backgroundColor: isVehicleRental ? '#ea580c' : (isHouseDeposit ? '#0284c7' : '#e11d48'),
+              backgroundColor: isVehicleRental ? '#ea580c' : (isHouseDeposit ? '#0284c7' : (isSimPurchase ? '#059669' : '#e11d48')),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -92,6 +93,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   ? 'VOUCHER & BIÊN LAI THUÊ PHƯƠNG TIỆN / RENTAL VOUCHER'
                   : isHouseDeposit
                   ? 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ / ESCROW RECEIPT'
+                  : isSimPurchase
+                  ? 'VOUCHER & MÃ KÍCH HOẠT SIM 4G / SIM VOUCHER'
                   : 'HÓA ĐƠN ĐẶT TOUR / RECEIPT'}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
@@ -241,7 +244,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   fontSize: '0.75rem',
                   fontWeight: 700
                 }}>
-                  {isVehicleRental ? 'VEHICLE' : (isHouseDeposit ? 'HOUSE' : 'TOUR')}
+                  {isVehicleRental ? 'VEHICLE' : (isHouseDeposit ? 'HOUSE' : (isSimPurchase ? 'SIM 4G' : 'TOUR'))}
                 </div>
               )}
               <div style={{ flex: 1 }}>
@@ -269,7 +272,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             }}>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isVehicleRental ? 'Ngày nhận bàn giao xe:' : (isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : 'Ngày khởi hành:')}
+                  {isVehicleRental ? 'Ngày nhận bàn giao xe:' : (isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : (isSimPurchase ? 'Ngày kích hoạt / Nhận SIM:' : 'Ngày khởi hành:'))}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   <Calendar size={14} color="#0284c7" />
@@ -278,7 +281,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               </div>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isVehicleRental ? 'Thời gian & Số lượng xe:' : (isHouseDeposit ? 'Thời hạn thuê cam kết:' : 'Số lượng khách:')}
+                  {isVehicleRental ? 'Thời gian & Số lượng xe:' : (isHouseDeposit ? 'Thời hạn thuê cam kết:' : (isSimPurchase ? 'Số lượng SIM / Gói:' : 'Số lượng khách:'))}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   {isVehicleRental ? (
@@ -290,6 +293,11 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                     <>
                       <Building2 size={14} color="#059669" />
                       {booking.lease_duration_months || 1} tháng
+                    </>
+                  ) : isSimPurchase ? (
+                    <>
+                      <Building2 size={14} color="#059669" />
+                      {booking.quantity} SIM Du lịch 4G
                     </>
                   ) : (
                     <>
@@ -321,6 +329,53 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 )}
               </div>
             )}
+
+            {/* Khung thông tin eSIM QR Code & Mã kích hoạt hoặc Điểm nhận SIM */}
+            {isSimPurchase && isConfirmed && (
+              <div style={{
+                marginTop: '14px',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                backgroundColor: '#ecfdf5',
+                border: '1.5px solid #a7f3d0',
+                fontSize: '0.82rem',
+                color: '#065f46'
+              }}>
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '8px' }}>
+                  <Unlock size={14} color="#059669" /> Thông tin Kích hoạt SIM / eSIM (Đã mở khóa):
+                </div>
+
+                {booking.unlocked_sim_data?.sim_type === 'esim' || booking.tour_title?.toLowerCase()?.includes('esim') ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      {booking.unlocked_sim_data?.qr_code_url && (
+                        <div style={{ padding: '6px', backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                          <img 
+                            src={booking.unlocked_sim_data.qr_code_url} 
+                            alt="eSIM QR Code" 
+                            style={{ width: '80px', height: '80px', display: 'block' }}
+                          />
+                        </div>
+                      )}
+                      <div style={{ flex: 1, fontSize: '0.78rem' }}>
+                        <div><strong>Mã kích hoạt (Activation):</strong> <code style={{ backgroundColor: '#fff', padding: '2px 5px', borderRadius: '4px' }}>{booking.unlocked_sim_data?.activation_code || `VM-ESIM-${booking.id}`}</code></div>
+                        <div style={{ marginTop: '3px' }}><strong>SM-DP+ Address:</strong> {booking.unlocked_sim_data?.smdp_address || 'smdp.vietmate.vn'}</div>
+                        <div style={{ marginTop: '3px', color: '#047857' }}>📲 <em>Mở Cài đặt &gt; Di động &gt; Thêm eSIM &gt; Quét mã QR này.</em></div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <div>📍 <strong>Điểm nhận SIM:</strong> {booking.unlocked_address || 'Quầy VietMate Cột 10 Ga đến Quốc tế Sân bay TSN'}</div>
+                  </div>
+                )}
+                {booking.unlocked_sim_data?.hotline && (
+                  <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #6ee7b7' }}>
+                    📞 <strong>Hotline hỗ trợ kỹ thuật viễn thông:</strong> {booking.unlocked_sim_data.hotline}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Pricing Table */}
@@ -335,6 +390,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                     ? `Giá thuê xe (${formatVND(booking.unit_price)}/ngày × ${booking.lease_duration_months || 1} ngày × ${booking.quantity} xe)`
                     : isHouseDeposit
                     ? `Tiền đặt cọc giữ chỗ căn hộ (Giá thuê: ${formatVND(booking.unit_price)}/tháng)`
+                    : isSimPurchase
+                    ? `Giá gói SIM (${formatVND(booking.unit_price)} × ${booking.quantity} SIM)`
                     : `Giá vé đơn vị (${formatVND(booking.unit_price)} × ${booking.quantity})`}
                 </span>
                 <span style={{ fontWeight: 600 }}>{formatVND(booking.total_amount)}</span>
@@ -355,7 +412,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 <strong style={{ fontWeight: 800 }}>
                   {isHouseDeposit ? 'TỔNG TIỀN CỌC GIỮ CHỖ:' : 'TỔNG TIỀN THANH TOÁN:'}
                 </strong>
-                <strong style={{ fontWeight: 800, color: isVehicleRental ? '#ea580c' : '#e11d48', fontSize: '1.2rem' }}>
+                <strong style={{ fontWeight: 800, color: isVehicleRental ? '#ea580c' : (isSimPurchase ? '#059669' : '#e11d48'), fontSize: '1.2rem' }}>
                   {formatVND(booking.total_amount)}
                 </strong>
               </div>
@@ -378,6 +435,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 ? 'Nhà xe chỉ nhận được tiền quyết toán sau khi đã bàn giao xe thành công cho bạn. Hoàn tiền 100% về Ví nếu bạn hủy trước ngày nhận xe tối thiểu 2 ngày.'
                 : isHouseDeposit
                 ? 'Chủ nhà chỉ nhận được tiền cọc sau khi bàn giao căn hộ đúng mô tả. Hoàn cọc 100% nếu bạn hủy trước ngày nhận nhà tối thiểu 2 ngày.'
+                : isSimPurchase
+                ? 'Nhà mạng / Đại lý chỉ nhận được tiền quyết toán sau khi SIM đã được kích hoạt thành công và có sóng 4G ổn định. Hoàn tiền 100% nếu thiết bị không tương thích hoặc SIM lỗi mạng.'
                 : 'Nhà cung cấp dịch vụ chỉ nhận được khoản thanh toán sau khi chuyến tour kết thúc theo cam kết.'}
             </div>
           </div>

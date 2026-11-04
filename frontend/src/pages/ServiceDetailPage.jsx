@@ -14,6 +14,7 @@ import BookingPaymentModal from '../components/BookingPaymentModal';
 import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import VehicleRentalModal from '../components/VehicleRentalModal';
+import SimPurchaseModal from '../components/SimPurchaseModal';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -41,6 +42,7 @@ const formatPrice = (price, serviceType) => {
   if (serviceType === 'tour') return `${formatted} / khách`;
   if (serviceType === 'house') return `${formatted} / tháng`;
   if (serviceType === 'vehicle') return `${formatted} / ngày`;
+  if (serviceType === 'sim') return `${formatted} / gói`;
   return formatted;
 };
 
@@ -64,6 +66,7 @@ export default function ServiceDetailPage() {
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
   const [isVehicleRentalOpen, setIsVehicleRentalOpen] = useState(false);
+  const [isSimPurchaseOpen, setIsSimPurchaseOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
   const [contactPreferredDate, setContactPreferredDate] = useState('');
   const [contactSubmitting, setContactSubmitting] = useState(false);
@@ -951,8 +954,161 @@ export default function ServiceDetailPage() {
               </div>
             )}
 
-            {/* 5. KHOI THUOC TINH SIM, VIEC LAM */}
-            {['sim', 'job'].includes(service.service_type) && service.extra_attributes && (
+            {/* 5. KHOI SIM & ESIM DU LICH (SIM SPECS - CHUC NANG #12) */}
+            {service.service_type === 'sim' && (
+              <div style={{
+                backgroundColor: '#ffffff',
+                borderRadius: '16px',
+                padding: '28px',
+                border: '1px solid #e2e8f0',
+                marginBottom: '28px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                    Thông số kỹ thuật Viễn thông & Hướng dẫn kích hoạt
+                  </h2>
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    backgroundColor: '#ecfdf5',
+                    color: '#059669',
+                    fontSize: '12px',
+                    fontWeight: '700'
+                  }}>
+                    <ShieldCheck size={14} /> Mua SIM qua Sàn Escrow
+                  </span>
+                </div>
+
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '14px',
+                  marginBottom: '22px'
+                }}>
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Loại SIM</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                      {service.extra_attributes?.sim_type === 'esim' || service.title?.toLowerCase()?.includes('esim')
+                        ? '📲 eSIM (QR Code)'
+                        : '💳 Thẻ SIM Vật lý'}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Nhà mạng viễn thông</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                      📶 {service.extra_attributes?.telco?.toUpperCase() || 'VIETTEL 4G'}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Dung lượng Data</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+                      ⚡ {service.extra_attributes?.data_plan || 'Tốc độ cao'}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thời hạn sử dụng</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                      🗓 {service.extra_attributes?.validity_days || 15} ngày
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thoại & Tin nhắn SMS</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
+                      📞 {service.extra_attributes?.voice_call_included ? `Có kèm (${service.extra_attributes?.voice_minutes || 60}p)` : 'Chỉ dùng Data'}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>Chia sẻ Hotspot</div>
+                    <div style={{ fontSize: '16px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                      {service.extra_attributes?.hotspot_sharing !== false ? '✅ Hỗ trợ phát WiFi' : '❌ Không hỗ trợ'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hình thức nhận & Thiết bị tương thích */}
+                <div>
+                  <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
+                    Hình thức bàn giao & Khả năng tương thích:
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {(service.extra_attributes?.sim_type === 'esim' || service.title?.toLowerCase()?.includes('esim')) ? (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        fontSize: '13px',
+                        color: '#15803d',
+                        fontWeight: '700'
+                      }}>
+                        ⚡ Nhận mã QR cài đặt tức thì qua Email & Voucher sau khi thanh toán
+                      </span>
+                    ) : (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        fontSize: '13px',
+                        color: '#1d4ed8',
+                        fontWeight: '700'
+                      }}>
+                        ✈️ Nhận trực tiếp tại Quầy Sân bay TSN / Nội Bài hoặc Giao tận khách sạn
+                      </span>
+                    )}
+
+                    {service.extra_attributes?.compatible_devices && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '7px 14px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        fontSize: '13px',
+                        color: '#334155',
+                        fontWeight: '600'
+                      }}>
+                        📱 Dòng máy: {service.extra_attributes.compatible_devices}
+                      </span>
+                    )}
+
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '7px 14px',
+                      borderRadius: '8px',
+                      backgroundColor: '#ecfdf5',
+                      border: '1px solid #a7f3d0',
+                      fontSize: '13px',
+                      color: '#065f46',
+                      fontWeight: '600'
+                    }}>
+                      🔒 Mã kích hoạt SM-DP+ & Hotline kỹ thuật: <strong>Mở khóa ngay trên Voucher</strong>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 6. KHOI THUOC TINH VIEC LAM (JOB) */}
+            {service.service_type === 'job' && service.extra_attributes && (
               <div style={{
                 backgroundColor: '#ffffff',
                 borderRadius: '16px',
@@ -961,7 +1117,7 @@ export default function ServiceDetailPage() {
                 marginBottom: '28px'
               }}>
                 <h2 style={{ margin: '0 0 18px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                  Thông số & Điều kiện áp dụng
+                  Thông tin việc làm & Yêu cầu ứng tuyển
                 </h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '14px' }}>
                   {Object.entries(service.extra_attributes).map(([k, v]) => (
@@ -1228,6 +1384,70 @@ export default function ServiceDetailPage() {
                     lineHeight: 1.4
                   }}>
                     🛡 <strong>Bảo vệ tiền thuê 100%:</strong> Giữ qua Sàn Escrow, hoàn 100% nếu hủy trước ngày nhận xe ≥ 2 ngày.
+                  </div>
+                </div>
+              ) : service.service_type === 'sim' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* Nút 1: Đặt mua SIM / eSIM ngay (Escrow) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsSimPurchaseOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '14px',
+                      backgroundColor: '#059669',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      fontSize: '15px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      boxShadow: '0 4px 14px rgba(5, 150, 105, 0.35)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Smartphone size={18} /> Đặt Mua SIM / eSIM ngay (Escrow)
+                  </button>
+
+                  {/* Nút 2: Hỏi Nhà mạng / Kiểm tra thiết bị */}
+                  <button
+                    type="button"
+                    onClick={() => setIsContactModalOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '10px',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <MessageSquare size={16} color="#059669" /> Tư vấn Nhà mạng / Kiểm tra máy
+                  </button>
+
+                  <div style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    backgroundColor: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
+                    fontSize: '11.5px',
+                    color: '#065f46',
+                    textAlign: 'center',
+                    lineHeight: 1.4
+                  }}>
+                    🛡 <strong>Bảo vệ hoàn tiền 100%:</strong> Giữ tiền qua Escrow, hoàn 100% nếu thiết bị không tương thích hoặc SIM không nhận sóng.
                   </div>
                 </div>
               ) : (
@@ -1645,6 +1865,26 @@ export default function ServiceDetailPage() {
               setPaymentData(qrRes.data);
             } catch (err) {
               console.error('Lỗi lấy mã VietQR cho đơn thuê xe:', err);
+              setPaymentData(bData);
+            }
+            setIsPaymentModalOpen(true);
+          }}
+          onSuccess={() => {
+            // Callback khi thanh toan vi thanh cong
+          }}
+        />
+
+        {/* MODAL ĐẶT MUA SIM & ESIM DU LỊCH ESCROW (CHỨC NĂNG #12) */}
+        <SimPurchaseModal
+          isOpen={isSimPurchaseOpen}
+          onClose={() => setIsSimPurchaseOpen(false)}
+          service={service}
+          onOpenVietQRModal={async (bData) => {
+            try {
+              const qrRes = await getBookingPaymentQR(bData.id);
+              setPaymentData(qrRes.data);
+            } catch (err) {
+              console.error('Lỗi lấy mã VietQR cho đơn mua SIM:', err);
               setPaymentData(bData);
             }
             setIsPaymentModalOpen(true);

@@ -434,6 +434,7 @@ export default function MyBookingsPage() {
                   const isCancelled = booking.status === 'cancelled';
                   const isHouseDeposit = booking.booking_type === 'house_deposit';
                   const isVehicleRental = booking.booking_type === 'vehicle_rental';
+                  const isSimPurchase = booking.booking_type === 'sim_purchase';
 
                   return (
                     <div
@@ -468,10 +469,10 @@ export default function MyBookingsPage() {
                             borderRadius: '6px',
                             fontSize: '0.73rem',
                             fontWeight: 700,
-                            backgroundColor: isVehicleRental ? '#ffedd5' : (isHouseDeposit ? '#ede9fe' : '#e0f2fe'),
-                            color: isVehicleRental ? '#c2410c' : (isHouseDeposit ? '#6d28d9' : '#0369a1')
+                            backgroundColor: isVehicleRental ? '#ffedd5' : (isHouseDeposit ? '#ede9fe' : (isSimPurchase ? '#d1fae5' : '#e0f2fe')),
+                            color: isVehicleRental ? '#c2410c' : (isHouseDeposit ? '#6d28d9' : (isSimPurchase ? '#065f46' : '#0369a1'))
                           }}>
-                            {isVehicleRental ? '🛵 Thuê Xe Tự Lái (Escrow)' : (isHouseDeposit ? '🏠 Đặt cọc Căn hộ (Escrow)' : '🧭 Đặt Tour Du lịch')}
+                            {isVehicleRental ? '🛵 Thuê Xe Tự Lái (Escrow)' : (isHouseDeposit ? '🏠 Đặt cọc Căn hộ (Escrow)' : (isSimPurchase ? '📱 Mua SIM Du lịch (Escrow)' : '🧭 Đặt Tour Du lịch'))}
                           </span>
                           <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
                             • Đặt lúc: {new Date(booking.booked_at).toLocaleDateString('vi-VN')} {new Date(booking.booked_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
@@ -586,6 +587,15 @@ export default function MyBookingsPage() {
                                   <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} tháng
                                 </span>
                               </>
+                            ) : isSimPurchase ? (
+                              <>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                                  <Calendar size={14} color="#059669" /> Ngày dùng/kích hoạt: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                </span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
+                                  <Building2 size={14} color="#059669" /> Số lượng: {booking.quantity} SIM 4G
+                                </span>
+                              </>
                             ) : (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
@@ -618,6 +628,31 @@ export default function MyBookingsPage() {
                               {booking.unlocked_provider_email && (
                                 <div style={{ marginTop: '2px' }}>
                                   ✉️ <strong>Email Đối tác:</strong> {booking.unlocked_provider_email}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Khung Mở khóa Mã kích hoạt eSIM / SIM */}
+                          {isSimPurchase && isConfirmed && (
+                            <div style={{
+                              marginTop: '10px',
+                              padding: '10px 14px',
+                              borderRadius: '8px',
+                              backgroundColor: '#ecfdf5',
+                              border: '1px solid #a7f3d0',
+                              fontSize: '0.8rem',
+                              color: '#065f46'
+                            }}>
+                              <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                                <Unlock size={14} color="#059669" /> Thông tin Kích hoạt SIM (Đã mở khóa):
+                              </div>
+                              <div>
+                                📲 <strong>Mã kích hoạt / Điểm nhận:</strong> {booking.unlocked_sim_data?.activation_code || booking.unlocked_address || 'Nhận mã QR kích hoạt trong Hóa đơn'}
+                              </div>
+                              {booking.unlocked_sim_data?.hotline && (
+                                <div style={{ marginTop: '2px' }}>
+                                  📞 <strong>Hotline hỗ trợ:</strong> {booking.unlocked_sim_data.hotline}
                                 </div>
                               )}
                             </div>

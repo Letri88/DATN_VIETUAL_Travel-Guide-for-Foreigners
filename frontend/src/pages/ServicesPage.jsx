@@ -67,6 +67,13 @@ export default function ServicesPage() {
   const deliveryAvailable = searchParams.get('delivery_available') === 'true';
   const includedHelmets = searchParams.get('included_helmets') === 'true';
 
+  // Bo loc Chuyen sau cho SIM & eSIM Du lich (SIM - Chuc nang #12)
+  const simType = searchParams.get('sim_type') || '';
+  const telco = searchParams.get('telco') || '';
+  const simDuration = searchParams.get('sim_duration') || '';
+  const voiceCallFilter = searchParams.get('voice_call') === 'true';
+  const hotspotSharingFilter = searchParams.get('hotspot_sharing') === 'true';
+
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -227,6 +234,25 @@ export default function ServicesPage() {
           }
         }
 
+        // Lọc chuyên biệt cho SIM & eSIM Du lịch (Chức năng #12)
+        if (activeType === 'sim' || activeType === 'all') {
+          if (simType) {
+            params.sim_type = simType;
+          }
+          if (telco) {
+            params.telco = telco;
+          }
+          if (simDuration) {
+            params.sim_duration = simDuration;
+          }
+          if (voiceCallFilter) {
+            params.voice_call = 'true';
+          }
+          if (hotspotSharingFilter) {
+            params.hotspot_sharing = 'true';
+          }
+        }
+
         const res = await getPublicServices(params);
         if (isMounted) {
           setServices(res.results || []);
@@ -265,6 +291,11 @@ export default function ServicesPage() {
     vehicleFuel,
     deliveryAvailable,
     includedHelmets,
+    simType,
+    telco,
+    simDuration,
+    voiceCallFilter,
+    hotspotSharingFilter,
     ordering,
     currentPage
   ]);
@@ -700,6 +731,79 @@ export default function ServicesPage() {
               </>
             )}
 
+            {/* Lọc chuyên biệt cho SIM & eSIM Du lịch */}
+            {activeType === 'sim' && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={simType}
+                    onChange={(e) => updateParams({ sim_type: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: simType ? '#d1fae5' : '#f8fafc',
+                      color: simType ? '#065f46' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: simType ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi loại SIM</option>
+                    <option value="esim">eSIM Kỹ thuật số (QR)</option>
+                    <option value="physical">SIM Thẻ vật lý truyền thống</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={telco}
+                    onChange={(e) => updateParams({ telco: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: telco ? '#d1fae5' : '#f8fafc',
+                      color: telco ? '#065f46' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: telco ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi nhà mạng</option>
+                    <option value="viettel">Viettel 4G</option>
+                    <option value="vinaphone">Vinaphone 4G</option>
+                    <option value="mobifone">Mobifone 4G</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={simDuration}
+                    onChange={(e) => updateParams({ sim_duration: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: simDuration ? '#d1fae5' : '#f8fafc',
+                      color: simDuration ? '#065f46' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: simDuration ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi thời hạn sử dụng</option>
+                    <option value="7">Gói 7 ngày</option>
+                    <option value="15">Gói 15 ngày</option>
+                    <option value="30">Gói 30 ngày (1 tháng)</option>
+                  </select>
+                </div>
+              </>
+            )}
+
             {/* Sap xep */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Filter size={16} color="#64748b" />
@@ -743,6 +847,11 @@ export default function ServicesPage() {
               vehicleFuel ||
               deliveryAvailable ||
               includedHelmets ||
+              simType ||
+              telco ||
+              simDuration ||
+              voiceCallFilter ||
+              hotspotSharingFilter ||
               ordering !== '-created_at') && (
               <button
                 type="button"
@@ -865,6 +974,56 @@ export default function ServicesPage() {
                     checked={chip.active}
                     readOnly
                     style={{ accentColor: '#ea580c', cursor: 'pointer', margin: 0 }}
+                  />
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* THANH BỘ LỌC TIỆN ÍCH DÀNH RIÊNG CHO SIM & ESIM (📞 Kèm số nghe gọi, 📶 Hỗ trợ chia sẻ Hotspot) */}
+          {activeType === 'sim' && (
+            <div style={{
+              width: '100%',
+              paddingTop: '12px',
+              borderTop: '1px dashed #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}>
+              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569', marginRight: '4px' }}>
+                Đặc quyền viễn thông:
+              </span>
+
+              {[
+                { key: 'voice_call', active: voiceCallFilter, label: '📞 Kèm số nghe gọi & SMS' },
+                { key: 'hotspot_sharing', active: hotspotSharingFilter, label: '📶 Hỗ trợ phát WiFi Hotspot' }
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateParams({ [chip.key]: chip.active ? '' : 'true', page: 1 })}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: chip.active ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                    backgroundColor: chip.active ? '#d1fae5' : '#f8fafc',
+                    color: chip.active ? '#065f46' : '#475569',
+                    fontSize: '13px',
+                    fontWeight: chip.active ? '700' : '600',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={chip.active}
+                    readOnly
+                    style={{ accentColor: '#059669', cursor: 'pointer', margin: 0 }}
                   />
                   <span>{chip.label}</span>
                 </button>
@@ -1221,7 +1380,92 @@ export default function ServicesPage() {
                         </div>
                       )}
 
-                      {['sim', 'job'].includes(svc.service_type) && (
+                      {svc.service_type === 'sim' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            <span style={{ fontWeight: '700', color: '#0f172a' }}>
+                              📶 {svc.extra_attributes?.telco?.toUpperCase() || 'VIỄN THÔNG 4G'}
+                            </span>
+                            {svc.extra_attributes?.data_plan && (
+                              <span style={{ fontWeight: '600', color: '#0369a1' }}>
+                                ⚡ {svc.extra_attributes.data_plan}
+                              </span>
+                            )}
+                            {svc.extra_attributes?.validity_days && (
+                              <span style={{ color: '#475569' }}>
+                                🗓 {svc.extra_attributes.validity_days} ngày
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              backgroundColor: '#ecfdf5',
+                              color: '#059669',
+                              fontSize: '11px',
+                              fontWeight: '700'
+                            }}>
+                              🛡 Mua SIM Escrow
+                            </span>
+
+                            {(svc.extra_attributes?.sim_type === 'esim' || svc.title?.toLowerCase()?.includes('esim')) ? (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f0fdf4',
+                                color: '#166534',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                ⚡ Nhận QR tức thì
+                              </span>
+                            ) : (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#eff6ff',
+                                color: '#1e40af',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                ✈️ Nhận tại Sân bay
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.voice_call_included && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#fdf4ff',
+                                color: '#86198f',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                📞 Kèm nghe gọi
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.hotspot_sharing && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f8fafc',
+                                color: '#64748b',
+                                fontSize: '11px',
+                                fontWeight: '600'
+                              }}>
+                                📶 Hotspot OK
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {svc.service_type === 'job' && (
                         <p style={{
                           margin: 0,
                           fontSize: '12px',

@@ -194,6 +194,7 @@ export default function ProviderDashboard() {
   const hasTour = approvedCategoryKeys.includes('tour') || services.some(s => s.service_type === 'tour');
   const hasHouse = approvedCategoryKeys.includes('house') || services.some(s => s.service_type === 'house');
   const hasVehicle = approvedCategoryKeys.includes('vehicle') || services.some(s => s.service_type === 'vehicle');
+  const hasSim = approvedCategoryKeys.includes('sim') || services.some(s => s.service_type === 'sim');
   const hasListing = approvedCategoryKeys.some(k => ['house', 'vehicle', 'sim', 'job'].includes(k)) || 
                      services.some(s => ['house', 'vehicle', 'sim', 'job'].includes(s.service_type));
   const canUseInquiries = hasListing || hasTour || approvedCategoryKeys.length > 0 || services.length > 0;
@@ -727,7 +728,7 @@ export default function ProviderDashboard() {
         >
           <FileText size={18} /> Quản lý Dịch vụ & Bài đăng ({services.length})
         </button>
-        {(hasTour || hasHouse || hasVehicle) && (
+        {(hasTour || hasHouse || hasVehicle || hasSim) && (
           <button
             type="button"
             onClick={() => setActiveMainTab('bookings')}
@@ -747,7 +748,7 @@ export default function ProviderDashboard() {
               transition: 'all 0.15s ease'
             }}
           >
-            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : (hasHouse ? 'Đơn cọc giữ chỗ & Doanh thu' : 'Đơn thuê xe & Doanh thu')}
+            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : (hasHouse ? 'Đơn cọc giữ chỗ & Doanh thu' : (hasVehicle ? 'Đơn thuê xe & Doanh thu' : 'Đơn mua SIM & Doanh thu'))}
           </button>
         )}
 
@@ -786,7 +787,7 @@ export default function ProviderDashboard() {
       </div>
 
       {activeMainTab === 'bookings' ? (
-        <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} hasVehicle={hasVehicle} />
+        <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} hasVehicle={hasVehicle} hasSim={hasSim} />
       ) : activeMainTab === 'contacts' && canUseInquiries ? (
         <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} hasTour={hasTour} />
       ) : (
