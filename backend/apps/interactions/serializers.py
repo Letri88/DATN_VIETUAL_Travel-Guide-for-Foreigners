@@ -139,6 +139,30 @@ class BookingCreateSerializer(serializers.Serializer):
                 })
             attrs['service_obj'] = service
 
+        elif b_type == 'sim_purchase':
+            svc_id = attrs.get('service_id')
+            if not svc_id:
+                raise serializers.ValidationError({"service_id": "Vui lòng chọn gói SIM / eSIM muốn đặt mua."})
+            from apps.services.models import Service, ServiceType
+            try:
+                service = Service.objects.select_related('provider', 'listing_detail').get(pk=svc_id, status=ServiceStatus.PUBLISHED)
+            except Service.DoesNotExist:
+                raise serializers.ValidationError({"service_id": "Gói SIM này không tồn tại hoặc chưa được xuất bản."})
+            if service.service_type != ServiceType.SIM:
+                raise serializers.ValidationError({"service_id": "Dịch vụ đã chọn không phải là dịch vụ SIM / eSIM Du lịch."})
+
+            start_date = attrs.get('move_in_date')
+            if not start_date:
+                raise serializers.ValidationError({"move_in_date": "Vui lòng chọn ngày kích hoạt hoặc ngày nhận SIM."})
+            if start_date < timezone.now().date():
+                raise serializers.ValidationError({"move_in_date": "Ngày nhận/kích hoạt SIM không được ở trong quá khứ."})
+
+            qty = attrs.get('quantity') or 1
+            if qty < 1:
+                raise serializers.ValidationError({"quantity": "Số lượng SIM mua tối thiểu là 1."})
+
+            attrs['service_obj'] = service
+
         return attrs
 
 
@@ -169,6 +193,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     transfer_memo = serializers.SerializerMethodField()
     unlocked_address = serializers.SerializerMethodField()
     unlocked_provider_email = serializers.SerializerMethodField()
+    unlocked_sim_data = serializers.SerializerMethodField()
 
     def _get_service(self, obj):
         if obj.service:
@@ -242,19 +267,54 @@ class BookingDetailSerializer(serializers.ModelSerializer):
 
     def get_unlocked_address(self, obj):
         """
-        Chỉ mở khóa địa chỉ số nhà cụ thể (detailed_address) sau khi đơn đặt cọc đã CONFIRMED hoặc COMPLETED.
+        Chỉ mở khóa địa chỉ số nhà / địa điểm nhận xe / quầy nhận SIM cụ thể sau khi đơn đặt cọc đã CONFIRMED hoặc COMPLETED.
         """
         if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
             return None
         s = self._get_service(obj)
         if s and hasattr(s, 'listing_detail') and s.listing_detail:
             extra = s.listing_detail.extra_attributes or {}
-            addr = extra.get('detailed_address') or extra.get('address')
+            addr = extra.get('detailed_address') or extra.get('address') or extra.get('pickup_address') or extra.get('store_address')
             if addr:
                 return addr
+            if s.service_type == 'sim':
+                counters = extra.get('airport_counters')
+                if counters:
+                    if isinstance(counters, list):
+                        return " / ".join(counters)
+                    return str(counters)
+                return "Mã QR kích hoạt điện tử (Xem chi tiết mục eSIM Voucher)"
         if s and s.region:
-            return f"Khu vực {s.region.name} (Liên hệ chủ nhà để nhận định vị chi tiết)"
+            return f"Khu vực {s.region.name} (Liên hệ nhà cung cấp để nhận hỗ trợ trực tiếp)"
         return None
+
+    def get_unlocked_sim_data(self, obj):
+        """
+        Mở khóa mã QR kích hoạt eSIM, mã SM-DP+, mã kích hoạt và hướng dẫn khi đơn đã thanh toán Escrow.
+        """
+        if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return None
+        s = self._get_service(obj)
+        if not s or s.service_type != 'sim':
+            return None
+        extra = getattr(s.listing_detail, 'extra_attributes', {}) or {}
+        sim_type = extra.get('sim_type', 'esim')
+        qr_url = extra.get('qr_code_url') or f"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=LPA:1$smdp.vietmate.vn$VM-{obj.id}-{obj.user.id}"
+        smdp = extra.get('smdp_address') or "smdp.vietmate.vn"
+        act_code = extra.get('activation_code') or f"VM-SIM-{obj.id:06d}-VN"
+        provider_phone = getattr(s.provider, 'business_phone', '') or '1900 1595'
+        return {
+            'sim_type': sim_type,
+            'telco': extra.get('telco', 'viettel'),
+            'data_plan': extra.get('data_plan', '4GB/ngày'),
+            'validity_days': extra.get('validity_days', 15),
+            'voice_call_included': extra.get('voice_call_included', True),
+            'qr_code_url': qr_url,
+            'smdp_address': smdp,
+            'activation_code': act_code,
+            'airport_counters': extra.get('airport_counters', []),
+            'hotline': extra.get('support_hotline') or provider_phone
+        }
 
     def get_unlocked_provider_email(self, obj):
         if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
@@ -298,6 +358,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'user_name',
             'unlocked_address',
             'unlocked_provider_email',
+            'unlocked_sim_data',
             'customer_transferred_at',
             'booked_at',
             'paid_at',

@@ -450,6 +450,57 @@ class PublicServiceListView(APIView):
                 Q(listing_detail__extra_attributes__included_helmets='true')
             )
 
+        # Bộ lọc chuyên sâu cho SIM & eSIM Du lịch (Chức năng #12)
+        sim_type = request.query_params.get('sim_type')
+        if sim_type:
+            st = sim_type.strip().lower()
+            if st in ['esim', 'digital']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__sim_type__iexact='esim') |
+                    Q(title__icontains='esim')
+                )
+            elif st in ['physical', 'vat_ly', 'traditional']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__sim_type__iexact='physical') |
+                    Q(title__icontains='vật lý') |
+                    Q(title__icontains='physical')
+                )
+
+        telco = request.query_params.get('telco')
+        if telco:
+            t = telco.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__telco__icontains=t) |
+                Q(title__icontains=t)
+            )
+
+        sim_duration = request.query_params.get('sim_duration')
+        if sim_duration:
+            try:
+                sd = int(sim_duration)
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__validity_days=sd) |
+                    Q(listing_detail__extra_attributes__validity_days=str(sd))
+                )
+            except ValueError:
+                pass
+
+        voice_call = request.query_params.get('voice_call')
+        if str(voice_call).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__voice_call_included=True) |
+                Q(listing_detail__extra_attributes__voice_call_included='true') |
+                Q(listing_detail__extra_attributes__call_sms_included=True) |
+                Q(listing_detail__extra_attributes__call_sms_included='true')
+            )
+
+        hotspot_sharing = request.query_params.get('hotspot_sharing')
+        if str(hotspot_sharing).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__hotspot_sharing=True) |
+                Q(listing_detail__extra_attributes__hotspot_sharing='true')
+            )
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',
