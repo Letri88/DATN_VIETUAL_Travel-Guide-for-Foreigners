@@ -419,9 +419,12 @@ class ContactRequestSerializer(serializers.ModelSerializer):
     def _check_unlocked(self, obj):
         """
         Thông tin liên hệ (SĐT/Email) chỉ mở khóa khi:
-        1. Yêu cầu đã chuyển sang trạng thái 'converted' (Đã chốt cọc/thuê), HOẶC
-        2. Khách hàng đã có đơn đặt cọc (Booking) ở trạng thái CONFIRMED / COMPLETED cho dịch vụ này.
+        1. Yêu cầu là nộp hồ sơ ứng tuyển việc làm ('job_application') để Nhà tuyển dụng liên hệ phỏng vấn.
+        2. Yêu cầu đã chuyển sang trạng thái 'converted' (Đã chốt cọc/thuê/trúng tuyển), HOẶC
+        3. Khách hàng đã có đơn đặt cọc (Booking) ở trạng thái CONFIRMED / COMPLETED cho dịch vụ này.
         """
+        if obj.request_type == 'job_application':
+            return True
         if obj.status == 'converted':
             return True
         if obj.user_id and obj.service_id:

@@ -2166,21 +2166,23 @@ class ContactRequestListCreateView(APIView):
             status=ContactRequestStatus.NEW
         )
 
-        # Tao thong bao cho Chu nha (Provider)
+        # Tao thong bao cho Chu nha / Nha tuyen dung (Provider)
+        is_job = (contact_req.request_type == ContactRequestType.JOB_APPLICATION) or (service.service_type == 'job')
         try:
             Notification.objects.create(
                 user=service.provider.user,
                 type=NotificationType.LEASE_REMINDER,
-                content=f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn/hẹn xem nhà cho căn hộ '{service.title}'.",
+                content=f"Ứng viên {request.user.username} vừa nộp hồ sơ ứng tuyển vào vị trí '{service.title}'." if is_job else f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn cho '{service.title}'.",
                 scheduled_at=timezone.now(),
                 sent_at=timezone.now()
             )
         except Exception:
             pass
 
+        msg = "Nộp hồ sơ ứng tuyển thành công! Nhà tuyển dụng sẽ sớm liên hệ phỏng vấn qua Email/SĐT." if is_job else "Gửi yêu cầu liên hệ thành công! Đối tác sẽ sớm phản hồi lại bạn."
         return Response({
             "status": "success",
-            "message": "Gửi yêu cầu tư vấn / hẹn xem nhà thành công! Chủ nhà sẽ sớm liên hệ lại với bạn.",
+            "message": msg,
             "data": ContactRequestSerializer(contact_req).data
         }, status=status.HTTP_201_CREATED)
 

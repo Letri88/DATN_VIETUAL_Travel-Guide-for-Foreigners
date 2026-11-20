@@ -501,6 +501,54 @@ class PublicServiceListView(APIView):
                 Q(listing_detail__extra_attributes__hotspot_sharing='true')
             )
 
+        # Bộ lọc chuyên sâu cho Việc làm & Tuyển dụng Expat (Chức năng #12)
+        job_type = request.query_params.get('job_type')
+        if job_type:
+            jt = job_type.strip().lower()
+            if jt in ['full_time', 'fulltime']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='full') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Toàn thời gian')
+                )
+            elif jt in ['part_time', 'parttime']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='part') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Bán thời gian')
+                )
+            elif jt in ['remote', 'online']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='remote') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Từ xa')
+                )
+            elif jt in ['contract', 'freelance']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='contract') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Hợp đồng')
+                )
+
+        work_permit = request.query_params.get('work_permit')
+        if str(work_permit).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__work_permit_sponsorship=True) |
+                Q(listing_detail__extra_attributes__work_permit_sponsorship='true') |
+                Q(listing_detail__extra_attributes__trc_sponsorship=True) |
+                Q(listing_detail__extra_attributes__trc_sponsorship='true')
+            )
+
+        job_language = request.query_params.get('job_language')
+        if job_language:
+            jl = job_language.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__language_required__icontains=jl)
+            )
+
+        experience_level = request.query_params.get('experience_level')
+        if experience_level:
+            el = experience_level.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__experience_level__icontains=el)
+            )
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',
