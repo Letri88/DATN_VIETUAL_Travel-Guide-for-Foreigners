@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
   MessageSquare, Calendar, Phone, Mail, Clock, CheckCircle2, 
-  Search, RefreshCw, X, Send, User, Lock, Unlock, ShieldCheck
+  Search, RefreshCw, X, Send, User, Lock, Unlock, ShieldCheck,
+  FileText, Briefcase, ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderContactRequests, updateProviderContactRequest } from '../api/bookings';
@@ -22,8 +23,15 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
   const [savingResponse, setSavingResponse] = useState(false);
 
   const activeReplyType = selectedRequest?.service_type || (hasHouse ? 'house' : hasTour ? 'tour' : 'other');
+  const isJobReq = selectedRequest?.request_type === 'job_application' || selectedRequest?.service_type === 'job';
   const quickHostReplies =
-    activeReplyType === 'house'
+    isJobReq
+      ? [
+          'Chào bạn, chúng tôi đã xem hồ sơ năng lực của bạn và rất ấn tượng. Bộ phận Tuyển dụng muốn mời bạn tham gia phỏng vấn online qua Google Meet.',
+          'Chào bạn, công ty chúng tôi có chính sách hỗ trợ 100% Giấy phép lao động (Work Permit) và Thẻ tạm trú (TRC) 2 năm cho ứng viên ngoại quốc.',
+          'Cảm ơn bạn đã ứng tuyển vào vị trí này. Chúng tôi đã nhận được CV và sẽ gửi email phản hồi chi tiết về quy trình tuyển dụng trong vòng 48h tới.'
+        ]
+      : activeReplyType === 'house'
       ? [
           'Chào bạn, căn hộ hiện vẫn còn trống vào ngày bạn chọn. Bạn có thể bấm Đặt cọc giữ chỗ ngay trên Vietual để khóa lịch phòng nhé!',
           'Chúng tôi hỗ trợ đầy đủ thủ tục đăng ký tạm trú (Temporary Residence) cho người nước ngoài và hợp đồng song ngữ.',
@@ -266,9 +274,9 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
             }}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="new">⏳ Câu hỏi mới</option>
-            <option value="responded">✓ Đã phản hồi & Duyệt trước</option>
-            <option value="converted">🎉 Đã đặt cọc trên Sàn</option>
+            <option value="new">⏳ Câu hỏi / Hồ sơ mới</option>
+            <option value="responded">✓ Đã phản hồi & Duyệt</option>
+            <option value="converted">🎉 Đã đặt cọc / Tuyển dụng</option>
           </select>
         </div>
 
@@ -332,17 +340,31 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
                     
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                      <span style={{
-                        padding: '3px 10px',
-                        borderRadius: '20px',
-                        fontSize: '12px',
-                        fontWeight: '700',
-                        backgroundColor: '#f3e8ff',
-                        color: '#7c3aed',
-                        border: '1px solid #ddd6fe'
-                      }}>
-                        💬 Hỏi đáp trên Sàn
-                      </span>
+                      {req.request_type === 'job_application' ? (
+                        <span style={{
+                          padding: '3px 10px',
+                          borderRadius: '20px',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          backgroundColor: '#eff6ff',
+                          color: '#2563eb',
+                          border: '1px solid #bfdbfe'
+                        }}>
+                          📄 Hồ sơ ứng tuyển Expat
+                        </span>
+                      ) : (
+                        <span style={{
+                          padding: '3px 10px',
+                          borderRadius: '20px',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          backgroundColor: '#f3e8ff',
+                          color: '#7c3aed',
+                          border: '1px solid #ddd6fe'
+                        }}>
+                          💬 Hỏi đáp trên Sàn
+                        </span>
+                      )}
 
                       <strong style={{ fontSize: '15px', color: '#0f172a' }}>
                         #{req.id} • {req.service_title}
@@ -360,11 +382,15 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                         border: isNew ? '1px solid #fde68a' : (isResponded ? '1px solid #bae6fd' : '1px solid #bbf7d0')
                       }}>
                         {isNew
-                          ? '⏳ Chờ phản hồi'
+                          ? (req.request_type === 'job_application' ? '⏳ Chờ xem xét CV' : '⏳ Chờ phản hồi')
                           : isResponded
-                          ? req.service_type === 'house'
+                          ? req.request_type === 'job_application'
+                            ? '✓ Đã phản hồi ứng viên'
+                            : req.service_type === 'house'
                             ? '✓ Đã phản hồi & Duyệt phòng'
                             : '✓ Đã phản hồi tư vấn'
+                          : req.request_type === 'job_application'
+                          ? '🎉 Đã chốt tuyển dụng'
                           : req.service_type === 'tour'
                           ? '🎉 Đã đặt Tour trên Sàn'
                           : '🎉 Đã đặt cọc trên Sàn'}
@@ -390,6 +416,8 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                         <Send size={13} />{' '}
                         {req.provider_note
                           ? 'Cập nhật phản hồi'
+                          : req.request_type === 'job_application'
+                          ? 'Mời phỏng vấn / Trả lời'
                           : req.service_type === 'house'
                           ? 'Trả lời & Duyệt phòng'
                           : 'Trả lời & Tư vấn'}
@@ -411,7 +439,7 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                     {/* Thông tin khách hàng (Có khóa bảo mật chống giao dịch ngoài sàn) */}
                     <div>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        Khách hàng gửi câu hỏi
+                        {req.request_type === 'job_application' ? 'Ứng viên nộp hồ sơ' : 'Khách hàng gửi câu hỏi'}
                         {isUnlocked ? (
                           <span style={{ color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                             <Unlock size={11} /> (Đã mở khóa)
@@ -441,7 +469,9 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                     {/* Kế hoạch thuê / hẹn ngày */}
                     <div>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                        {req.service_type === 'tour'
+                        {req.request_type === 'job_application'
+                          ? 'Ngày sẵn sàng nhận việc'
+                          : req.service_type === 'tour'
                           ? 'Ngày khởi hành yêu cầu'
                           : req.service_type === 'house'
                           ? 'Kế hoạch nhận nhà & Thời hạn'
@@ -451,11 +481,13 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                         <Calendar size={14} color="#0284c7" />
                         {req.move_in_date ? (
                           <span>
-                            {req.service_type === 'tour' ? 'Ngày dự kiến khởi hành:' : 'Ngày dự kiến:'}{' '}
+                            {req.request_type === 'job_application' ? 'Bắt đầu từ:' : req.service_type === 'tour' ? 'Ngày dự kiến khởi hành:' : 'Ngày dự kiến:'}{' '}
                             <strong>{new Date(req.move_in_date).toLocaleDateString('vi-VN')}</strong>
                           </span>
                         ) : (
-                          <span style={{ color: '#64748b', fontStyle: 'italic' }}>Chưa cố định ngày</span>
+                          <span style={{ color: '#64748b', fontStyle: 'italic' }}>
+                            {req.request_type === 'job_application' ? 'Sẵn sàng nhận việc ngay' : 'Chưa cố định ngày'}
+                          </span>
                         )}
                       </div>
                       {req.service_type === 'house' && (
@@ -469,7 +501,7 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                     {/* Nội dung lời nhắn của khách */}
                     <div style={{ gridColumn: '1 / -1' }}>
                       <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                        Câu hỏi từ khách hàng:
+                        {req.request_type === 'job_application' ? 'Hồ sơ năng lực & Thư giới thiệu (CV & Cover Letter):' : 'Câu hỏi từ khách hàng:'}
                       </div>
                       <div style={{
                         padding: '8px 12px',
@@ -528,7 +560,9 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                {selectedRequest.service_type === 'house'
+                {selectedRequest.request_type === 'job_application'
+                  ? `Phản hồi hồ sơ ứng viên #${selectedRequest.id}`
+                  : selectedRequest.service_type === 'house'
                   ? `Phản hồi khách hàng & Duyệt phòng #${selectedRequest.id}`
                   : `Phản hồi tư vấn khách hàng #${selectedRequest.id}`}
               </h3>
@@ -541,23 +575,43 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
               </button>
             </div>
 
-            <div style={{
-              padding: '10px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#fffbeb',
-              border: '1px solid #fde68a',
-              fontSize: '12px',
-              color: '#92400e',
-              marginBottom: '14px',
-              display: 'flex',
-              gap: '8px',
-              alignItems: 'flex-start'
-            }}>
-              <ShieldCheck size={16} color="#d97706" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <span>
-                <strong>Quy định Bảo vệ Giao dịch Sàn:</strong> Không chèn Số điện thoại, Email, Zalo hoặc WhatsApp vào nội dung phản hồi. Khi khách bấm <strong>Đặt cọc giữ chỗ</strong>, hệ thống sẽ tự động mở khóa thông tin liên hệ cho cả 2 bên.
-              </span>
-            </div>
+            {selectedRequest.request_type === 'job_application' ? (
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '12px',
+                color: '#1e40af',
+                marginBottom: '14px',
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'flex-start'
+              }}>
+                <ShieldCheck size={16} color="#2563eb" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  <strong>Hồ sơ tuyển dụng minh bạch:</strong> Thông tin SĐT/Email và CV của ứng viên đã được mở khóa tự động để bạn liên hệ phỏng vấn. Bạn có thể gửi phản hồi trực tiếp tại đây qua hệ thống thông báo Vietual.
+                </span>
+              </div>
+            ) : (
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: '#fffbeb',
+                border: '1px solid #fde68a',
+                fontSize: '12px',
+                color: '#92400e',
+                marginBottom: '14px',
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'flex-start'
+              }}>
+                <ShieldCheck size={16} color="#d97706" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  <strong>Quy định Bảo vệ Giao dịch Sàn:</strong> Không chèn Số điện thoại, Email, Zalo hoặc WhatsApp vào nội dung phản hồi. Khi khách bấm <strong>Đặt cọc giữ chỗ</strong>, hệ thống sẽ tự động mở khóa thông tin liên hệ cho cả 2 bên.
+                </span>
+              </div>
+            )}
 
             <form onSubmit={handleSaveResponse}>
               <div style={{ marginBottom: '14px' }}>
@@ -578,13 +632,17 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                   }}
                 >
                   <option value="responded">
-                    {selectedRequest.service_type === 'house'
+                    {selectedRequest.request_type === 'job_application'
+                      ? '✅ Xác nhận hồ sơ hợp lệ & Gửi lời mời phỏng vấn'
+                      : selectedRequest.service_type === 'house'
                       ? '✅ Xác nhận còn phòng & Gửi phản hồi (Pre-Approve)'
                       : '✅ Xác nhận sẵn sàng phục vụ & Gửi phản hồi'}
                   </option>
                   <option value="new">⏳ Đang kiểm tra thêm (Chưa duyệt)</option>
                   <option value="converted">
-                    {selectedRequest.service_type === 'tour'
+                    {selectedRequest.request_type === 'job_application'
+                      ? '🎉 Đã phỏng vấn & Tuyển dụng thành công'
+                      : selectedRequest.service_type === 'tour'
                       ? '🎉 Đã chốt Đặt Tour thành công'
                       : '🎉 Đã chốt thuê / Đặt cọc thành công'}
                   </option>

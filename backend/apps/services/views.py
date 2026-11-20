@@ -388,6 +388,167 @@ class PublicServiceListView(APIView):
                 Q(listing_detail__extra_attributes__house_rules__state_utility_price=True)
             )
 
+        # Bộ lọc chuyên sâu cho Phương tiện di chuyển (Vehicle - Chức năng #12)
+        vehicle_transmission = request.query_params.get('vehicle_transmission')
+        if vehicle_transmission:
+            vt = vehicle_transmission.strip().lower()
+            if vt in ['auto', 'automatic']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Tự động') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Automatic') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Tay ga')
+                )
+            elif vt == 'manual':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Số sàn') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Manual')
+                )
+            elif vt in ['clutch', 'semi_auto']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Số côn tay') |
+                    Q(listing_detail__extra_attributes__vehicle_transmission__icontains='Clutch')
+                )
+
+        vehicle_seats = request.query_params.get('vehicle_seats')
+        if vehicle_seats:
+            vs = str(vehicle_seats).strip()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__vehicle_seats__icontains=f"{vs} chỗ") |
+                Q(listing_detail__extra_attributes__vehicle_seats__icontains=vs)
+            )
+
+        vehicle_fuel = request.query_params.get('vehicle_fuel')
+        if vehicle_fuel:
+            vf = str(vehicle_fuel).strip().lower()
+            if 'xăng' in vf or 'gasoline' in vf or vf == 'gasoline':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Xăng') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Gasoline')
+                )
+            elif 'điện' in vf or 'electric' in vf or vf == 'electric':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Điện') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Electric')
+                )
+            elif 'dầu' in vf or 'diesel' in vf or vf == 'diesel':
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Dầu') |
+                    Q(listing_detail__extra_attributes__vehicle_fuel__icontains='Diesel')
+                )
+
+        delivery_available = request.query_params.get('delivery_available')
+        if str(delivery_available).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__delivery_available=True) |
+                Q(listing_detail__extra_attributes__delivery_available='true')
+            )
+
+        included_helmets = request.query_params.get('included_helmets')
+        if str(included_helmets).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__included_helmets=True) |
+                Q(listing_detail__extra_attributes__included_helmets='true')
+            )
+
+        # Bộ lọc chuyên sâu cho SIM & eSIM Du lịch (Chức năng #12)
+        sim_type = request.query_params.get('sim_type')
+        if sim_type:
+            st = sim_type.strip().lower()
+            if st in ['esim', 'digital']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__sim_type__iexact='esim') |
+                    Q(title__icontains='esim')
+                )
+            elif st in ['physical', 'vat_ly', 'traditional']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__sim_type__iexact='physical') |
+                    Q(title__icontains='vật lý') |
+                    Q(title__icontains='physical')
+                )
+
+        telco = request.query_params.get('telco')
+        if telco:
+            t = telco.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__telco__icontains=t) |
+                Q(title__icontains=t)
+            )
+
+        sim_duration = request.query_params.get('sim_duration')
+        if sim_duration:
+            try:
+                sd = int(sim_duration)
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__validity_days=sd) |
+                    Q(listing_detail__extra_attributes__validity_days=str(sd))
+                )
+            except ValueError:
+                pass
+
+        voice_call = request.query_params.get('voice_call')
+        if str(voice_call).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__voice_call_included=True) |
+                Q(listing_detail__extra_attributes__voice_call_included='true') |
+                Q(listing_detail__extra_attributes__call_sms_included=True) |
+                Q(listing_detail__extra_attributes__call_sms_included='true')
+            )
+
+        hotspot_sharing = request.query_params.get('hotspot_sharing')
+        if str(hotspot_sharing).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__hotspot_sharing=True) |
+                Q(listing_detail__extra_attributes__hotspot_sharing='true')
+            )
+
+        # Bộ lọc chuyên sâu cho Việc làm & Tuyển dụng Expat (Chức năng #12)
+        job_type = request.query_params.get('job_type')
+        if job_type:
+            jt = job_type.strip().lower()
+            if jt in ['full_time', 'fulltime']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='full') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Toàn thời gian')
+                )
+            elif jt in ['part_time', 'parttime']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='part') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Bán thời gian')
+                )
+            elif jt in ['remote', 'online']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='remote') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Từ xa')
+                )
+            elif jt in ['contract', 'freelance']:
+                queryset = queryset.filter(
+                    Q(listing_detail__extra_attributes__job_type__icontains='contract') |
+                    Q(listing_detail__extra_attributes__job_type__icontains='Hợp đồng')
+                )
+
+        work_permit = request.query_params.get('work_permit')
+        if str(work_permit).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__work_permit_sponsorship=True) |
+                Q(listing_detail__extra_attributes__work_permit_sponsorship='true') |
+                Q(listing_detail__extra_attributes__trc_sponsorship=True) |
+                Q(listing_detail__extra_attributes__trc_sponsorship='true')
+            )
+
+        job_language = request.query_params.get('job_language')
+        if job_language:
+            jl = job_language.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__language_required__icontains=jl)
+            )
+
+        experience_level = request.query_params.get('experience_level')
+        if experience_level:
+            el = experience_level.strip().lower()
+            queryset = queryset.filter(
+                Q(listing_detail__extra_attributes__experience_level__icontains=el)
+            )
+
         # Sắp xếp an toàn
         valid_orderings = {
             'price_asc': 'price',

@@ -169,6 +169,107 @@ class BookingListCreateView(APIView):
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
+        elif booking_type == 'vehicle_rental':
+            service = serializer.validated_data['service_obj']
+            pickup_date = serializer.validated_data['move_in_date']
+            rental_days = serializer.validated_data.get('lease_duration_months', 1) or 1
+            quantity = serializer.validated_data.get('quantity', 1) or 1
+
+            unit_price = Decimal(str(service.price or 0))
+            total_amount = unit_price * Decimal(rental_days) * Decimal(quantity)
+
+            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
+            commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
+            provider_payout_amount = total_amount - commission_amount
+
+            booking = Booking.objects.create(
+                user=request.user,
+                booking_type=BookingType.VEHICLE_RENTAL,
+                service=service,
+                quantity=quantity,
+                move_in_date=pickup_date,
+                lease_duration_months=rental_days,
+                status=BookingStatus.PENDING,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                payout_status=PayoutStatus.PENDING
+            )
+
+            _mark_contact_request_converted(
+                request.user,
+                service,
+                serializer.validated_data.get('contact_request_id')
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {request.user.username} đã tạo đơn thuê xe #{booking.id} cho '{service.title}' ({quantity} xe x {rental_days} ngày).",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Đặt thuê xe giữ chỗ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
+
+        elif booking_type == 'sim_purchase':
+            service = serializer.validated_data['service_obj']
+            start_date = serializer.validated_data['move_in_date']
+            quantity = serializer.validated_data.get('quantity', 1) or 1
+
+            unit_price = Decimal(str(service.price or 0))
+            total_amount = unit_price * Decimal(quantity)
+
+            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
+            commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
+            provider_payout_amount = total_amount - commission_amount
+
+            booking = Booking.objects.create(
+                user=request.user,
+                booking_type=BookingType.SIM_PURCHASE,
+                service=service,
+                quantity=quantity,
+                move_in_date=start_date,
+                lease_duration_months=1,
+                status=BookingStatus.PENDING,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                payout_status=PayoutStatus.PENDING
+            )
+
+            _mark_contact_request_converted(
+                request.user,
+                service,
+                serializer.validated_data.get('contact_request_id')
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {request.user.username} đã tạo đơn mua SIM #{booking.id} cho '{service.title}' ({quantity} SIM).",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Đặt mua SIM thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
+
         departure_id = serializer.validated_data['tour_departure_id']
         quantity = serializer.validated_data['quantity']
 
@@ -426,16 +527,22 @@ class BookingDetailView(APIView):
         cancel_reason = request.data.get('reason', '').strip() or 'Khách hàng chủ động hủy đơn.'
 
         # Xử lý ngày sự kiện và số ngày còn lại
-        if booking.booking_type == BookingType.HOUSE_DEPOSIT:
+        if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL, BookingType.SIM_PURCHASE]:
             event_date = booking.move_in_date or timezone.now().date()
             days_until_event = (event_date - timezone.now().date()).days
             if was_confirmed and getattr(request.user, 'role', '') != 'admin':
                 if days_until_event < 2:
+                    if booking.booking_type == BookingType.HOUSE_DEPOSIT:
+                        label = "nhận nhà"
+                    elif booking.booking_type == BookingType.VEHICLE_RENTAL:
+                        label = "nhận xe"
+                    else:
+                        label = "kích hoạt/nhận SIM"
                     return Response({
                         "status": "error",
                         "message": (
-                            f"Chính sách hủy cọc giữ chỗ: Khách hàng chỉ được hủy và hoàn tiền cọc trước ngày nhận nhà tối thiểu 2 ngày "
-                            f"(Ngày nhận nhà: {event_date.strftime('%d/%m/%Y')}). "
+                            f"Chính sách hủy dịch vụ: Khách hàng chỉ được hủy và hoàn tiền trước ngày {label} tối thiểu 2 ngày "
+                            f"(Ngày hẹn: {event_date.strftime('%d/%m/%Y')}). "
                             f"Vui lòng liên hệ Bộ phận Hỗ trợ nếu có sự cố khẩn cấp."
                         )
                     }, status=status.HTTP_400_BAD_REQUEST)
@@ -589,7 +696,7 @@ class AdminConfirmBookingPaymentView(APIView):
         booking.payout_status = PayoutStatus.ELIGIBLE
         booking.save(update_fields=['status', 'paid_at', 'payout_status'])
 
-        if booking.booking_type == BookingType.HOUSE_DEPOSIT and booking.service_id:
+        if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL] and booking.service_id:
             _mark_contact_request_converted(booking.user, booking.service)
 
         return Response({
@@ -1419,6 +1526,163 @@ class BookingCreateWithWalletView(APIView):
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
+        elif booking_type == 'vehicle_rental':
+            service = serializer.validated_data['service_obj']
+            pickup_date = serializer.validated_data['move_in_date']
+            rental_days = serializer.validated_data.get('lease_duration_months', 1) or 1
+            quantity = serializer.validated_data.get('quantity', 1) or 1
+
+            unit_price = Decimal(str(service.price or 0))
+            total_amount = unit_price * Decimal(rental_days) * Decimal(quantity)
+
+            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
+            if user_locked.wallet_balance < total_amount:
+                missing_amount = total_amount - user_locked.wallet_balance
+                return Response({
+                    "status": "insufficient_balance",
+                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
+                    "data": {
+                        "current_balance": user_locked.wallet_balance,
+                        "required_amount": total_amount,
+                        "missing_amount": missing_amount
+                    }
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            user_locked.wallet_balance -= total_amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            commission_rate = Decimal('10.00')
+            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
+            provider_payout_amount = total_amount - commission_amount
+
+            now = timezone.now()
+            booking = Booking.objects.create(
+                user=user_locked,
+                booking_type=BookingType.VEHICLE_RENTAL,
+                service=service,
+                quantity=quantity,
+                move_in_date=pickup_date,
+                lease_duration_months=rental_days,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                status=BookingStatus.CONFIRMED,
+                paid_at=now,
+                customer_transferred_at=now,
+                payout_status=PayoutStatus.ELIGIBLE
+            )
+
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=-total_amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_PAYMENT,
+                description=f"Thanh toán thuê xe #{booking.id} ({service.title} - {rental_days} ngày)",
+                booking=booking
+            )
+
+            _mark_contact_request_converted(
+                user_locked,
+                service,
+                serializer.validated_data.get('contact_request_id')
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {user_locked.username} đã thanh toán đơn thuê xe #{booking.id} cho '{service.title}' qua Ví điện tử.",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Thanh toán thuê xe thành công qua Ví sàn Vietual!",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
+
+        elif booking_type == 'sim_purchase':
+            service = serializer.validated_data['service_obj']
+            start_date = serializer.validated_data['move_in_date']
+            quantity = serializer.validated_data.get('quantity', 1) or 1
+
+            unit_price = Decimal(str(service.price or 0))
+            total_amount = unit_price * Decimal(quantity)
+
+            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
+            if user_locked.wallet_balance < total_amount:
+                missing_amount = total_amount - user_locked.wallet_balance
+                return Response({
+                    "status": "insufficient_balance",
+                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
+                    "data": {
+                        "current_balance": user_locked.wallet_balance,
+                        "required_amount": total_amount,
+                        "missing_amount": missing_amount
+                    }
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            user_locked.wallet_balance -= total_amount
+            user_locked.save(update_fields=['wallet_balance'])
+
+            commission_rate = Decimal('10.00')
+            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
+            provider_payout_amount = total_amount - commission_amount
+
+            now = timezone.now()
+            booking = Booking.objects.create(
+                user=user_locked,
+                booking_type=BookingType.SIM_PURCHASE,
+                service=service,
+                quantity=quantity,
+                move_in_date=start_date,
+                lease_duration_months=1,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                status=BookingStatus.CONFIRMED,
+                paid_at=now,
+                customer_transferred_at=now,
+                payout_status=PayoutStatus.ELIGIBLE
+            )
+
+            WalletTransaction.objects.create(
+                user=user_locked,
+                amount=-total_amount,
+                balance_after=user_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_PAYMENT,
+                description=f"Thanh toán mua SIM #{booking.id} ({service.title} - SL: {quantity})",
+                booking=booking
+            )
+
+            _mark_contact_request_converted(
+                user_locked,
+                service,
+                serializer.validated_data.get('contact_request_id')
+            )
+
+            try:
+                Notification.objects.create(
+                    user=service.provider.user,
+                    type=NotificationType.LEASE_REMINDER,
+                    content=f"Khách hàng {user_locked.username} đã thanh toán đơn mua SIM #{booking.id} cho '{service.title}' qua Ví điện tử.",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Thanh toán mua SIM thành công qua Ví sàn Vietual!",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_201_CREATED)
+
         departure_id = serializer.validated_data['tour_departure_id']
         quantity = serializer.validated_data['quantity']
 
@@ -1556,7 +1820,7 @@ class BookingPayWithWalletView(APIView):
 
         svc = _get_booking_service(booking)
         svc_title = svc.title if svc else f"Đơn #{booking.id}"
-        if booking.booking_type == BookingType.HOUSE_DEPOSIT and svc:
+        if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL] and svc:
             _mark_contact_request_converted(user_locked, svc)
 
         WalletTransaction.objects.create(
@@ -1902,21 +2166,23 @@ class ContactRequestListCreateView(APIView):
             status=ContactRequestStatus.NEW
         )
 
-        # Tao thong bao cho Chu nha (Provider)
+        # Tao thong bao cho Chu nha / Nha tuyen dung (Provider)
+        is_job = (contact_req.request_type == ContactRequestType.JOB_APPLICATION) or (service.service_type == 'job')
         try:
             Notification.objects.create(
                 user=service.provider.user,
                 type=NotificationType.LEASE_REMINDER,
-                content=f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn/hẹn xem nhà cho căn hộ '{service.title}'.",
+                content=f"Ứng viên {request.user.username} vừa nộp hồ sơ ứng tuyển vào vị trí '{service.title}'." if is_job else f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn cho '{service.title}'.",
                 scheduled_at=timezone.now(),
                 sent_at=timezone.now()
             )
         except Exception:
             pass
 
+        msg = "Nộp hồ sơ ứng tuyển thành công! Nhà tuyển dụng sẽ sớm liên hệ phỏng vấn qua Email/SĐT." if is_job else "Gửi yêu cầu liên hệ thành công! Đối tác sẽ sớm phản hồi lại bạn."
         return Response({
             "status": "success",
-            "message": "Gửi yêu cầu tư vấn / hẹn xem nhà thành công! Chủ nhà sẽ sớm liên hệ lại với bạn.",
+            "message": msg,
             "data": ContactRequestSerializer(contact_req).data
         }, status=status.HTTP_201_CREATED)
 
