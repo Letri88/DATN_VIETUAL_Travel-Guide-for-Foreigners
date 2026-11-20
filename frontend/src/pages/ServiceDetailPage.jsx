@@ -15,6 +15,7 @@ import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import VehicleRentalModal from '../components/VehicleRentalModal';
 import SimPurchaseModal from '../components/SimPurchaseModal';
+import JobApplicationModal from '../components/JobApplicationModal';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_CONFIG = {
@@ -43,6 +44,7 @@ const formatPrice = (price, serviceType) => {
   if (serviceType === 'house') return `${formatted} / tháng`;
   if (serviceType === 'vehicle') return `${formatted} / ngày`;
   if (serviceType === 'sim') return `${formatted} / gói`;
+  if (serviceType === 'job') return `${formatted} / tháng`;
   return formatted;
 };
 
@@ -67,6 +69,7 @@ export default function ServiceDetailPage() {
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
   const [isVehicleRentalOpen, setIsVehicleRentalOpen] = useState(false);
   const [isSimPurchaseOpen, setIsSimPurchaseOpen] = useState(false);
+  const [isJobApplicationOpen, setIsJobApplicationOpen] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
   const [contactPreferredDate, setContactPreferredDate] = useState('');
   const [contactSubmitting, setContactSubmitting] = useState(false);

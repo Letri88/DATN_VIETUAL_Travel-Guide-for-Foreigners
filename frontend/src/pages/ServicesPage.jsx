@@ -74,6 +74,12 @@ export default function ServicesPage() {
   const voiceCallFilter = searchParams.get('voice_call') === 'true';
   const hotspotSharingFilter = searchParams.get('hotspot_sharing') === 'true';
 
+  // Bo loc Chuyen sau cho Viec lam Expat (Job - Chuc nang #12)
+  const jobType = searchParams.get('job_type') || '';
+  const workPermitFilter = searchParams.get('work_permit') === 'true';
+  const jobLanguage = searchParams.get('job_language') || '';
+  const experienceLevel = searchParams.get('experience_level') || '';
+
   const ordering = searchParams.get('sort') || '-created_at';
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
@@ -253,6 +259,22 @@ export default function ServicesPage() {
           }
         }
 
+        // Lọc chuyên biệt cho Việc làm Expat (Chức năng #12)
+        if (activeType === 'job' || activeType === 'all') {
+          if (jobType) {
+            params.job_type = jobType;
+          }
+          if (workPermitFilter) {
+            params.work_permit = 'true';
+          }
+          if (jobLanguage) {
+            params.job_language = jobLanguage;
+          }
+          if (experienceLevel) {
+            params.experience_level = experienceLevel;
+          }
+        }
+
         const res = await getPublicServices(params);
         if (isMounted) {
           setServices(res.results || []);
@@ -296,6 +318,10 @@ export default function ServicesPage() {
     simDuration,
     voiceCallFilter,
     hotspotSharingFilter,
+    jobType,
+    workPermitFilter,
+    jobLanguage,
+    experienceLevel,
     ordering,
     currentPage
   ]);
@@ -804,6 +830,80 @@ export default function ServicesPage() {
               </>
             )}
 
+            {/* Lọc chuyên biệt cho Việc làm & Tuyển dụng Expat */}
+            {activeType === 'job' && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={jobType}
+                    onChange={(e) => updateParams({ job_type: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: jobType ? '#fef3c7' : '#f8fafc',
+                      color: jobType ? '#92400e' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: jobType ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi hình thức làm việc</option>
+                    <option value="full_time">Toàn thời gian (Full-time)</option>
+                    <option value="part_time">Bán thời gian (Part-time)</option>
+                    <option value="remote">Làm từ xa (Remote / Hybrid)</option>
+                    <option value="contract">Hợp đồng (Contract / Project)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={experienceLevel}
+                    onChange={(e) => updateParams({ experience_level: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: experienceLevel ? '#fef3c7' : '#f8fafc',
+                      color: experienceLevel ? '#92400e' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: experienceLevel ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi cấp bậc kinh nghiệm</option>
+                    <option value="1">1 - 2 năm kinh nghiệm</option>
+                    <option value="3">3 - 5 năm kinh nghiệm</option>
+                    <option value="senior">Senior / Trưởng nhóm</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={jobLanguage}
+                    onChange={(e) => updateParams({ job_language: e.target.value, page: 1 })}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: jobLanguage ? '#fef3c7' : '#f8fafc',
+                      color: jobLanguage ? '#92400e' : '#334155',
+                      fontSize: '13.5px',
+                      fontWeight: jobLanguage ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="">Mọi yêu cầu ngôn ngữ</option>
+                    <option value="native">Tiếng Anh bản xứ (Native English)</option>
+                    <option value="fluent">Tiếng Anh lưu loát (Fluent English)</option>
+                  </select>
+                </div>
+              </>
+            )}
+
             {/* Sap xep */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Filter size={16} color="#64748b" />
@@ -852,6 +952,10 @@ export default function ServicesPage() {
               simDuration ||
               voiceCallFilter ||
               hotspotSharingFilter ||
+              jobType ||
+              workPermitFilter ||
+              jobLanguage ||
+              experienceLevel ||
               ordering !== '-created_at') && (
               <button
                 type="button"
@@ -1024,6 +1128,55 @@ export default function ServicesPage() {
                     checked={chip.active}
                     readOnly
                     style={{ accentColor: '#059669', cursor: 'pointer', margin: 0 }}
+                  />
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* THANH BỘ LỌC TIỆN ÍCH DÀNH RIÊNG CHO VIỆC LÀM (🛂 Bảo lãnh Work Permit & TRC) */}
+          {activeType === 'job' && (
+            <div style={{
+              width: '100%',
+              paddingTop: '12px',
+              borderTop: '1px dashed #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}>
+              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569', marginRight: '4px' }}>
+                Đặc quyền Expat:
+              </span>
+
+              {[
+                { key: 'work_permit', active: workPermitFilter, label: '🛂 Có bảo lãnh Work Permit & TRC' }
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateParams({ [chip.key]: chip.active ? '' : 'true', page: 1 })}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: chip.active ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                    backgroundColor: chip.active ? '#fef3c7' : '#f8fafc',
+                    color: chip.active ? '#92400e' : '#475569',
+                    fontSize: '13px',
+                    fontWeight: chip.active ? '700' : '600',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={chip.active}
+                    readOnly
+                    style={{ accentColor: '#d97706', cursor: 'pointer', margin: 0 }}
                   />
                   <span>{chip.label}</span>
                 </button>
@@ -1466,17 +1619,56 @@ export default function ServicesPage() {
                       )}
 
                       {svc.service_type === 'job' && (
-                        <p style={{
-                          margin: 0,
-                          fontSize: '12px',
-                          color: '#64748b',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 1,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden'
-                        }}>
-                          {svc.description || 'Dịch vụ uy tín chất lượng cao'}
-                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                            <span style={{ fontWeight: '700', color: '#0f172a' }}>
+                              💼 {svc.extra_attributes?.job_position || svc.title}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
+                            {svc.extra_attributes?.work_permit_sponsorship && (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '2px 8px',
+                                borderRadius: '6px',
+                                backgroundColor: '#ecfdf5',
+                                color: '#059669',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                🛂 Bảo lãnh Work Permit & TRC
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.job_type && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#fef3c7',
+                                color: '#92400e',
+                                fontSize: '11px',
+                                fontWeight: '700'
+                              }}>
+                                {svc.extra_attributes.job_type === 'remote' ? '🏠 Làm từ xa (Remote)' : (svc.extra_attributes.job_type === 'part_time' ? '⏱ Bán thời gian' : '🏢 Toàn thời gian')}
+                              </span>
+                            )}
+
+                            {svc.extra_attributes?.language_required && (
+                              <span style={{
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#eff6ff',
+                                color: '#1e40af',
+                                fontSize: '11px',
+                                fontWeight: '600'
+                              }}>
+                                🗣 {svc.extra_attributes.language_required.split('/')[0].trim()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
 
