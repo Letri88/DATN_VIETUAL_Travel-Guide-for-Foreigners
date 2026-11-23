@@ -671,6 +671,34 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         >
                           <Eye size={13} /> Chi tiết Bill
                         </button>
+
+                        {/* Nút chỉ đường đón khách / giao xe tận nơi cho Nhà cung cấp */}
+                        {(isConfirmed || isCompleted) && (
+                          <button
+                            onClick={() => {
+                              // Địa chỉ cần tới đón khách / giao xe
+                              const targetAddr = booking.pickup_location || booking.delivery_address || booking.user_address || booking.unlocked_address || booking.tour_region_name || 'Việt Nam';
+                              window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(targetAddr)}`, '_blank', 'noopener,noreferrer');
+                            }}
+                            style={{
+                              marginLeft: '6px',
+                              padding: '6px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid #bfdbfe',
+                              backgroundColor: '#eff6ff',
+                              color: '#1d4ed8',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '0.78rem',
+                              fontWeight: 700
+                            }}
+                            title="Chỉ đường Google Maps tới địa chỉ đón khách hoặc giao xe tận nơi"
+                          >
+                            <MapPin size={13} color="#2563eb" /> Chỉ đường đón/giao
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

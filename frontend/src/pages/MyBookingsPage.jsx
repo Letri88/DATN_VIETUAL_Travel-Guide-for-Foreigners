@@ -690,6 +690,32 @@ export default function MyBookingsPage() {
                               <Receipt size={14} /> Xem Bill
                             </button>
 
+                            {/* Nút chỉ đường Google Maps khi đơn đã thanh toán thành công */}
+                            {isConfirmed && (
+                              <button
+                                onClick={() => {
+                                  const targetLoc = booking.unlocked_address || booking.meeting_point || booking.tour_meeting_point || booking.address || booking.tour_region_name || 'Việt Nam';
+                                  window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(targetLoc)}`, '_blank', 'noopener,noreferrer');
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '7px 12px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #bfdbfe',
+                                  backgroundColor: '#eff6ff',
+                                  color: '#1d4ed8',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                                title="Mở bản đồ Google Maps chỉ đường tới điểm hẹn/cơ sở"
+                              >
+                                <MapPin size={14} color="#2563eb" /> Chỉ đường Maps
+                              </button>
+                            )}
+
                             {isAwaiting && (
                               <>
                                 <button
