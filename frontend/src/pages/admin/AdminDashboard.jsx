@@ -39,16 +39,19 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('moderation');
 
   // ==========================================
-  // TAB 1: XÁC MINH HỒ SƠ PROVIDER (STATE)
+  // TAB 1: XÁC MINH & QUẢN LÝ HỒ SƠ PROVIDER (STATE)
   // ==========================================
   const [verifications, setVerifications] = useState([]);
   const [loadingVerifications, setLoadingVerifications] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [providerStatusFilter, setProviderStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
+  const [providerSearch, setProviderSearch] = useState('');
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedProviderId, setSelectedProviderId] = useState(null);
   const [rejectingCategory, setRejectingCategory] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [licensePreviewDoc, setLicensePreviewDoc] = useState(null); // Modal xem Giấy phép kinh doanh phóng to
 
   // ==========================================
   // TAB 2: KIỂM DUYỆT DỊCH VỤ (CHỨC NĂNG #23) (STATE)
@@ -111,7 +114,16 @@ export default function AdminDashboard() {
     if (activeTab === 'verifications') {
       fetchVerifications();
     }
-  }, [activeTab, selectedCategory]);
+  }, [activeTab, selectedCategory, providerStatusFilter]);
+
+  // Debounce search cho Tab 1 Provider
+  useEffect(() => {
+    if (activeTab !== 'verifications') return;
+    const timer = setTimeout(() => {
+      fetchVerifications();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [providerSearch]);
 
   // Tab 2 Fetching on filter changes
   useEffect(() => {
@@ -135,14 +147,17 @@ export default function AdminDashboard() {
   const fetchVerifications = async () => {
     try {
       setLoadingVerifications(true);
-      const url = selectedCategory 
-        ? `/api/admin/provider-verifications/?category=${selectedCategory}`
-        : '/api/admin/provider-verifications/';
+      const params = new URLSearchParams();
+      if (selectedCategory) params.append('category', selectedCategory);
+      if (providerStatusFilter) params.append('status', providerStatusFilter);
+      if (providerSearch.trim()) params.append('search', providerSearch.trim());
+
+      const url = `/api/admin/provider-verifications/?${params.toString()}`;
       const res = await apiClient.get(url);
       setVerifications(res.data);
     } catch (err) {
       console.error('Fetch error:', err);
-      toast.error('Không thể tải danh sách yêu cầu xác minh.');
+      toast.error('Không thể tải danh sách hồ sơ Nhà cung cấp.');
     } finally {
       setLoadingVerifications(false);
     }
@@ -975,12 +990,12 @@ export default function AdminDashboard() {
             display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)'
           }}>
             {/* List Header & Filters */}
-            <div style={{ padding: '20px', borderBottom: '1px solid #f1f5f9', backgroundColor: '#fafafa' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#fafafa', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>Hồ sơ chờ phê duyệt</h2>
-                  <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                    {verifications.length} yêu cầu đang chờ xử lý
+                  <h2 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>Nhà cung cấp dịch vụ</h2>
+                  <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
+                    {verifications.length} hồ sơ đối tác trên Sàn
                   </p>
                 </div>
                 <button 
@@ -995,15 +1010,77 @@ export default function AdminDashboard() {
                 </button>
               </div>
 
+              {/* Ô tìm kiếm Provider tức thì */}
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  placeholder="Tìm theo tên đối tác, email, sđt..."
+                  value={providerSearch}
+                  onChange={(e) => setProviderSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '7px 28px 7px 30px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.8rem',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                {providerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setProviderSearch('')}
+                    style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              {/* Status Filter Tabs: Tất cả | Chờ duyệt | Đã duyệt | Bị từ chối */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
+                {[
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'pending', label: 'Chờ duyệt' },
+                  { id: 'approved', label: 'Đã duyệt' },
+                  { id: 'rejected', label: 'Từ chối' }
+                ].map(st => {
+                  const isActive = providerStatusFilter === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setProviderStatusFilter(st.id)}
+                      style={{
+                        padding: '5px 2px',
+                        border: 'none',
+                        borderRadius: '6px',
+                        backgroundColor: isActive ? '#ffffff' : 'transparent',
+                        color: isActive ? '#0284c7' : '#64748b',
+                        fontSize: '0.73rem',
+                        fontWeight: isActive ? '800' : '600',
+                        cursor: 'pointer',
+                        boxShadow: isActive ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                        textAlign: 'center'
+                      }}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Category Filter */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Filter size={16} style={{ color: '#64748b' }} />
+                <Filter size={15} style={{ color: '#64748b' }} />
                 <select 
                   value={selectedCategory} 
                   onChange={(e) => setSelectedCategory(e.target.value)}
                   style={{ 
-                    flex: 1, padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', 
-                    fontSize: '0.85rem', color: '#334155', backgroundColor: '#fff', outline: 'none' 
+                    flex: 1, padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', 
+                    fontSize: '0.8rem', color: '#334155', backgroundColor: '#fff', outline: 'none' 
                   }}
                 >
                   <option value="">Tất cả danh mục dịch vụ</option>
@@ -1101,34 +1178,114 @@ export default function AdminDashboard() {
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: '1px solid #f1f5f9', paddingTop: '16px' }}>
                     <div>
-                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Thông tin ngân hàng</label>
-                      <div style={{ marginTop: '4px', fontSize: '0.9rem', color: '#1e293b' }}>
-                        {selectedProvider.provider_info.bank_code ? (
-                          <>
-                            <strong>{selectedProvider.provider_info.bank_code}</strong>: {selectedProvider.provider_info.bank_account_no}
-                            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>Chủ TK: {selectedProvider.provider_info.bank_account_holder}</div>
-                          </>
-                        ) : 'Chưa liên kết ngân hàng'}
+                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Thông tin liên hệ & Tài khoản</label>
+                      <div style={{ marginTop: '4px', fontSize: '0.88rem', color: '#1e293b', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <div>✉️ Email: <strong>{selectedProvider.provider_info.email || 'Chưa cập nhật'}</strong></div>
+                        <div>📞 SĐT: <strong>{selectedProvider.provider_info.phone || 'Chưa cập nhật'}</strong></div>
+                        <div style={{ marginTop: '4px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
+                          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Ngân hàng thụ hưởng:</span>
+                          {selectedProvider.provider_info.bank_code ? (
+                            <div style={{ fontSize: '0.85rem' }}>
+                              <strong>{selectedProvider.provider_info.bank_code}</strong>: {selectedProvider.provider_info.bank_account_no}
+                              <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Chủ TK: {selectedProvider.provider_info.bank_account_holder}</div>
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: '0.8rem', color: '#dc2626' }}>Chưa liên kết ngân hàng</div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
                     <div>
-                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Giấy phép kinh doanh</label>
-                      <div style={{ marginTop: '4px' }}>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' }}>Giấy phép kinh doanh / Tài liệu xác minh</label>
+                      <div style={{ marginTop: '6px' }}>
                         {selectedProvider.provider_info.verification_document ? (
-                          <a 
-                            href={selectedProvider.provider_info.verification_document} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            style={{ 
-                              display: 'inline-flex', alignItems: 'center', gap: '6px', 
-                              color: '#2563eb', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' 
-                            }}
-                          >
-                            <ExternalLink size={14} /> Xem tài liệu xác minh
-                          </a>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <div 
+                              onClick={() => setLicensePreviewDoc(selectedProvider.provider_info.verification_document)}
+                              style={{
+                                border: '1.5px solid #bfdbfe',
+                                borderRadius: '10px',
+                                padding: '10px',
+                                backgroundColor: '#eff6ff',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                transition: 'all 0.15s ease'
+                              }}
+                              title="Bấm để phóng to xem chi tiết Giấy phép kinh doanh"
+                            >
+                              <div style={{
+                                width: '42px',
+                                height: '42px',
+                                borderRadius: '8px',
+                                backgroundColor: '#2563eb',
+                                color: '#ffffff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}>
+                                <FileText size={22} />
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1d4ed8' }}>
+                                  Giấy phép kinh doanh.pdf/img
+                                </div>
+                                <span style={{ fontSize: '0.74rem', color: '#2563eb' }}>
+                                  🔍 Nhấp để xem phóng to
+                                </span>
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <button
+                                type="button"
+                                onClick={() => setLicensePreviewDoc(selectedProvider.provider_info.verification_document)}
+                                style={{
+                                  flex: 1,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '5px',
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#2563eb',
+                                  color: '#ffffff',
+                                  border: 'none',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <Eye size={13} /> Xem phóng to
+                              </button>
+                              <a 
+                                href={selectedProvider.provider_info.verification_document} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                style={{ 
+                                  display: 'inline-flex', 
+                                  alignItems: 'center', 
+                                  gap: '4px', 
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #cbd5e1',
+                                  backgroundColor: '#ffffff',
+                                  color: '#334155', 
+                                  fontSize: '0.78rem', 
+                                  fontWeight: 600, 
+                                  textDecoration: 'none' 
+                                }}
+                              >
+                                <ExternalLink size={13} /> Mở tab mới
+                              </a>
+                            </div>
+                          </div>
                         ) : (
-                          <span style={{ fontSize: '0.85rem', color: '#ef4444' }}>Chưa đính kèm tài liệu</span>
+                          <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: '0.82rem' }}>
+                            ⚠️ Đối tác chưa đính kèm tệp Giấy phép kinh doanh hoặc Giấy tờ pháp lý.
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1291,6 +1448,140 @@ export default function AdminDashboard() {
         onReject={handleRejectServiceAction}
         actionLoading={actionLoading}
       />
+
+      {/* MODAL PHÓNG TO XEM GIẤY PHÉP KINH DOANH CỦA NHÀ CUNG CẤP */}
+      {licensePreviewDoc && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.85)',
+          backdropFilter: 'blur(5px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '900px',
+            maxHeight: '92vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)'
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: '16px 24px',
+              backgroundColor: '#0f172a',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottom: '1px solid #1e293b'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileText size={20} color="#38bdf8" />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
+                    Hồ sơ Giấy phép kinh doanh & Giấy tờ pháp lý
+                  </h3>
+                  <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                    {selectedProvider?.provider_info?.business_name || 'Nhà cung cấp'}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <a
+                  href={licensePreviewDoc}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    backgroundColor: '#1e293b',
+                    color: '#f8fafc',
+                    fontSize: '0.8rem',
+                    textDecoration: 'none',
+                    border: '1px solid #334155',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <ExternalLink size={13} /> Mở tab riêng
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLicensePreviewDoc(null)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                    padding: '6px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    borderRadius: '6px'
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body: Hiển thị ảnh hoặc iframe PDF */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '20px', backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '400px' }}>
+              {licensePreviewDoc.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={licensePreviewDoc}
+                  title="Business License PDF"
+                  style={{ width: '100%', height: '70vh', border: 'none', borderRadius: '8px', backgroundColor: '#fff' }}
+                />
+              ) : (
+                <img
+                  src={licensePreviewDoc}
+                  alt="Business License"
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '75vh',
+                    objectFit: 'contain',
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{ padding: '12px 24px', backgroundColor: '#ffffff', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setLicensePreviewDoc(null)}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

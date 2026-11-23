@@ -10,12 +10,16 @@ from apps.services.models import (
 
 class ProviderProfileAdminSerializer(serializers.ModelSerializer):
     verification_document_url = serializers.SerializerMethodField()
+    email = serializers.CharField(source='user.email', read_only=True, default='')
+    phone = serializers.CharField(source='user.phone', read_only=True, default='')
 
     class Meta:
         model = ProviderProfile
         fields = [
             'id', 
             'business_name', 
+            'email',
+            'phone',
             'verification_document', 
             'verification_document_url', 
             'bank_code', 
