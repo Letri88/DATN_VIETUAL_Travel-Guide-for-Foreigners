@@ -1453,6 +1453,70 @@ export default function ServiceDetailPage() {
                     🛡 <strong>Bảo vệ hoàn tiền 100%:</strong> Giữ tiền qua Escrow, hoàn 100% nếu thiết bị không tương thích hoặc SIM không nhận sóng.
                   </div>
                 </div>
+              ) : service.service_type === 'job' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* Nút 1: Ứng tuyển ngay (Nộp CV trực tiếp) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsJobApplicationOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '14px',
+                      backgroundColor: '#d97706',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      fontSize: '15px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      boxShadow: '0 4px 14px rgba(217, 119, 6, 0.35)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Briefcase size={18} /> Ứng tuyển ngay (Nộp CV)
+                  </button>
+
+                  {/* Nút 2: Hỏi Nhà tuyển dụng / Liên hệ HR */}
+                  <button
+                    type="button"
+                    onClick={() => setIsContactModalOpen(true)}
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      border: '1.5px solid #cbd5e1',
+                      borderRadius: '10px',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <MessageSquare size={16} color="#d97706" /> Trao đổi với Nhà tuyển dụng
+                  </button>
+
+                  <div style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fef3c7',
+                    border: '1px solid #fde68a',
+                    fontSize: '11.5px',
+                    color: '#92400e',
+                    textAlign: 'center',
+                    lineHeight: 1.4
+                  }}>
+                    💼 <strong>Hồ sơ bảo mật:</strong> CV và thư giới thiệu được chuyển thẳng tới Bộ phận Tuyển dụng (HR).
+                  </div>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -1894,6 +1958,16 @@ export default function ServiceDetailPage() {
           }}
           onSuccess={() => {
             // Callback khi thanh toan vi thanh cong
+          }}
+        />
+
+        {/* MODAL ỨNG TUYỂN VIỆC LÀM & TẢI CV TRỰC TIẾP (JOB APPLICATION) */}
+        <JobApplicationModal
+          isOpen={isJobApplicationOpen}
+          onClose={() => setIsJobApplicationOpen(false)}
+          service={service}
+          onSuccess={() => {
+            toast.success('Hồ sơ ứng tuyển của bạn đã được chuyển tới Nhà tuyển dụng.');
           }}
         />
 

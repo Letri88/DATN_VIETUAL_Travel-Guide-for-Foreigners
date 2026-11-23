@@ -513,6 +513,38 @@ export default function ProviderContactManagement({ hasHouse = true, hasTour = f
                       }}>
                         &ldquo;{req.message || 'Khách không để lại lời nhắn thêm.'}&rdquo;
                       </div>
+
+                      {/* Trích xuất liên kết CV trực tiếp nếu có trong hồ sơ ứng tuyển */}
+                      {(() => {
+                        const msg = req.message || '';
+                        const cvMatch = msg.match(/(https?:\/\/[^\s]+|(?:\/media\/cvs\/[^\s]+))/i);
+                        if (!cvMatch) return null;
+                        const fileLink = cvMatch[1];
+                        return (
+                          <div style={{ marginTop: '8px' }}>
+                            <a
+                              href={fileLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '6px 14px',
+                                borderRadius: '6px',
+                                backgroundColor: '#2563eb',
+                                color: '#ffffff',
+                                fontSize: '12px',
+                                fontWeight: '700',
+                                textDecoration: 'none',
+                                boxShadow: '0 2px 4px rgba(37, 99, 235, 0.2)'
+                              }}
+                            >
+                              <ExternalLink size={13} /> 📥 Xem / Tải Tệp CV Ứng Viên ↗
+                            </a>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Ghi chú phản hồi của chủ nhà nếu có */}
