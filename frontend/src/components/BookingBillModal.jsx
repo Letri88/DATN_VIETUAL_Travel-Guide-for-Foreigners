@@ -327,6 +327,73 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 {booking.unlocked_provider_email && (
                   <div style={{ marginTop: '2px' }}>✉️ <strong>Email Đối tác:</strong> {booking.unlocked_provider_email}</div>
                 )}
+                {/* Nút Google Maps chỉ đường thông minh tới điểm bàn giao */}
+                <div style={{ marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const addr = booking.unlocked_address || booking.tour_region_name || 'Việt Nam';
+                      window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`, '_blank', 'noopener,noreferrer');
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 12px',
+                      borderRadius: '6px',
+                      backgroundColor: isVehicleRental ? '#ea580c' : '#059669',
+                      color: '#ffffff',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      border: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <MapPin size={13} /> Mở Google Maps chỉ đường tới đây
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Khung Google Maps chỉ đường cho Tour đã thanh toán */}
+            {!isHouseDeposit && !isVehicleRental && !isSimPurchase && isConfirmed && (
+              <div style={{
+                marginTop: '14px',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '0.8rem',
+                color: '#1e40af'
+              }}>
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
+                  <MapPin size={13} color="#2563eb" /> Điểm tập kết & Khởi hành Tour:
+                </div>
+                <div>📍 <strong>Điểm đón:</strong> {booking.meeting_point || booking.tour_meeting_point || `Điểm tập kết tại ${booking.tour_region_name}`}</div>
+                <div style={{ marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const addr = booking.meeting_point || booking.tour_meeting_point || booking.tour_region_name || 'Việt Nam';
+                      window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`, '_blank', 'noopener,noreferrer');
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 12px',
+                      borderRadius: '6px',
+                      backgroundColor: '#2563eb',
+                      color: '#ffffff',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      border: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <MapPin size={13} /> Chỉ đường Google Maps tới Điểm tập kết
+                  </button>
+                </div>
               </div>
             )}
 

@@ -1,12 +1,32 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, ShieldCheck, CreditCard, Wallet, 
-  AlertCircle, RefreshCw, Lock, Smartphone, Wifi, QrCode, MapPin, Check, Calendar, Info, PhoneCall
+  AlertCircle, RefreshCw, Lock, Smartphone, Wifi, QrCode, MapPin, Check, Calendar, Info, PhoneCall,
+  User, Mail, Phone, Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createBooking, createSimPurchaseWithWallet } from '../api/bookings';
 import { getMyWalletBalance } from '../api/wallet';
 import { useAuth } from '../context/AuthContext';
+
+// Các tùy chọn số ngày sử dụng phổ biến cho khách du lịch / công tác
+const DURATION_OPTIONS = [
+  { days: 3, label: '3 Ngày' },
+  { days: 5, label: '5 Ngày', popular: true },
+  { days: 7, label: '7 Ngày' },
+  { days: 10, label: '10 Ngày' },
+  { days: 15, label: '15 Ngày' },
+  { days: 30, label: '30 Ngày' }
+];
+
+// Các mức dung lượng Data
+const DATA_PLAN_OPTIONS = [
+  { id: '1gb', label: '1 GB / ngày', sub: 'Tốc độ cao 4G', pricePerDay: 25000 },
+  { id: '2gb', label: '2 GB / ngày', sub: 'Khuyên dùng (Tối ưu)', pricePerDay: 35000, recommended: true },
+  { id: '3gb', label: '3 GB / ngày', sub: 'Lướt web & Xem video', pricePerDay: 48000 },
+  { id: '5gb', label: '5 GB / ngày', sub: 'Làm việc & Họp online', pricePerDay: 65000 },
+  { id: 'unlimited', label: 'Không giới hạn Data', sub: 'Max Speed 4G/5G', pricePerDay: 85000 }
+];
 
 export default function SimPurchaseModal({ 
   isOpen, 
@@ -23,13 +43,20 @@ export default function SimPurchaseModal({
   const extra = service?.extra_attributes || {};
   const isEsim = (extra.sim_type === 'esim') || (service?.title?.toLowerCase()?.includes('esim'));
   const telco = extra.telco || 'Viettel';
-  const dataPlan = extra.data_plan || 'Tốc độ cao';
-  const validityDays = extra.validity_days || 15;
-  const unitPrice = Number(service?.price || 0);
+  const defaultDays = Number(extra.validity_days) || 5;
 
-  const [activationDate, setActivationDate] = useState(initialDate || '');
+  // State cấu hình gói SIM
+  const [selectedDays, setSelectedDays] = useState(defaultDays);
+  const [selectedDataPlan, setSelectedDataPlan] = useState('2gb');
   const [quantity, setQuantity] = useState(1);
-  const [receiveEmail, setReceiveEmail] = useState('');
+  const [activationDate, setActivationDate] = useState(initialDate || '');
+
+  // State thông tin khách hàng (Tự động điền từ thông tin đăng nhập)
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+
+  // Phương thức nhận & thanh toán
   const [deliveryMethod, setDeliveryMethod] = useState(isEsim ? 'email_qr' : 'airport_pickup');
   const [selectedAirportCounter, setSelectedAirportCounter] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
@@ -47,8 +74,16 @@ export default function SimPurchaseModal({
         const today = new Date().toISOString().split('T')[0];
         setActivationDate(today);
       }
+      setSelectedDays(DURATION_OPTIONS.some(d => d.days === defaultDays) ? defaultDays : 5);
+      setSelectedDataPlan('2gb');
       setQuantity(1);
-      setReceiveEmail(user?.email || '');
+
+      // Tự động điền thông tin đăng nhập của khách hàng
+      const profile = user?.foreigner_profile;
+      setCustomerName(profile?.full_name || user?.username || '');
+      setCustomerEmail(user?.email || '');
+      setCustomerPhone(profile?.phone_number || user?.phone || '');
+
       setDeliveryMethod(isEsim ? 'email_qr' : 'airport_pickup');
       if (extra.airport_counters && extra.airport_counters.length > 0) {
         setSelectedAirportCounter(extra.airport_counters[0]);
@@ -57,7 +92,7 @@ export default function SimPurchaseModal({
       }
       setShippingAddress('');
     }
-  }, [isOpen, initialDate, isEsim, user, extra.airport_counters]);
+  }, [isOpen, initialDate, isEsim, user, defaultDays, extra.airport_counters]);
 
   useEffect(() => {
     if (isOpen && isAuthenticated) {
@@ -79,10 +114,17 @@ export default function SimPurchaseModal({
 
   if (!isOpen || !service) return null;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Tính toán mức giá tự động theo số ngày & gói data đã chọn
+  const currentPlan = DATA_PLAN_OPTIONS.find(p => p.id === selectedDataPlan) || DATA_PLAN_OPTIONS[1];
   const safeQty = Math.max(1, parseInt(quantity, 10) || 1);
-  const totalAmount = unitPrice * safeQty;
+  const safeDays = Math.max(1, parseInt(selectedDays, 10) || 5);
+
+  // Đơn giá 1 SIM tính theo công thức: Giá ngày * Số ngày (Chiết khấu giảm dần theo số ngày)
+  const discountFactor = safeDays >= 30 ? 0.75 : safeDays >= 15 ? 0.82 : safeDays >= 10 ? 0.88 : safeDays >= 7 ? 0.92 : 1.0;
+  const singleSimPrice = Math.round((currentPlan.pricePerDay * safeDays * discountFactor) / 1000) * 1000;
+  const totalAmount = singleSimPrice * safeQty;
   const isWalletSufficient = walletBalance >= totalAmount;
+  const todayStr = new Date().toISOString().split('T')[0];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -91,13 +133,18 @@ export default function SimPurchaseModal({
       return;
     }
 
-    if (!activationDate) {
-      toast.error('Vui lòng chọn ngày kích hoạt hoặc ngày nhận SIM.');
+    if (!customerName.trim()) {
+      toast.error('Vui lòng nhập họ và tên người nhận SIM / eSIM.');
       return;
     }
 
-    if (isEsim && !receiveEmail.trim()) {
-      toast.error('Vui lòng nhập Email để nhận mã QR kích hoạt eSIM.');
+    if (!customerEmail.trim()) {
+      toast.error('Vui lòng nhập Email để nhận thông tin kích hoạt và hóa đơn.');
+      return;
+    }
+
+    if (!activationDate) {
+      toast.error('Vui lòng chọn ngày kích hoạt hoặc ngày nhận SIM.');
       return;
     }
 
@@ -108,14 +155,20 @@ export default function SimPurchaseModal({
 
     setSubmitting(true);
     try {
-      let deliveryNote = '';
-      if (isEsim) {
-        deliveryNote = `eSIM Kỹ thuật số - Gửi mã QR qua Email: ${receiveEmail.trim()}`;
-      } else if (deliveryMethod === 'airport_pickup') {
-        deliveryNote = `SIM Vật lý - Nhận tại: ${selectedAirportCounter}`;
-      } else {
-        deliveryNote = `SIM Vật lý - Giao tận nơi: ${shippingAddress.trim()}`;
-      }
+      const deliveryDetail = isEsim
+        ? `eSIM Kỹ thuật số - Gửi mã QR qua Email: ${customerEmail.trim()}`
+        : deliveryMethod === 'airport_pickup'
+        ? `SIM Vật lý - Nhận tại Quầy sân bay: ${selectedAirportCounter}`
+        : `SIM Vật lý - Giao tận nơi: ${shippingAddress.trim()}`;
+
+      const packageDetail = [
+        `[ĐƠN ĐĂNG KÝ GÓI CƯỚC SIM 4G DU LỊCH]`,
+        `• Khách hàng: ${customerName.trim()} | SĐT: ${customerPhone.trim() || 'Chưa cung cấp'} | Email: ${customerEmail.trim()}`,
+        `• Gói cước: ${safeDays} Ngày - Mức Data: ${currentPlan.label}`,
+        `• Số lượng: ${safeQty} SIM (Đơn giá gói: ${singleSimPrice.toLocaleString('vi-VN')} ₫/SIM)`,
+        `• Ngày kích hoạt: ${activationDate}`,
+        `• Hình thức nhận: ${deliveryDetail}`
+      ].join('\n');
 
       const payload = {
         service_id: service.id,
@@ -123,7 +176,7 @@ export default function SimPurchaseModal({
         move_in_date: activationDate,
         quantity: safeQty,
         contact_request_id: contactRequestId,
-        special_requests: deliveryNote
+        special_requests: packageDetail
       };
 
       if (paymentMethod === 'wallet') {
@@ -157,7 +210,7 @@ export default function SimPurchaseModal({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header Modal */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50">
           <div className="flex items-center gap-3">
@@ -166,12 +219,12 @@ export default function SimPurchaseModal({
             </div>
             <div>
               <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                {isEsim ? 'Đặt Mua eSIM Du Lịch 4G' : 'Đặt Mua Thẻ SIM Du Lịch 4G'}
+                {isEsim ? 'Đăng Ký eSIM Du Lịch 4G' : 'Đăng Ký Thẻ SIM Du Lịch 4G'}
                 <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
                   {isEsim ? 'Kỹ thuật số (QR)' : 'Thẻ vật lý'}
                 </span>
               </h3>
-              <p className="text-xs text-gray-500 line-clamp-1">{service.title}</p>
+              <p className="text-xs text-gray-500 line-clamp-1">{service.title} • Nhà mạng {telco}</p>
             </div>
           </div>
           <button 
@@ -184,33 +237,93 @@ export default function SimPurchaseModal({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-5 flex-1">
-          {/* Thông tin gói cước */}
-          <div className="p-4 bg-gradient-to-br from-gray-50 to-emerald-50/30 rounded-xl border border-gray-200/80">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Gói cước đã chọn</span>
-                <h4 className="font-semibold text-gray-900 text-base mt-0.5">{service.title}</h4>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-xs font-medium text-gray-700 rounded-lg shadow-sm">
-                    <Wifi className="w-3.5 h-3.5 text-emerald-600" /> Nhà mạng: <b className="capitalize">{telco}</b>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-xs font-medium text-gray-700 rounded-lg shadow-sm">
-                    <Wifi className="w-3.5 h-3.5 text-blue-600" /> Data: <b className="text-blue-700">{dataPlan}</b>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-xs font-medium text-gray-700 rounded-lg shadow-sm">
-                    <Calendar className="w-3.5 h-3.5 text-purple-600" /> Thời hạn: <b>{validityDays} ngày</b>
-                  </span>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="text-xs text-gray-400 block">Đơn giá</span>
-                <span className="text-lg font-bold text-emerald-600">{unitPrice.toLocaleString('vi-VN')} ₫</span>
-                <span className="text-xs text-gray-400 block">/ SIM</span>
-              </div>
+          {/* BƯỚC 1: CHỌN SỐ NGÀY SỬ DỤNG */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-emerald-600" /> 1. Chọn thời gian sử dụng (Số ngày) *
+              </label>
+              <span className="text-xs text-emerald-700 font-bold">{selectedDays} Ngày</span>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {DURATION_OPTIONS.map(opt => {
+                const isSelected = selectedDays === opt.days;
+                return (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => setSelectedDays(opt.days)}
+                    className={`relative py-2.5 px-2 rounded-xl border text-center transition-all ${
+                      isSelected
+                        ? 'border-emerald-600 bg-emerald-600 text-white shadow-md font-bold'
+                        : 'border-gray-200 hover:border-emerald-400 bg-white text-gray-700 font-semibold text-xs'
+                    }`}
+                  >
+                    {opt.popular && !isSelected && (
+                      <span className="absolute -top-1.5 right-1 px-1 py-0.2 bg-amber-500 text-white rounded text-[8px] font-extrabold uppercase">
+                        Hot
+                      </span>
+                    )}
+                    <div className="text-xs">{opt.label}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Chọn số lượng & Ngày kích hoạt */}
+          {/* BƯỚC 2: CHỌN MỨC DUNG LƯỢNG DATA */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Wifi className="w-3.5 h-3.5 text-blue-600" /> 2. Chọn mức dung lượng Data 4G tốc độ cao *
+              </label>
+              <span className="text-xs text-blue-700 font-bold">{currentPlan.label}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {DATA_PLAN_OPTIONS.map(plan => {
+                const isSelected = selectedDataPlan === plan.id;
+                return (
+                  <div
+                    key={plan.id}
+                    onClick={() => setSelectedDataPlan(plan.id)}
+                    className={`cursor-pointer p-3 rounded-xl border transition-all flex items-center justify-between ${
+                      isSelected
+                        ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20 shadow-sm'
+                        : 'border-gray-200 hover:border-gray-300 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                        isSelected ? 'border-blue-600 bg-blue-600' : 'border-gray-300'
+                      }`}>
+                        {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                          {plan.label}
+                          {plan.recommended && (
+                            <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded text-[9px] font-bold">
+                              Khuyên dùng
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-gray-500">{plan.sub}</div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-extrabold text-blue-600">
+                        {Math.round((plan.pricePerDay * selectedDays * (selectedDays >= 30 ? 0.75 : selectedDays >= 15 ? 0.82 : 1)) / 1000) * 1000 >= 1000000 
+                          ? `${(Math.round((plan.pricePerDay * selectedDays * (selectedDays >= 30 ? 0.75 : selectedDays >= 15 ? 0.82 : 1)) / 10000) / 100).toFixed(2)} tr ₫`
+                          : `${(Math.round((plan.pricePerDay * selectedDays * (selectedDays >= 30 ? 0.75 : selectedDays >= 15 ? 0.82 : 1)) / 1000)).toLocaleString('vi-VN')}k ₫`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* BƯỚC 3: SỐ LƯỢNG SIM VÀ NGÀY KÍCH HOẠT */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5 flex items-center gap-1">
@@ -256,26 +369,67 @@ export default function SimPurchaseModal({
                   +
                 </button>
               </div>
-              <p className="text-[11px] text-gray-500 mt-1">Có thể mua cho cả nhóm bạn hoặc gia đình.</p>
+              <p className="text-[11px] text-gray-500 mt-1">Đơn giá: {singleSimPrice.toLocaleString('vi-VN')} ₫/gói</p>
+            </div>
+          </div>
+
+          {/* BƯỚC 4: THÔNG TIN KHÁCH HÀNG (TỰ ĐIỀN TỪ TÀI KHOẢN ĐĂNG NHẬP) */}
+          <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-emerald-600" /> 3. Thông tin người nhận SIM (Tự động điền) *
+              </span>
+              <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> Lấy từ tài khoản đăng nhập
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-600 mb-1">Họ và tên *</label>
+                <input
+                  type="text"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="vd: John Doe"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-600 mb-1">Email nhận thông tin *</label>
+                <input
+                  type="email"
+                  required
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="john.doe@gmail.com"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-600 mb-1">SĐT / WhatsApp *</label>
+                <input
+                  type="text"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="+84 901 234 567"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
             </div>
           </div>
 
           {/* Phương thức nhận SIM */}
           {isEsim ? (
-            <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-200/80 space-y-2">
-              <label className="block text-xs font-semibold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                <QrCode className="w-4 h-4 text-emerald-600" /> Email nhận mã QR kích hoạt eSIM *
-              </label>
-              <input 
-                type="email"
-                value={receiveEmail}
-                onChange={(e) => setReceiveEmail(e.target.value)}
-                placeholder="vd: expat.traveler@gmail.com"
-                required
-                className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm"
-              />
-              <p className="text-[11px] text-emerald-700 flex items-center gap-1">
-                <Info className="w-3.5 h-3.5" /> Mã QR và thông số SM-DP+ sẽ mở khóa trực tiếp trên Voucher & gửi về Email này sau khi thanh toán.
+            <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/80">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                <QrCode className="w-4 h-4 text-emerald-600" /> Nhận mã QR cài đặt eSIM qua Email
+              </div>
+              <p className="text-[11px] text-emerald-700 mt-1">
+                Mã QR eSIM và chuỗi kích hoạt SM-DP+ sẽ tự động gửi đến <strong>{customerEmail || 'Email của bạn'}</strong> và mở khóa trực tiếp trên Hóa đơn Voucher sau khi thanh toán.
               </p>
             </div>
           ) : (
@@ -435,19 +589,23 @@ export default function SimPurchaseModal({
             </div>
           </div>
 
-          {/* Tóm tắt thanh toán */}
-          <div className="pt-2 border-t border-gray-200 space-y-2 text-sm">
-            <div className="flex justify-between text-gray-600">
-              <span>Đơn giá gói SIM:</span>
-              <span>{unitPrice.toLocaleString('vi-VN')} ₫</span>
+          {/* Tóm tắt thanh toán tự động */}
+          <div className="pt-2 border-t border-gray-200 space-y-2 text-sm bg-gray-50 p-3 rounded-xl">
+            <div className="flex justify-between text-gray-600 text-xs">
+              <span>Gói cước đã chọn:</span>
+              <span className="font-bold text-gray-800">{safeDays} Ngày • {currentPlan.label}</span>
             </div>
-            <div className="flex justify-between text-gray-600">
+            <div className="flex justify-between text-gray-600 text-xs">
+              <span>Đơn giá gói / SIM:</span>
+              <span>{singleSimPrice.toLocaleString('vi-VN')} ₫</span>
+            </div>
+            <div className="flex justify-between text-gray-600 text-xs">
               <span>Số lượng:</span>
               <span>x {safeQty} SIM</span>
             </div>
-            <div className="flex justify-between text-base font-bold text-gray-900 pt-2 border-t border-dashed border-gray-200">
+            <div className="flex justify-between text-base font-bold text-gray-900 pt-2 border-t border-dashed border-gray-300">
               <span>Tổng thanh toán (Escrow):</span>
-              <span className="text-xl text-emerald-600">{totalAmount.toLocaleString('vi-VN')} ₫</span>
+              <span className="text-xl text-emerald-600 font-extrabold">{totalAmount.toLocaleString('vi-VN')} ₫</span>
             </div>
           </div>
 
@@ -459,27 +617,28 @@ export default function SimPurchaseModal({
               disabled={submitting}
               className="px-5 py-2.5 text-sm font-semibold text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-xl transition-colors"
             >
-              Hủy bỏ
+              Hủy
             </button>
             <button
               type="submit"
               disabled={submitting || (paymentMethod === 'wallet' && !isWalletSufficient)}
-              className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-600/30 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all"
+              className={`px-6 py-2.5 rounded-xl font-bold text-sm text-white flex items-center gap-2 shadow-lg transition-all ${
+                submitting || (paymentMethod === 'wallet' && !isWalletSufficient)
+                  ? 'bg-gray-400 cursor-not-allowed shadow-none'
+                  : 'bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30 active:scale-95'
+              }`}
             >
               {submitting ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  Đang xử lý...
+                  <RefreshCw className="w-4 h-4 animate-spin" /> Đang xử lý...
                 </>
               ) : paymentMethod === 'wallet' ? (
                 <>
-                  <Lock className="w-4 h-4" />
-                  Thanh toán ngay ({totalAmount.toLocaleString('vi-VN')} ₫)
+                  <Wallet className="w-4 h-4" /> Thanh toán 1-Click ({totalAmount.toLocaleString('vi-VN')} ₫)
                 </>
               ) : (
                 <>
-                  <CreditCard className="w-4 h-4" />
-                  Lấy mã VietQR ({totalAmount.toLocaleString('vi-VN')} ₫)
+                  <CreditCard className="w-4 h-4" /> Tiếp tục quét mã VietQR ({totalAmount.toLocaleString('vi-VN')} ₫)
                 </>
               )}
             </button>

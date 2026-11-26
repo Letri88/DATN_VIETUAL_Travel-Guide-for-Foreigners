@@ -16,22 +16,37 @@ from .permissions import IsAdmin
 class ProviderVerificationListView(APIView):
     """
     GET /api/admin/provider-verifications/
-    Lấy danh sách các yêu cầu xác minh ProviderServiceCategory đang ở trạng thái 'pending'.
+    Lấy danh sách các yêu cầu xác minh ProviderServiceCategory.
+    Hỗ trợ query params:
+      - status: 'pending', 'approved', 'rejected', 'all' (mặc định 'all' để xem toàn bộ danh sách đối tác)
+      - category: lọc theo chuyên mục
+      - provider_id: lọc theo id provider
+      - search: tìm kiếm theo tên doanh nghiệp, email, sđt, username
     """
     permission_classes = [IsAdmin]
 
     def get(self, request):
         category = request.query_params.get('category')
         provider_id = request.query_params.get('provider_id')
+        status_filter = request.query_params.get('status', 'all').lower()
+        search_query = request.query_params.get('search', '').strip()
         
-        queryset = ProviderServiceCategory.objects.filter(
-            status=VerificationStatusEnum.PENDING
-        ).select_related('provider').order_by('requested_at')
+        queryset = ProviderServiceCategory.objects.select_related('provider', 'provider__user').order_by('-requested_at')
         
+        if status_filter and status_filter != 'all':
+            queryset = queryset.filter(status=status_filter)
+            
         if category:
             queryset = queryset.filter(category=category.lower())
         if provider_id:
             queryset = queryset.filter(provider__id=provider_id)
+        if search_query:
+            queryset = queryset.filter(
+                Q(provider__business_name__icontains=search_query) |
+                Q(provider__user__email__icontains=search_query) |
+                Q(provider__user__phone__icontains=search_query) |
+                Q(provider__user__username__icontains=search_query)
+            )
             
         serializer = ProviderCategoryAdminSerializer(queryset, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -40,13 +55,13 @@ class ProviderVerificationListView(APIView):
 class ProviderVerificationDetailView(APIView):
     """
     GET /api/admin/provider-verifications/{provider_id}/
-    Xem chi tiết hồ sơ Provider gồm thông tin chung và lịch sử category.
+    Xem chi tiết hồ sơ Provider gồm thông tin chung, giấy phép kinh doanh và lịch sử category.
     """
     permission_classes = [IsAdmin]
 
     def get(self, request, provider_id):
         try:
-            provider = ProviderProfile.objects.get(id=provider_id)
+            provider = ProviderProfile.objects.select_related('user').get(id=provider_id)
         except ProviderProfile.DoesNotExist:
             return Response({
                 "error": "Not Found",
@@ -69,7 +84,12 @@ class ProviderVerificationDetailView(APIView):
                 "verification_document": doc_url,
                 "bank_code": provider.bank_code,
                 "bank_account_no": provider.bank_account_no,
-                "bank_account_holder": provider.bank_account_holder
+                "bank_account_holder": provider.bank_account_holder,
+                "email": getattr(provider.user, 'email', ''),
+                "phone": getattr(provider.user, 'phone', ''),
+                "username": getattr(provider.user, 'username', ''),
+                "is_active": getattr(provider.user, 'is_active', True),
+                "created_at": getattr(provider.user, 'date_joined', None)
             },
             "categories": serializer.data
         }, status=status.HTTP_200_OK)

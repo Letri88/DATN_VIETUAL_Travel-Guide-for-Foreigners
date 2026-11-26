@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, Briefcase, FileText, Send, CheckCircle2, 
-  MapPin, DollarSign, Calendar, ShieldCheck, Info, RefreshCw, User, Phone, Mail, Link as LinkIcon
+  MapPin, DollarSign, Calendar, ShieldCheck, Info, RefreshCw, User, Phone, Mail, Link as LinkIcon,
+  UploadCloud, Trash2, FileCheck, Paperclip, ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createContactRequest } from '../api/bookings';
+import { createContactRequest, uploadCandidateCV } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 
 export default function JobApplicationModal({
@@ -14,6 +15,7 @@ export default function JobApplicationModal({
   onSuccess
 }) {
   const { user, isAuthenticated } = useAuth();
+  const fileInputRef = useRef(null);
 
   const extra = service?.extra_attributes || {};
   const jobPosition = extra.job_position || service?.title || 'Vị trí tuyển dụng';
@@ -25,6 +27,9 @@ export default function JobApplicationModal({
   const [phone, setPhone] = useState('');
   const [visaStatus, setVisaStatus] = useState('e_visa');
   const [cvUrl, setCvUrl] = useState('');
+  const [uploadedFile, setUploadedFile] = useState(null); // { file_url, file_name, file_size }
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [expectedSalary, setExpectedSalary] = useState('');
   const [availableDate, setAvailableDate] = useState('');
   const [coverLetter, setCoverLetter] = useState('');
@@ -38,6 +43,8 @@ export default function JobApplicationModal({
       setPhone(profile?.phone_number || '');
       setVisaStatus('e_visa');
       setCvUrl('');
+      setUploadedFile(null);
+      setUploading(false);
       setExpectedSalary('');
       const today = new Date().toISOString().split('T')[0];
       setAvailableDate(today);
@@ -56,6 +63,73 @@ export default function JobApplicationModal({
     { value: 'vietnamese', label: 'Công dân Việt Nam' }
   ];
 
+  const handleFileProcess = async (file) => {
+    if (!file) return;
+
+    // Validate size (max 10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Dung lượng tệp vượt quá 10MB. Vui lòng chọn tệp nhỏ hơn.');
+      return;
+    }
+
+    // Validate extension
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['pdf', 'docx', 'doc'].includes(ext)) {
+      toast.error('Chỉ chấp nhận tệp định dạng PDF (.pdf) hoặc Word (.docx, .doc).');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const res = await uploadCandidateCV(file);
+      if (res?.data) {
+        setUploadedFile(res.data);
+        setCvUrl(res.data.file_url);
+        toast.success(`Đã tải lên tệp CV thành công: ${file.name}`);
+      }
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.message || 'Không thể tải lên tệp CV. Vui lòng thử lại.';
+      toast.error(errMsg);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'dragenter' || e.type === 'dragover') {
+      setDragActive(true);
+    } else if (e.type === 'dragleave') {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileProcess(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleRemoveFile = () => {
+    setUploadedFile(null);
+    setCvUrl('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const formatFileSize = (bytes) => {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024 * 1024) {
+      return (bytes / 1024).toFixed(1) + ' KB';
+    }
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isAuthenticated) {
@@ -63,8 +137,8 @@ export default function JobApplicationModal({
       return;
     }
 
-    if (!cvUrl.trim()) {
-      toast.error('Vui lòng dán liên kết CV (Google Drive, Dropbox, LinkedIn hoặc Portfolio).');
+    if (!uploadedFile && !cvUrl.trim()) {
+      toast.error('Vui lòng tải lên tệp CV (PDF/Word) hoặc dán liên kết hồ sơ của bạn.');
       return;
     }
 
@@ -78,6 +152,10 @@ export default function JobApplicationModal({
       const matchedVisa = VISA_OPTIONS.find(v => v.value === visaStatus);
       const visaLabel = matchedVisa ? matchedVisa.label : visaStatus;
 
+      const fullCvPath = uploadedFile?.file_url
+        ? (uploadedFile.file_url.startsWith('http') ? uploadedFile.file_url : `${window.location.origin}${uploadedFile.file_url}`)
+        : cvUrl.trim();
+
       const structuredMessage = [
         `[HỒ SƠ ỨNG TUYỂN VIỆC LÀM / JOB APPLICATION]`,
         `• Vị trí ứng tuyển: ${jobPosition}`,
@@ -86,10 +164,11 @@ export default function JobApplicationModal({
         `• Tình trạng Visa / Giấy phép: ${visaLabel}`,
         `• Mức lương kỳ vọng: ${expectedSalary.trim() || 'Theo thỏa thuận'}`,
         `• Ngày có thể nhận việc: ${availableDate}`,
-        `• Liên kết CV / LinkedIn: ${cvUrl.trim()}`,
+        uploadedFile ? `• Tệp CV ứng viên: ${uploadedFile.file_name} (${formatFileSize(uploadedFile.file_size)})` : null,
+        `• Đường dẫn CV / Hồ sơ: ${fullCvPath}`,
         `\n[THƯ TỰ GIỚI THIỆU / COVER LETTER]:`,
         coverLetter.trim() || 'Ứng viên chưa đính kèm thư giới thiệu.'
-      ].join('\n');
+      ].filter(Boolean).join('\n');
 
       const payload = {
         service_id: service.id,
@@ -256,22 +335,123 @@ export default function JobApplicationModal({
             </div>
           </div>
 
-          {/* Liên kết CV / Portfolio */}
+          {/* TẢI LÊN TỆP CV TRỰC TIẾP (PDF, DOCX, DOC) */}
           <div>
-            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <LinkIcon className="w-3.5 h-3.5 text-amber-600" /> Liên kết CV / LinkedIn / Portfolio *
+            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+              <span className="flex items-center gap-1">
+                <FileText className="w-3.5 h-3.5 text-amber-600" /> Tệp CV đính kèm (PDF / Word) *
+              </span>
+              <span className="text-[11px] font-normal text-gray-500">Tối đa 10MB</span>
             </label>
+
+            {/* Hidden native file input */}
             <input
-              type="url"
-              required
-              value={cvUrl}
-              onChange={(e) => setCvUrl(e.target.value)}
-              placeholder="https://drive.google.com/... hoặc https://linkedin.com/in/..."
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  handleFileProcess(e.target.files[0]);
+                }
+              }}
             />
-            <p className="text-[11px] text-gray-500 mt-1">
-              Khuyên dùng: Tải CV lên Google Drive (mở quyền xem công khai) hoặc dán link hồ sơ LinkedIn.
-            </p>
+
+            {uploadedFile ? (
+              /* Thẻ tệp đã upload thành công */
+              <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <FileCheck className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-gray-900 truncate max-w-[280px]">
+                        {uploadedFile.file_name}
+                      </p>
+                      <span className="px-1.5 py-0.2 text-[10px] font-bold rounded bg-emerald-200 text-emerald-800">
+                        {uploadedFile.file_ext ? uploadedFile.file_ext.toUpperCase() : 'CV'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {formatFileSize(uploadedFile.file_size)} • Đã tải lên máy chủ
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {uploadedFile.file_url && (
+                    <a
+                      href={uploadedFile.file_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 text-gray-500 hover:text-emerald-700 hover:bg-emerald-100 rounded-lg transition-colors"
+                      title="Mở xem thử tệp CV"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleRemoveFile}
+                    className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Xóa tệp và chọn tệp khác"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Drag & Drop Upload Zone */
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => !uploading && fileInputRef.current?.click()}
+                className={`relative border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all ${
+                  dragActive
+                    ? 'border-amber-500 bg-amber-50/70 scale-[0.99]'
+                    : uploading
+                    ? 'border-gray-300 bg-gray-50 cursor-wait'
+                    : 'border-gray-300 hover:border-amber-400 bg-gray-50/50 hover:bg-amber-50/30'
+                }`}
+              >
+                {uploading ? (
+                  <div className="flex flex-col items-center justify-center py-2">
+                    <RefreshCw className="w-7 h-7 text-amber-600 animate-spin mb-2" />
+                    <p className="text-sm font-semibold text-gray-700">Đang tải tệp CV lên máy chủ...</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Hệ thống đang kiểm tra định dạng và lưu trữ</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center">
+                    <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-2.5 shadow-sm">
+                      <UploadCloud className="w-6 h-6" />
+                    </div>
+                    <p className="text-sm font-bold text-gray-800">
+                      Nhấp để chọn tệp CV hoặc kéo thả tệp vào đây
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Hỗ trợ tệp <strong>.PDF, .DOCX, .DOC</strong> (Dung lượng tối đa 10 MB)
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Hoặc liên kết CV / Portfolio trực tuyến */}
+            <div className="mt-3">
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                <LinkIcon className="w-3 h-3 text-gray-400" /> Hoặc dán link CV / LinkedIn / Portfolio (Tùy chọn)
+              </label>
+              <input
+                type="url"
+                value={cvUrl}
+                onChange={(e) => setCvUrl(e.target.value)}
+                placeholder="https://drive.google.com/... hoặc https://linkedin.com/in/..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
+              />
+            </div>
           </div>
 
           {/* Thư giới thiệu / Cover letter */}

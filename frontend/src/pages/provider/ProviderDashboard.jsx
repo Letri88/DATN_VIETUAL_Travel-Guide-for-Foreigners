@@ -85,6 +85,7 @@ export default function ProviderDashboard() {
   }, [searchParams]);
   
   // Filters
+  const [selectedServiceMode, setSelectedServiceMode] = useState('all'); // 'all' | 'tour' | 'house' | 'vehicle' | 'sim' | 'job'
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   
@@ -340,8 +341,10 @@ export default function ProviderDashboard() {
   // Mở modal tạo dịch vụ mới
   const openCreateModal = () => {
     setEditingService(null);
-    // Tự động chọn loại hình nếu Provider chỉ được duyệt 1 loại
-    const defaultType = approvedCategoryKeys.length === 1 ? approvedCategoryKeys[0] : '';
+    // Tự động chọn loại hình nếu Provider đang lọc theo chuyên mục hoặc chỉ được duyệt 1 loại
+    const defaultType = (selectedServiceMode && selectedServiceMode !== 'all')
+      ? selectedServiceMode
+      : (approvedCategoryKeys.length === 1 ? approvedCategoryKeys[0] : '');
     const cats = getCategoriesForType(defaultType);
     const defaultCat = cats.length > 0 ? String(cats[0].id) : '';
     const defaultRegion = meta.regions.length > 0 ? String(meta.regions[0].id) : '';
@@ -856,6 +859,199 @@ export default function ProviderDashboard() {
           </button>
         </div>
       )}
+
+      {/* THANH CHUYỂN ĐỔI CHẾ ĐỘ XEM CHUYÊN BIỆT THEO LOẠI DỊCH VỤ (SERVICE VIEW MODE SWITCHER) */}
+      <div style={{
+        backgroundColor: '#ffffff',
+        borderRadius: '14px',
+        padding: '8px',
+        marginBottom: '20px',
+        border: '1px solid #e2e8f0',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        overflowX: 'auto',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+      }}>
+        <span style={{ fontSize: '12px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', padding: '0 10px', whiteSpace: 'nowrap' }}>
+          Chế độ xem:
+        </span>
+        {[
+          { key: 'all', label: 'Tất cả dịch vụ', icon: '🌐', color: '#0f172a' },
+          { key: 'tour', label: 'Tour du lịch', icon: '🧭', color: '#0284c7' },
+          { key: 'house', label: 'Căn hộ & Nhà ở', icon: '🏠', color: '#7c3aed' },
+          { key: 'vehicle', label: 'Thuê xe tự lái', icon: '🛵', color: '#ea580c' },
+          { key: 'sim', label: 'SIM & Viễn thông', icon: '📱', color: '#059669' },
+          { key: 'job', label: 'Việc làm & Tuyển dụng', icon: '💼', color: '#d97706' }
+        ].map(mode => {
+          const isActive = selectedServiceMode === mode.key;
+          const count = mode.key === 'all' 
+            ? services.length 
+            : services.filter(s => s.service_type === mode.key).length;
+
+          return (
+            <button
+              key={mode.key}
+              type="button"
+              onClick={() => {
+                setSelectedServiceMode(mode.key);
+                setFilterType(mode.key === 'all' ? '' : mode.key);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: isActive ? `1.5px solid ${mode.color}` : '1px solid transparent',
+                backgroundColor: isActive ? (mode.key === 'all' ? '#f1f5f9' : `${mode.color}15`) : 'transparent',
+                color: isActive ? mode.color : '#475569',
+                fontSize: '13px',
+                fontWeight: isActive ? '800' : '600',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span>{mode.icon}</span>
+              <span>{mode.label}</span>
+              <span style={{
+                padding: '1px 6px',
+                borderRadius: '10px',
+                fontSize: '11px',
+                fontWeight: '700',
+                backgroundColor: isActive ? mode.color : '#e2e8f0',
+                color: isActive ? '#ffffff' : '#475569'
+              }}>
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* THẺ KPI METRICS CHUYÊN BIỆT THEO TỪNG LOẠI DỊCH VỤ */}
+      {selectedServiceMode === 'tour' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG SỐ TOUR DU LỊCH</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'tour').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang quản lý trên Sàn</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TOUR ĐANG MỞ BÁN</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'tour' && s.status === 'approved').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Đã kiểm duyệt sẵn sàng đón khách</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHỜ ADMIN PHÊ DUYỆT</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'tour' && s.status === 'pending_review').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#d97706' }}>⏳ Đang chờ kiểm duyệt nội dung</span>
+          </div>
+        </div>
+      ) : selectedServiceMode === 'house' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #7c3aed' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CĂN HỘ / NHÀ Ở CHO THUÊ</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#7c3aed', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'house').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trên hệ thống</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ TẠM TRÚ (TRC)</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'house' && s.extra_attributes?.trc_support).length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#059669' }}>🛂 Đăng ký tạm trú cho khách nước ngoài</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHO NUÔI THÚ CƯNG</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'house' && s.extra_attributes?.pet_friendly).length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#ea580c' }}>🐾 Căn hộ Pet-friendly</span>
+          </div>
+        </div>
+      ) : selectedServiceMode === 'vehicle' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG XE CHO THUÊ</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'vehicle').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trong đội xe</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GIAO XE TẬN KHÁCH SẠN</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'vehicle' && s.extra_attributes?.delivery_available).length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#0284c7' }}>🛵 Hỗ trợ giao nhận tận nơi</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>SẴN SÀNG BÀN GIAO</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'vehicle' && s.status === 'approved').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Khách nước ngoài có thể đặt ngay</span>
+          </div>
+        </div>
+      ) : selectedServiceMode === 'sim' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI SIM & ESIM 4G</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'sim').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Gói cước viễn thông cho khách</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI ESIM KỸ THUẬT SỐ</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'sim' && s.extra_attributes?.sim_type?.toLowerCase()?.includes('esim')).length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#0284c7' }}>📱 Nhận mã QR kích hoạt online</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG MỞ BÁN ONLINE</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'sim' && s.status === 'approved').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Sẵn sàng nhận đơn Escrow</span>
+          </div>
+        </div>
+      ) : selectedServiceMode === 'job' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>VỊ TRÍ TUYỂN DỤNG EXPAT</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'job').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang tìm kiếm nhân sự</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ WORK PERMIT & TRC</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'job' && s.extra_attributes?.work_permit_sponsorship).length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#059669' }}>🛡 Tài trợ thủ tục pháp lý lao động</span>
+          </div>
+          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #2563eb' }}>
+            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG NHẬN HỒ SƠ CV</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#2563eb', marginTop: '4px' }}>
+              {services.filter(s => s.service_type === 'job' && s.status === 'approved').length}
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#2563eb' }}>📄 Ứng viên có thể nộp CV trực tiếp</span>
+          </div>
+        </div>
+      ) : null}
 
       {/* Bộ lọc và Danh sách dịch vụ */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>

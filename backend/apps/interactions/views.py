@@ -1,3 +1,5 @@
+import os
+import uuid
 import math
 import re
 import urllib.parse
@@ -13,6 +15,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.parsers import MultiPartParser, FormParser
 
 from apps.interactions.models import (
     BookingType,
@@ -2345,4 +2348,70 @@ class NotificationMarkReadView(APIView):
             "updated": updated,
             "unread_count": unread_count
         }, status=status.HTTP_200_OK)
+
+
+class CandidateCVUploadView(APIView):
+    """
+    API POST /api/contact-requests/upload-cv/
+    Cho phép ứng viên / người tìm việc tải lên tệp CV (PDF, DOCX, DOC) tối đa 10MB.
+    Trả về đường dẫn tệp url để đính kèm vào yêu cầu ứng tuyển (ContactRequest).
+    """
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+
+    ALLOWED_EXTENSIONS = {'.pdf', '.docx', '.doc'}
+    MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
+    def post(self, request):
+        uploaded_file = request.FILES.get('cv_file') or request.FILES.get('file')
+        if not uploaded_file:
+            return Response({
+                "status": "error",
+                "message": "Vui lòng chọn tệp CV cần tải lên (chấp nhận .pdf, .docx, .doc)."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra dung lượng
+        if uploaded_file.size > self.MAX_FILE_SIZE:
+            return Response({
+                "status": "error",
+                "message": f"Dung lượng tệp vượt quá giới hạn cho phép (Tối đa 10MB). Kích thước hiện tại: {round(uploaded_file.size / (1024*1024), 2)}MB."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra đuôi mở rộng
+        file_name = uploaded_file.name
+        ext = os.path.splitext(file_name)[1].lower()
+        if ext not in self.ALLOWED_EXTENSIONS:
+            return Response({
+                "status": "error",
+                "message": f"Định dạng tệp '{ext}' không được hỗ trợ. Vui lòng tải lên tệp PDF (.pdf) hoặc Word (.docx, .doc)."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Thư mục lưu trữ: MEDIA_ROOT / cvs
+        cv_dir = os.path.join(settings.MEDIA_ROOT, 'cvs')
+        os.makedirs(cv_dir, exist_ok=True)
+
+        safe_uuid = uuid.uuid4().hex[:12]
+        clean_base = re.sub(r'[^a-zA-Z0-9_\.-]', '_', os.path.splitext(file_name)[0])[:30]
+        stored_filename = f"cv_{safe_uuid}_{clean_base}{ext}"
+        stored_path = os.path.join(cv_dir, stored_filename)
+
+        with open(stored_path, 'wb+') as destination:
+            for chunk in uploaded_file.chunks():
+                destination.write(chunk)
+
+        media_url = getattr(settings, 'MEDIA_URL', '/media/')
+        if not media_url.endswith('/'):
+            media_url += '/'
+        file_url = f"{media_url}cvs/{stored_filename}"
+
+        return Response({
+            "status": "success",
+            "message": "Tải lên CV thành công.",
+            "data": {
+                "file_url": file_url,
+                "file_name": file_name,
+                "file_size": uploaded_file.size,
+                "file_ext": ext
+            }
+        }, status=status.HTTP_201_CREATED)
 

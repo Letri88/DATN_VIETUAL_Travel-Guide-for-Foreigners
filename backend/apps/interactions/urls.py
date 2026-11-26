@@ -27,6 +27,7 @@ from apps.interactions.views import (
     ContactRequestListCreateView,
     ProviderContactRequestListView,
     ProviderContactRequestDetailView,
+    CandidateCVUploadView,
     NotificationListView,
     NotificationMarkReadView
 )
@@ -38,7 +39,8 @@ urlpatterns = [
     path('notifications/', NotificationListView.as_view(), name='notification_list'),
     path('notifications/mark-read/', NotificationMarkReadView.as_view(), name='notification_mark_read'),
 
-    # APIs Yêu cầu Liên hệ & Tư vấn / Hẹn xem nhà (Chức năng #10)
+    # APIs Yêu cầu Liên hệ & Tư vấn / Hẹn xem nhà / Tuyển dụng (Chức năng #10 & Việc làm)
+    path('contact-requests/upload-cv/', CandidateCVUploadView.as_view(), name='candidate_cv_upload'),
     path('contact-requests/', ContactRequestListCreateView.as_view(), name='contact_request_list_create'),
     path('provider/contact-requests/', ProviderContactRequestListView.as_view(), name='provider_contact_requests'),
     path('provider/contact-requests/<int:pk>/', ProviderContactRequestDetailView.as_view(), name='provider_contact_request_detail'),

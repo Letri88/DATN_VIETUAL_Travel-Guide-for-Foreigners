@@ -191,6 +191,21 @@ export async function getMyNotifications() {
 }
 
 /**
+ * API Tải lên tệp CV ứng viên (PDF, DOCX, DOC)
+ * @param {File} file 
+ */
+export async function uploadCandidateCV(file) {
+  const formData = new FormData();
+  formData.append('cv_file', file);
+  const res = await apiClient.post('/api/contact-requests/upload-cv/', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return res.data;
+}
+
+/**
  * API Đánh dấu 1 hoặc toàn bộ thông báo là đã đọc
  */
 export async function markNotificationsRead(notificationId = null) {
