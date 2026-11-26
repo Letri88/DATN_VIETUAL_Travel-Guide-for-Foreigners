@@ -73,11 +73,16 @@ class AdminTourDepartureSerializer(serializers.ModelSerializer):
 
 
 class AdminTourDetailSerializer(serializers.ModelSerializer):
+    duration_display = serializers.CharField(read_only=True)
     departures = AdminTourDepartureSerializer(many=True, read_only=True)
 
     class Meta:
         model = TourDetail
-        fields = ['itinerary', 'max_seats_per_departure', 'departures']
+        fields = [
+            'tour_category', 'duration_days', 'duration_nights', 'duration_display',
+            'child_price', 'refund_policy', 'is_active_visibility',
+            'itinerary', 'max_seats_per_departure', 'departures'
+        ]
 
 
 class AdminListingDetailSerializer(serializers.ModelSerializer):

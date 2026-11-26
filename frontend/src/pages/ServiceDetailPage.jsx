@@ -64,6 +64,8 @@ export default function ServiceDetailPage() {
   // Tour Booking State
   const [selectedDeparture, setSelectedDeparture] = useState(null);
   const [ticketQuantity, setTicketQuantity] = useState(1);
+  const [adultQuantity, setAdultQuantity] = useState(1);
+  const [childQuantity, setChildQuantity] = useState(0);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
@@ -159,12 +161,13 @@ export default function ServiceDetailPage() {
       toast.warning('Vui lòng chọn ngày khởi hành chuyến tour.');
       return;
     }
-    if (ticketQuantity < 1) {
-      toast.warning('Số lượng vé đặt phải từ 1 trở lên.');
+    const totalSeats = adultQuantity + childQuantity;
+    if (totalSeats < 1) {
+      toast.warning('Tổng số lượng vé đặt (người lớn + trẻ em) phải từ 1 trở lên.');
       return;
     }
-    if (selectedDeparture.seats_available < ticketQuantity) {
-      toast.error(`Rất tiếc, chuyến này chỉ còn lại ${selectedDeparture.seats_available} chỗ trống.`);
+    if (selectedDeparture.seats_available < totalSeats) {
+      toast.error(`Rất tiếc, chuyến này chỉ còn lại ${selectedDeparture.seats_available} chỗ trống (bạn chọn ${adultQuantity} vé người lớn, ${childQuantity} vé trẻ em).`);
       return;
     }
 
@@ -173,7 +176,9 @@ export default function ServiceDetailPage() {
       // 1. Tạo đơn đặt chỗ và trừ tồn kho trực tiếp trong transaction
       const res = await createBooking({
         tour_departure_id: selectedDeparture.id,
-        quantity: ticketQuantity
+        quantity: totalSeats,
+        adult_quantity: adultQuantity,
+        child_quantity: childQuantity
       });
       const newBooking = res.data;
 
@@ -187,13 +192,13 @@ export default function ServiceDetailPage() {
       if (service && service.departures) {
         const updatedDepartures = service.departures.map(d =>
           d.id === selectedDeparture.id
-            ? { ...d, seats_available: Math.max(0, d.seats_available - ticketQuantity) }
+            ? { ...d, seats_available: Math.max(0, d.seats_available - totalSeats) }
             : d
         );
         setService({ ...service, departures: updatedDepartures });
         setSelectedDeparture(prev => ({
           ...prev,
-          seats_available: Math.max(0, prev.seats_available - ticketQuantity)
+          seats_available: Math.max(0, prev.seats_available - totalSeats)
         }));
       }
     } catch (err) {
@@ -292,6 +297,40 @@ export default function ServiceDetailPage() {
               }}>
                 <TypeIcon size={14} /> {typeConf.name}
               </span>
+
+              {service.service_type === 'tour' && service.tour_category && (
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '4px 12px',
+                  borderRadius: '20px',
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  border: '1px solid #bfdbfe'
+                }}>
+                  🏷️ {service.tour_category}
+                </span>
+              )}
+
+              {service.service_type === 'tour' && service.duration_display && (
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '4px 12px',
+                  borderRadius: '20px',
+                  backgroundColor: '#f0fdf4',
+                  color: '#15803d',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  border: '1px solid #bbf7d0'
+                }}>
+                  ⏱️ {service.duration_display}
+                </span>
+              )}
 
               <span style={{
                 display: 'inline-flex',
@@ -530,6 +569,25 @@ export default function ServiceDetailPage() {
                     Hiện tại chưa có lịch khởi hành cố định. Vui lòng bấm liên hệ để yêu cầu ngày đi riêng.
                   </p>
                 )}
+
+                {/* CHÍNH SÁCH HỦY TOUR & HOÀN TIỀN MINH BẠCH */}
+                <div style={{
+                  marginTop: '28px',
+                  padding: '20px',
+                  backgroundColor: '#f8fafc',
+                  borderRadius: '12px',
+                  border: '1px solid #e2e8f0'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                    <ShieldCheck size={20} className="text-emerald-600" />
+                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                      Chính sách hủy tour & Hoàn tiền minh bạch
+                    </h4>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '13.5px', color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
+                    {service.refund_policy || 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.'}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -1178,29 +1236,101 @@ export default function ServiceDetailPage() {
               {/* NUT HANH DONG TUY THEO LOAI DICH VU */}
               {service.service_type === 'tour' ? (
                 <div>
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                      Số lượng vé / người tham gia:
-                    </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="number"
-                        min="1"
-                        max="50"
-                        value={ticketQuantity}
-                        onChange={(e) => setTicketQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                        style={{
-                          width: '80px',
-                          padding: '10px',
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '15px',
-                          fontWeight: '700',
-                          textAlign: 'center'
-                        }}
-                      />
-                      <span style={{ fontSize: '13px', color: '#64748b' }}>vé người lớn</span>
+                  {/* BẢNG GIÁ PHÂN LOẠI NGƯỜI LỚN & TRẺ EM */}
+                  <div style={{
+                    backgroundColor: '#f0f9ff',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    marginBottom: '16px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>Vé Người lớn:</span>
+                      <strong style={{ fontSize: '14px', color: '#0284c7' }}>
+                        {Number(service.price).toLocaleString('vi-VN')} đ / vé
+                      </strong>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>Vé Trẻ em (4 - 11T):</span>
+                      <strong style={{ fontSize: '14px', color: '#059669' }}>
+                        {Number(service.child_price || 0) > 0 ? `${Number(service.child_price).toLocaleString('vi-VN')} đ / vé` : 'Miễn phí'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* BỘ CHỌN SỐ LƯỢNG VÉ NGƯỜI LỚN & TRẺ EM */}
+                  <div style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
+                        Người lớn:
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setAdultQuantity(prev => Math.max(0, prev - 1))}
+                          style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          -
+                        </button>
+                        <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: '700', fontSize: '15px' }}>
+                          {adultQuantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAdultQuantity(prev => Math.min(30, prev + 1))}
+                          style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
+                          Trẻ em:
+                        </label>
+                        <span style={{ fontSize: '11px', color: '#64748b' }}>Từ 4 đến 11 tuổi</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setChildQuantity(prev => Math.max(0, prev - 1))}
+                          style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          -
+                        </button>
+                        <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: '700', fontSize: '15px' }}>
+                          {childQuantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setChildQuantity(prev => Math.min(30, prev + 1))}
+                          style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TỔNG TIỀN DỰ KIẾN THEO REAL-TIME */}
+                  <div style={{
+                    padding: '12px 14px',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: '8px',
+                    border: '1px dashed #cbd5e1',
+                    marginBottom: '16px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}>
+                    <span style={{ fontSize: '13px', color: '#475569', fontWeight: '600' }}>
+                      Tổng tiền ({adultQuantity + childQuantity} vé):
+                    </span>
+                    <strong style={{ fontSize: '18px', color: '#0284c7', fontWeight: '800' }}>
+                      {((adultQuantity * (Number(service.price) || 0)) + (childQuantity * (Number(service.child_price) || 0))).toLocaleString('vi-VN')} đ
+                    </strong>
                   </div>
 
                   <button

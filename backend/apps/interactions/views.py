@@ -274,7 +274,22 @@ class BookingListCreateView(APIView):
             }, status=status.HTTP_201_CREATED)
 
         departure_id = serializer.validated_data['tour_departure_id']
-        quantity = serializer.validated_data['quantity']
+        raw_quantity = serializer.validated_data.get('quantity')
+        adult_quantity = serializer.validated_data.get('adult_quantity')
+        child_quantity = serializer.validated_data.get('child_quantity', 0) or 0
+
+        if adult_quantity is None and raw_quantity is not None:
+            adult_quantity = raw_quantity
+            child_quantity = 0
+        elif adult_quantity is None:
+            adult_quantity = 1
+
+        quantity = adult_quantity + child_quantity
+        if quantity <= 0:
+            return Response({
+                "status": "error",
+                "message": "Tổng số lượng vé (người lớn + trẻ em) phải lớn hơn 0."
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         # Khóa dòng TourDeparture bằng SELECT FOR UPDATE để loại bỏ triệt để Race Condition
         try:
@@ -304,7 +319,7 @@ class BookingListCreateView(APIView):
         if departure.seats_available < quantity:
             return Response({
                 "status": "error",
-                "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống.",
+                "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống (bạn chọn {adult_quantity} vé người lớn, {child_quantity} vé trẻ em).",
                 "seats_available": departure.seats_available
             }, status=status.HTTP_400_BAD_REQUEST)
 
@@ -313,8 +328,9 @@ class BookingListCreateView(APIView):
         departure.save(update_fields=['seats_available'])
 
         # 2. Tính toán tài chính theo mô hình Escrow (Sàn giữ tiền trung gian)
-        unit_price = Decimal(str(service.price or 0))
-        total_amount = unit_price * Decimal(quantity)
+        adult_price = Decimal(str(service.price or 0))
+        child_price = Decimal(str(getattr(departure.tour_detail, 'child_price', 0) or 0))
+        total_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
         commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
         commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
         provider_payout_amount = total_amount - commission_amount
@@ -324,6 +340,8 @@ class BookingListCreateView(APIView):
             user=request.user,
             tour_departure=departure,
             quantity=quantity,
+            adult_quantity=adult_quantity,
+            child_quantity=child_quantity,
             status=BookingStatus.PENDING,
             total_amount=total_amount,
             commission_rate=commission_rate,

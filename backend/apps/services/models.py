@@ -101,6 +101,29 @@ class TourDetail(models.Model):
         related_name='tour_detail',
         verbose_name="Dịch vụ gốc"
     )
+    tour_category = models.CharField(
+        max_length=100,
+        blank=True,
+        default='Văn hóa & Khám phá',
+        verbose_name="Loại tour (Nghỉ dưỡng, Mạo hiểm, Văn hóa, Sinh thái...)"
+    )
+    duration_days = models.PositiveIntegerField(default=1, verbose_name="Thời lượng: Số ngày")
+    duration_nights = models.PositiveIntegerField(default=0, verbose_name="Thời lượng: Số đêm")
+    child_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Giá vé trẻ em riêng biệt (VND)"
+    )
+    refund_policy = models.TextField(
+        blank=True,
+        default='Hoàn tiền 100% nếu hủy trước ngày khởi hành 7 ngày; Hoàn tiền 50% nếu hủy trước 3 ngày; Không hoàn tiền nếu hủy trong vòng 24h trước khi khởi hành.',
+        verbose_name="Chính sách hoàn tiền & hủy tour"
+    )
+    is_active_visibility = models.BooleanField(
+        default=True,
+        verbose_name="Trạng thái hoạt động (True: Hoạt động mở bán, False: Tạm ẩn)"
+    )
     itinerary = models.JSONField(default=list, verbose_name="Lịch trình chi tiết (JSON)")
     max_seats_per_departure = models.PositiveIntegerField(verbose_name="Số chỗ tối đa mỗi chuyến")
 
@@ -109,7 +132,13 @@ class TourDetail(models.Model):
         verbose_name_plural = "Danh sách chi tiết Tour"
 
     def __str__(self):
-        return f"Lịch trình Tour: {self.service.title}"
+        return f"Lịch trình Tour: {self.service.title} ({self.duration_days}N{self.duration_nights}Đ)"
+
+    @property
+    def duration_display(self):
+        if self.duration_days <= 1 and self.duration_nights == 0:
+            return "1 Ngày (Đi về trong ngày)"
+        return f"{self.duration_days} Ngày {self.duration_nights} Đêm"
 
 
 class TourDeparture(models.Model):
