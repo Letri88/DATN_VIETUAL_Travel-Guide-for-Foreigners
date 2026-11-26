@@ -14,7 +14,7 @@ Vietual/
 │   │   ├── core/                 # Base model, Health check API
 │   │   ├── users/                # Custom User, JWT Authentication, Profile
 │   │   └── handbook/             # Danh mục cẩm nang, bài viết, số khẩn cấp đa ngôn ngữ
-│   ├── vietmate_core/            # Cấu hình dự án Django (Settings, URLs, WSGI, ASGI)
+│   ├── vietual_core/             # Cấu hình dự án Django (Settings, URLs, WSGI, ASGI)
 │   ├── locale/                   # Tài nguyên dịch i18n
 │   ├── requirements/             # Quản lý dependencies (base.txt, dev.txt)
 │   ├── .env.example              # Mẫu biến môi trường

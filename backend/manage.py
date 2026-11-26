@@ -7,7 +7,7 @@ from pathlib import Path
 
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vietmate_core.settings.dev')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vietual_core.settings.dev')
     
     # Cho phép import trực tiếp các apps trong thư mục apps/
     base_dir = Path(__file__).resolve().parent

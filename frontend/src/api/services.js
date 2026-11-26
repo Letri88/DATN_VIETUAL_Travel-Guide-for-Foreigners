@@ -28,9 +28,9 @@ export const updateProviderService = async (id, data) => {
   return response.data;
 };
 
-// Xóa dịch vụ
-export const deleteProviderService = async (id) => {
-  const response = await client.delete(`/api/provider/services/${id}/`);
+// Xóa dịch vụ (hỗ trợ params soft_delete nếu dịch vụ đã có booking liên kết)
+export const deleteProviderService = async (id, params = {}) => {
+  const response = await client.delete(`/api/provider/services/${id}/`, { params });
   return response.data;
 };
 
@@ -59,5 +59,17 @@ export const uploadServiceMedia = async (fileOrFiles) => {
 // Lấy thông tin hồ sơ Provider hiện tại
 export const getProviderProfile = async () => {
   const response = await client.get('/api/provider/profile/');
+  return response.data;
+};
+
+// Cập nhật thông tin hồ sơ Provider (Tên kinh doanh, tài khoản ngân hàng, giấy phép)
+export const updateProviderProfile = async (data) => {
+  const response = await client.patch('/api/provider/profile/', data);
+  return response.data;
+};
+
+// Gửi yêu cầu đăng ký bổ sung danh mục dịch vụ mới
+export const requestAddProviderCategories = async (categories) => {
+  const response = await client.post('/api/provider/categories/', { categories });
   return response.data;
 };

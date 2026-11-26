@@ -389,12 +389,16 @@ class ProviderProfileSerializer(serializers.ModelSerializer):
     [{ category, status, rejection_reason, requested_at }].
     """
     categories = serializers.SerializerMethodField()
+    user_email = serializers.EmailField(source='user.email', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    phone_number = serializers.CharField(source='user.phone_number', read_only=True)
 
     class Meta:
         model = ProviderProfile
         fields = [
             'id', 'business_name', 'verification_document',
             'bank_code', 'bank_account_no', 'bank_account_holder',
+            'user_email', 'username', 'phone_number',
             'categories'
         ]
 

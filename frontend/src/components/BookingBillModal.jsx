@@ -426,14 +426,14 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                       )}
                       <div style={{ flex: 1, fontSize: '0.78rem' }}>
                         <div><strong>Mã kích hoạt (Activation):</strong> <code style={{ backgroundColor: '#fff', padding: '2px 5px', borderRadius: '4px' }}>{booking.unlocked_sim_data?.activation_code || `VM-ESIM-${booking.id}`}</code></div>
-                        <div style={{ marginTop: '3px' }}><strong>SM-DP+ Address:</strong> {booking.unlocked_sim_data?.smdp_address || 'smdp.vietmate.vn'}</div>
+                        <div style={{ marginTop: '3px' }}><strong>SM-DP+ Address:</strong> {booking.unlocked_sim_data?.smdp_address || 'smdp.vietual.vn'}</div>
                         <div style={{ marginTop: '3px', color: '#047857' }}>📲 <em>Mở Cài đặt &gt; Di động &gt; Thêm eSIM &gt; Quét mã QR này.</em></div>
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div>
-                    <div>📍 <strong>Điểm nhận SIM:</strong> {booking.unlocked_address || 'Quầy VietMate Cột 10 Ga đến Quốc tế Sân bay TSN'}</div>
+                    <div>📍 <strong>Điểm nhận SIM:</strong> {booking.unlocked_address || 'Quầy Vietual Cột 10 Ga đến Quốc tế Sân bay TSN'}</div>
                   </div>
                 )}
                 {booking.unlocked_sim_data?.hotline && (

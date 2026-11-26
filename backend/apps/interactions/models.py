@@ -62,6 +62,8 @@ class Booking(models.Model):
         verbose_name="Dịch vụ đặt cọc (Áp dụng cho Nhà/Căn hộ)"
     )
     quantity = models.PositiveIntegerField(default=1, verbose_name="Số lượng vé / người / đơn vị")
+    adult_quantity = models.PositiveIntegerField(default=1, verbose_name="Số vé người lớn (áp dụng Tour)")
+    child_quantity = models.PositiveIntegerField(default=0, verbose_name="Số vé trẻ em (áp dụng Tour)")
     move_in_date = models.DateField(
         null=True,
         blank=True,

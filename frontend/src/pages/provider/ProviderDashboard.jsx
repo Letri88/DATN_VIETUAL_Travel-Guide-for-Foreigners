@@ -1,16 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { 
   Plus, MessageSquare, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
-  UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter
+  UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter,
+  LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, Wallet, CheckCircle2,
+  BarChart3, UserCheck, TrendingUp, Briefcase
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../../context/AuthContext';
 import TourRouteMap from '../../components/TourRouteMap';
 import LocationPickerInput from '../../components/LocationPickerInput';
 import ServicePreviewModal from '../../components/ServicePreviewModal';
 import ProviderBookingManagement from '../../components/ProviderBookingManagement';
 import ProviderContactManagement from '../../components/ProviderContactManagement';
+import ProviderRevenueStats from '../../components/ProviderRevenueStats';
+import ProviderBusinessProfile from '../../components/ProviderBusinessProfile';
 import { 
   getProviderServices, 
   createProviderService, 
@@ -71,15 +76,27 @@ const extractErrorMessage = (error) => {
 
 export default function ProviderDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { logout, user } = useAuth();
   const [profile, setProfile] = useState(null);
   const [services, setServices] = useState([]);
   const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
   const [loading, setLoading] = useState(true);
   const [activeMainTab, setActiveMainTab] = useState(searchParams.get('tab') || 'services'); // 'services' | 'bookings' | 'contacts'
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      toast.success('Đã đăng xuất khỏi Cổng đối tác.');
+      navigate('/login');
+    } catch {
+      navigate('/login');
+    }
+  };
+
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && ['services', 'bookings', 'contacts'].includes(tabParam)) {
+    if (tabParam && ['services', 'bookings', 'contacts', 'revenue', 'profile'].includes(tabParam)) {
       setActiveMainTab(tabParam);
     }
   }, [searchParams]);
@@ -116,6 +133,13 @@ export default function ProviderDashboard() {
     price: '',
     images: [],
     // Tour specific
+    tour_category: 'Văn hóa & Lịch sử',
+    duration_days: 1,
+    duration_nights: 0,
+    child_price: '',
+    refund_policy: 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.',
+    is_active_visibility: true,
+    status: 'published',
     itinerary: [
       { day: 1, title: '', description: '', location_name: '', lat: null, lng: null }
     ],
@@ -189,15 +213,19 @@ export default function ProviderDashboard() {
 
   // Các danh mục/loại hình được Admin duyệt cho Provider (ví dụ: ['tour'])
   const approvedCategoriesList = profile?.categories?.filter(c => c.status === 'approved') || [];
-  const approvedCategoryKeys = approvedCategoriesList.map(c => c.category);
+  let approvedCategoryKeys = approvedCategoriesList.map(c => c.category);
+  // Nếu profile chưa load xong danh mục duyệt nhưng đã có services, lấy theo services thực tế của họ
+  if (approvedCategoryKeys.length === 0 && services.length > 0) {
+    approvedCategoryKeys = [...new Set(services.map(s => s.service_type))];
+  }
 
-  // Phân loại nghiệp vụ theo danh mục được cấp phép của Provider
-  const hasTour = approvedCategoryKeys.includes('tour') || services.some(s => s.service_type === 'tour');
-  const hasHouse = approvedCategoryKeys.includes('house') || services.some(s => s.service_type === 'house');
-  const hasVehicle = approvedCategoryKeys.includes('vehicle') || services.some(s => s.service_type === 'vehicle');
-  const hasSim = approvedCategoryKeys.includes('sim') || services.some(s => s.service_type === 'sim');
-  const hasListing = approvedCategoryKeys.some(k => ['house', 'vehicle', 'sim', 'job'].includes(k)) || 
-                     services.some(s => ['house', 'vehicle', 'sim', 'job'].includes(s.service_type));
+  // Phân loại nghiệp vụ CHÍNH XÁC theo danh mục được cấp phép của Provider
+  const hasTour = approvedCategoryKeys.includes('tour');
+  const hasHouse = approvedCategoryKeys.includes('house');
+  const hasVehicle = approvedCategoryKeys.includes('vehicle');
+  const hasSim = approvedCategoryKeys.includes('sim');
+  const hasJob = approvedCategoryKeys.includes('job');
+  const hasListing = hasHouse || hasVehicle || hasSim || hasJob;
   const canUseInquiries = hasListing || hasTour || approvedCategoryKeys.length > 0 || services.length > 0;
 
   // Tự động chuyển tab phòng trường hợp Provider đổi danh mục hoặc không có quyền xem
@@ -342,9 +370,9 @@ export default function ProviderDashboard() {
   const openCreateModal = () => {
     setEditingService(null);
     // Tự động chọn loại hình nếu Provider đang lọc theo chuyên mục hoặc chỉ được duyệt 1 loại
-    const defaultType = (selectedServiceMode && selectedServiceMode !== 'all')
+    const defaultType = (selectedServiceMode && selectedServiceMode !== 'all' && approvedCategoryKeys.includes(selectedServiceMode))
       ? selectedServiceMode
-      : (approvedCategoryKeys.length === 1 ? approvedCategoryKeys[0] : '');
+      : (approvedCategoryKeys.length > 0 ? approvedCategoryKeys[0] : '');
     const cats = getCategoriesForType(defaultType);
     const defaultCat = cats.length > 0 ? String(cats[0].id) : '';
     const defaultRegion = meta.regions.length > 0 ? String(meta.regions[0].id) : '';
@@ -379,6 +407,13 @@ export default function ProviderDashboard() {
       price: service.price || '',
       images: existingImages,
       // Tour
+      tour_category: service.tour_detail?.tour_category || 'Văn hóa & Lịch sử',
+      duration_days: service.tour_detail?.duration_days ?? 1,
+      duration_nights: service.tour_detail?.duration_nights ?? 0,
+      child_price: service.tour_detail?.child_price !== undefined && service.tour_detail?.child_price !== null ? service.tour_detail.child_price : '',
+      refund_policy: service.tour_detail?.refund_policy || 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.',
+      is_active_visibility: service.tour_detail?.is_active_visibility ?? (service.status !== 'hidden'),
+      status: service.status || 'published',
       itinerary: service.tour_detail?.itinerary?.length > 0
         ? service.tour_detail.itinerary
         : [{ day: 1, title: '', description: '', location_name: '', lat: null, lng: null }],
@@ -437,15 +472,35 @@ export default function ProviderDashboard() {
     setIsModalOpen(true);
   };
 
-  // Xóa dịch vụ
+  // Xóa dịch vụ (hỗ trợ phát hiện ProtectedError khi có booking và chuyển sang Tạm ẩn)
   const handleDeleteService = async (serviceId) => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa dịch vụ này không?')) return;
     try {
-      await deleteProviderService(serviceId);
-      toast.success('Đã xóa dịch vụ thành công!');
+      const res = await deleteProviderService(serviceId);
+      if (res?.soft_deleted) {
+        toast.info(res.message || 'Đã chuyển dịch vụ sang trạng thái Tạm ẩn.');
+      } else {
+        toast.success(res?.message || 'Đã xóa dịch vụ thành công!');
+      }
       fetchData();
     } catch (err) {
-      toast.error(extractErrorMessage(err));
+      const errData = err.response?.data;
+      if (errData?.has_bookings) {
+        const confirmHide = window.confirm(
+          `${errData.error}\n\n${errData.detail}\n\nBạn có muốn chuyển ngay dịch vụ này sang trạng thái "Tạm ẩn" (Ngừng nhận khách) không?`
+        );
+        if (confirmHide) {
+          try {
+            const softRes = await deleteProviderService(serviceId, { soft_delete: true });
+            toast.success(softRes?.message || 'Đã chuyển dịch vụ sang trạng thái Tạm ẩn thành công!');
+            fetchData();
+          } catch (softErr) {
+            toast.error(extractErrorMessage(softErr));
+          }
+        }
+      } else {
+        toast.error(extractErrorMessage(err));
+      }
     }
   };
 
@@ -481,10 +536,19 @@ export default function ProviderDashboard() {
       const activeType = editingService ? editingService.service_type : formData.service_type;
       if (activeType === 'tour') {
         payload.tour_detail = {
+          tour_category: formData.tour_category || 'Văn hóa & Lịch sử',
+          duration_days: parseInt(formData.duration_days) || 1,
+          duration_nights: parseInt(formData.duration_nights) || 0,
+          child_price: formData.child_price !== '' && formData.child_price !== null ? parseFloat(formData.child_price) : 0,
+          refund_policy: (formData.refund_policy || '').trim(),
+          is_active_visibility: formData.status !== 'hidden',
           itinerary: formData.itinerary.filter(it => it.title || it.description),
           max_seats_per_departure: parseInt(formData.max_seats_per_departure) || 20,
           departures: formData.departures.filter(d => d.departure_date)
         };
+        if (formData.status) {
+          payload.status = formData.status;
+        }
       } else if (activeType === 'vehicle') {
         // THUÊ XE: Không có diện tích, lưu thông số xe chi tiết & địa chỉ giao nhận
         payload.listing_detail = {
@@ -613,7 +677,366 @@ export default function ProviderDashboard() {
   }
 
   return (
-    <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '32px 20px', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f1f5f9', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      
+      {/* =========================================================================
+          TOP HEADER ĐỒNG BỘ VỚI ADMIN DASHBOARD (VIETUAL PARTNER PORTAL)
+          ========================================================================= */}
+      <header style={{ 
+        backgroundColor: '#0f172a', 
+        color: '#fff', 
+        padding: '0 24px', 
+        height: '64px', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'space-between',
+        borderBottom: '1px solid #1e293b', 
+        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 50
+      }}>
+        {/* LOGO & MAIN NAVIGATION TABS */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ 
+              width: '36px', 
+              height: '36px', 
+              borderRadius: '10px', 
+              background: 'linear-gradient(135deg, #0284c7, #2563eb)', 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              fontWeight: '800',
+              color: '#ffffff',
+              boxShadow: '0 2px 8px rgba(2, 132, 199, 0.4)'
+            }}>
+              V
+            </div>
+            <div>
+              <span style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.5px' }}>
+                VIET<span style={{ color: '#38bdf8' }}>UAL</span>
+              </span>
+              <span style={{ 
+                marginLeft: '8px', 
+                fontSize: '0.75rem', 
+                padding: '2px 8px', 
+                borderRadius: '4px', 
+                backgroundColor: '#0284c7', 
+                fontWeight: 700, 
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                Partner Portal
+              </span>
+            </div>
+          </div>
+
+          {/* MAIN NAVIGATION TABS - ĐỒNG BỘ ADMIN TABS */}
+          <nav style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: '12px' }}>
+            <button
+              type="button"
+              onClick={() => setActiveMainTab('services')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeMainTab === 'services' ? '#2563eb' : 'transparent',
+                color: activeMainTab === 'services' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <FileText size={16} />
+              <span>Quản lý Dịch vụ</span>
+              <span style={{
+                backgroundColor: activeMainTab === 'services' ? '#1d4ed8' : '#334155',
+                color: activeMainTab === 'services' ? '#ffffff' : '#cbd5e1',
+                borderRadius: '12px',
+                padding: '1px 7px',
+                fontSize: '11px',
+                fontWeight: '800'
+              }}>
+                {services.length}
+              </span>
+            </button>
+
+            {(hasTour || hasHouse || hasVehicle || hasSim) && (
+              <button
+                type="button"
+                onClick={() => setActiveMainTab('bookings')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: activeMainTab === 'bookings' ? '#2563eb' : 'transparent',
+                  color: activeMainTab === 'bookings' ? '#ffffff' : '#94a3b8',
+                  fontSize: '0.88rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Users size={16} />
+                <span>Đơn đặt chỗ & Khách</span>
+              </button>
+            )}
+
+            {canUseInquiries && (
+              <button
+                type="button"
+                onClick={() => setActiveMainTab('contacts')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: activeMainTab === 'contacts' ? '#2563eb' : 'transparent',
+                  color: activeMainTab === 'contacts' ? '#ffffff' : '#94a3b8',
+                  fontSize: '0.88rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <MessageSquare size={16} />
+                <span>Hỏi đáp & Tư vấn</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActiveMainTab('revenue')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeMainTab === 'revenue' ? '#2563eb' : 'transparent',
+                color: activeMainTab === 'revenue' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <BarChart3 size={16} />
+              <span>Thống kê Doanh thu</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMainTab('profile')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: activeMainTab === 'profile' ? '#2563eb' : 'transparent',
+                color: activeMainTab === 'profile' ? '#ffffff' : '#94a3b8',
+                fontSize: '0.88rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Building2 size={16} />
+              <span>Hồ sơ Đại lý</span>
+            </button>
+          </nav>
+        </div>
+
+        {/* PROVIDER SNIPPET, EXTERNAL LINK & LOGOUT */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#94a3b8' }}>
+            <span>Đối tác:</span>
+            <strong style={{ color: '#f8fafc', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {profile?.business_name || user?.email || 'Đối tác Vietual'}
+            </strong>
+            {approvedCategoriesList.length > 0 ? (
+              <span style={{ 
+                padding: '2px 8px', 
+                borderRadius: '9999px', 
+                backgroundColor: '#059669', 
+                color: '#ecfdf5', 
+                fontSize: '0.72rem', 
+                fontWeight: 700, 
+                display: 'inline-flex', 
+                alignItems: 'center', 
+                gap: '3px' 
+              }}>
+                <ShieldCheck size={12} /> ĐÃ XÁC THỰC
+              </span>
+            ) : (
+              <span style={{ 
+                padding: '2px 8px', 
+                borderRadius: '9999px', 
+                backgroundColor: '#b45309', 
+                color: '#fef3c7', 
+                fontSize: '0.72rem', 
+                fontWeight: 700 
+              }}>
+                CHỜ DUYỆT
+              </span>
+            )}
+          </div>
+
+          <a 
+            href="/services" 
+            target="_blank" 
+            rel="noopener noreferrer"
+            style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '6px', 
+              padding: '7px 12px', 
+              backgroundColor: '#1e293b', 
+              color: '#cbd5e1', 
+              border: '1px solid #334155', 
+              borderRadius: '8px', 
+              fontSize: '0.82rem', 
+              fontWeight: 600,
+              textDecoration: 'none',
+              transition: 'all 0.15s ease'
+            }}
+            title="Mở giao diện khách du lịch xem dịch vụ trên Sàn"
+          >
+            <ExternalLink size={14} /> Xem trang khách
+          </a>
+
+          <button 
+            type="button"
+            onClick={handleLogout}
+            style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '6px', 
+              padding: '7px 12px', 
+              backgroundColor: '#1e293b', 
+              color: '#f87171', 
+              border: '1px solid #334155', 
+              borderRadius: '8px', 
+              cursor: 'pointer', 
+              fontSize: '0.82rem', 
+              fontWeight: 600,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <LogOut size={14} /> Đăng xuất
+          </button>
+        </div>
+      </header>
+
+      {/* =========================================================================
+          SUB-HEADER BAR: TIÊU ĐỀ SECTION VÀ THAO TÁC NHANH (TƯƠNG TỰ ADMIN)
+          ========================================================================= */}
+      <div style={{
+        backgroundColor: '#ffffff',
+        borderBottom: '1px solid #e2e8f0',
+        padding: '16px 32px',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
+      }}>
+        <div style={{
+          maxWidth: '1440px',
+          margin: '0 auto',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '16px'
+        }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <h1 style={{ fontSize: '20px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+                {activeMainTab === 'services' && 'Quản lý Dịch vụ & Bài đăng'}
+                {activeMainTab === 'bookings' && (hasTour ? 'Quản lý Khách đặt Tour & Lịch trình' : 'Quản lý Đơn đặt chỗ & Giữ chỗ')}
+                {activeMainTab === 'contacts' && 'Hộp thư Hỏi đáp & Tư vấn Khách hàng'}
+                {activeMainTab === 'revenue' && 'Báo cáo & Thống kê Doanh thu Dịch vụ'}
+                {activeMainTab === 'profile' && 'Hồ sơ Doanh nghiệp & Giấy phép Hoạt động'}
+              </h1>
+              <span style={{ fontSize: '13px', color: '#64748b' }}>•</span>
+              <span style={{ fontSize: '13.5px', fontWeight: '600', color: '#475569' }}>
+                {profile?.business_name || 'Đại lý đối tác'}
+              </span>
+            </div>
+
+            {/* Tags loại hình được cấp quyền */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Quyền hoạt động:</span>
+              {approvedCategoriesList.length > 0 ? (
+                approvedCategoriesList.map(cat => {
+                  const metaType = meta.service_types.find(st => st.value === cat.category);
+                  return (
+                    <span 
+                      key={cat.id} 
+                      style={{ 
+                        backgroundColor: '#eff6ff', 
+                        color: '#1d4ed8', 
+                        padding: '2px 8px', 
+                        borderRadius: '6px', 
+                        fontSize: '11.5px', 
+                        fontWeight: '700', 
+                        border: '1px solid #bfdbfe' 
+                      }}
+                    >
+                      ✓ {metaType ? metaType.label : (cat.category_display || cat.category.toUpperCase())}
+                    </span>
+                  );
+                })
+              ) : (
+                <span style={{ color: '#dc2626', fontSize: '12px', fontWeight: '600' }}>
+                  Chưa có danh mục nào được phê duyệt.
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Action Button */}
+          {activeMainTab === 'services' && (
+            <div>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                disabled={approvedCategoryKeys.length === 0}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '10px 20px',
+                  backgroundColor: approvedCategoryKeys.length === 0 ? '#94a3b8' : '#2563eb',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  fontWeight: '700',
+                  fontSize: '14px',
+                  cursor: approvedCategoryKeys.length === 0 ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 10px rgba(37, 99, 235, 0.25)',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Plus size={18} /> Đăng tải Dịch vụ mới
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Workspace Body */}
+      <div style={{ maxWidth: '1440px', width: '100%', margin: '0 auto', padding: '24px 32px', flex: 1 }}>
       
       {/* Hidden File Input for Multiple Image Upload */}
       <input
@@ -625,171 +1048,11 @@ export default function ProviderDashboard() {
         accept="image/jpeg,image/png,image/webp,image/gif"
       />
 
-      {/* Header Profile Summary */}
-      <div style={{ 
-        backgroundColor: '#ffffff', 
-        borderRadius: '16px', 
-        padding: '24px 32px', 
-        marginBottom: '32px',
-        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
-        border: '1px solid #f1f5f9'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <h1 style={{ fontSize: '24px', fontWeight: '700', color: '#0f172a', margin: 0 }}>
-                {profile?.business_name || 'Bảng điều khiển Nhà cung cấp'}
-              </h1>
-              {approvedCategoriesList.length > 0 ? (
-                <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  ✓ Đã xác minh & Cấp quyền hoạt động
-                </span>
-              ) : (profile?.categories?.some(c => c.status === 'pending') ? (
-                <span style={{ backgroundColor: '#fef3c7', color: '#b45309', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  ⏳ Chờ xét duyệt hồ sơ danh mục
-                </span>
-              ) : (
-                <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  ❌ Chưa được cấp quyền hoạt động
-                </span>
-              ))}
-            </div>
-            <p style={{ color: '#64748b', marginTop: '6px', fontSize: '14px' }}>
-              Quản lý đăng tải, chỉnh sửa và theo dõi tình trạng phê duyệt các dịch vụ của bạn trên Vietual.
-            </p>
-          </div>
-
-          <div>
-            <button
-              onClick={openCreateModal}
-              disabled={approvedCategoryKeys.length === 0}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '12px 24px',
-                backgroundColor: approvedCategoryKeys.length === 0 ? '#94a3b8' : '#2563eb',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '10px',
-                fontWeight: '600',
-                cursor: approvedCategoryKeys.length === 0 ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.2)'
-              }}
-            >
-              <Plus size={20} /> Đăng tải Dịch vụ mới
-            </button>
-          </div>
-        </div>
-
-        {/* Danh mục được cấp quyền */}
-        <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f8fafc', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>Loại hình được phép đăng tải:</span>
-          {approvedCategoriesList.length > 0 ? (
-            approvedCategoriesList.map(cat => {
-              const metaType = meta.service_types.find(st => st.value === cat.category);
-              return (
-                <span key={cat.id} style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', border: '1px solid #bfdbfe' }}>
-                  ✓ {metaType ? metaType.label : (cat.category_display || cat.category.toUpperCase())}
-                </span>
-              );
-            })
-          ) : (
-            <span style={{ color: '#dc2626', fontSize: '13px' }}>
-              Bạn chưa có loại hình dịch vụ nào được phê duyệt. Vui lòng chờ quản trị viên xét duyệt.
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Tab Điều hướng chính */}
-      <div style={{
-        display: 'flex',
-        gap: '12px',
-        marginBottom: '24px',
-        borderBottom: '2px solid #e2e8f0',
-        paddingBottom: '2px'
-      }}>
-        <button
-          type="button"
-          onClick={() => setActiveMainTab('services')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '12px 20px',
-            border: 'none',
-            borderBottom: activeMainTab === 'services' ? '3px solid #2563eb' : '3px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeMainTab === 'services' ? '#2563eb' : '#64748b',
-            fontWeight: activeMainTab === 'services' ? '700' : '600',
-            fontSize: '15px',
-            cursor: 'pointer',
-            marginBottom: '-2px',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <FileText size={18} /> Quản lý Dịch vụ & Bài đăng ({services.length})
-        </button>
-        {(hasTour || hasHouse || hasVehicle || hasSim) && (
-          <button
-            type="button"
-            onClick={() => setActiveMainTab('bookings')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '12px 20px',
-              border: 'none',
-              borderBottom: activeMainTab === 'bookings' ? '3px solid #059669' : '3px solid transparent',
-              backgroundColor: 'transparent',
-              color: activeMainTab === 'bookings' ? '#059669' : '#64748b',
-              fontWeight: activeMainTab === 'bookings' ? '700' : '600',
-              fontSize: '15px',
-              cursor: 'pointer',
-              marginBottom: '-2px',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Users size={18} /> {hasTour ? 'Khách đặt tour & Doanh thu' : (hasHouse ? 'Đơn cọc giữ chỗ & Doanh thu' : (hasVehicle ? 'Đơn thuê xe & Doanh thu' : 'Đơn mua SIM & Doanh thu'))}
-          </button>
-        )}
-
-        {/* Hiển thị tab Hộp thư Hỏi đáp cho tất cả Nhà cung cấp (Tour, House, Vehicle, Job, Sim) */}
-        {canUseInquiries && (
-          <button
-            type="button"
-            onClick={() => setActiveMainTab('contacts')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '12px 20px',
-              border: 'none',
-              borderBottom: activeMainTab === 'contacts' ? '3px solid #7c3aed' : '3px solid transparent',
-              backgroundColor: 'transparent',
-              color: activeMainTab === 'contacts' ? '#7c3aed' : '#64748b',
-              fontWeight: activeMainTab === 'contacts' ? '700' : '600',
-              fontSize: '15px',
-              cursor: 'pointer',
-              marginBottom: '-2px',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <MessageSquare size={18} /> {
-              hasHouse 
-                ? 'Hộp thư Hỏi thuê & Kiểm tra phòng' 
-                : (hasTour && !hasListing
-                    ? 'Hộp thư Hỏi Tour & Yêu cầu lịch riêng'
-                    : (approvedCategoryKeys.includes('vehicle') 
-                        ? 'Khách liên hệ thuê xe' 
-                        : (approvedCategoryKeys.includes('job') ? 'Ứng viên liên hệ việc làm' : 'Hộp thư Hỏi đáp Khách hàng')))
-            }
-          </button>
-        )}
-      </div>
-
-      {activeMainTab === 'bookings' ? (
+      {activeMainTab === 'revenue' ? (
+        <ProviderRevenueStats providerProfile={profile} />
+      ) : activeMainTab === 'profile' ? (
+        <ProviderBusinessProfile profile={profile} onProfileUpdated={fetchData} />
+      ) : activeMainTab === 'bookings' ? (
         <ProviderBookingManagement providerProfile={profile} hasTour={hasTour} hasHouse={hasHouse} hasVehicle={hasVehicle} hasSim={hasSim} />
       ) : activeMainTab === 'contacts' && canUseInquiries ? (
         <ProviderContactManagement providerProfile={profile} hasHouse={hasHouse} hasTour={hasTour} />
@@ -860,198 +1123,252 @@ export default function ProviderDashboard() {
         </div>
       )}
 
-      {/* THANH CHUYỂN ĐỔI CHẾ ĐỘ XEM CHUYÊN BIỆT THEO LOẠI DỊCH VỤ (SERVICE VIEW MODE SWITCHER) */}
-      <div style={{
-        backgroundColor: '#ffffff',
-        borderRadius: '14px',
-        padding: '8px',
-        marginBottom: '20px',
-        border: '1px solid #e2e8f0',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        overflowX: 'auto',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-      }}>
-        <span style={{ fontSize: '12px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', padding: '0 10px', whiteSpace: 'nowrap' }}>
-          Chế độ xem:
-        </span>
-        {[
-          { key: 'all', label: 'Tất cả dịch vụ', icon: '🌐', color: '#0f172a' },
-          { key: 'tour', label: 'Tour du lịch', icon: '🧭', color: '#0284c7' },
-          { key: 'house', label: 'Căn hộ & Nhà ở', icon: '🏠', color: '#7c3aed' },
-          { key: 'vehicle', label: 'Thuê xe tự lái', icon: '🛵', color: '#ea580c' },
-          { key: 'sim', label: 'SIM & Viễn thông', icon: '📱', color: '#059669' },
-          { key: 'job', label: 'Việc làm & Tuyển dụng', icon: '💼', color: '#d97706' }
-        ].map(mode => {
-          const isActive = selectedServiceMode === mode.key;
-          const count = mode.key === 'all' 
-            ? services.length 
-            : services.filter(s => s.service_type === mode.key).length;
+      {/* THANH CHUYỂN ĐỔI CHẾ ĐỘ XEM CHUYÊN BIỆT THEO LOẠI DỊCH VỤ CỦA PROVIDER */}
+      {approvedCategoryKeys.length > 1 ? (
+        <div style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '14px',
+          padding: '8px',
+          marginBottom: '20px',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          overflowX: 'auto',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+        }}>
+          <span style={{ fontSize: '12px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', padding: '0 10px', whiteSpace: 'nowrap' }}>
+            Chế độ xem:
+          </span>
+          {[
+            { key: 'all', label: 'Tất cả dịch vụ của bạn', icon: '🌐', color: '#0f172a' },
+            { key: 'tour', label: 'Tour du lịch', icon: '🧭', color: '#0284c7' },
+            { key: 'house', label: 'Căn hộ & Nhà ở', icon: '🏠', color: '#7c3aed' },
+            { key: 'vehicle', label: 'Thuê xe tự lái', icon: '🛵', color: '#ea580c' },
+            { key: 'sim', label: 'SIM & Viễn thông', icon: '📱', color: '#059669' },
+            { key: 'job', label: 'Việc làm & Tuyển dụng', icon: '💼', color: '#d97706' }
+          ].filter(mode => mode.key === 'all' || approvedCategoryKeys.includes(mode.key)).map(mode => {
+            const isActive = selectedServiceMode === mode.key;
+            const count = mode.key === 'all' 
+              ? services.length 
+              : services.filter(s => s.service_type === mode.key).length;
 
-          return (
-            <button
-              key={mode.key}
-              type="button"
-              onClick={() => {
-                setSelectedServiceMode(mode.key);
-                setFilterType(mode.key === 'all' ? '' : mode.key);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '10px',
-                border: isActive ? `1.5px solid ${mode.color}` : '1px solid transparent',
-                backgroundColor: isActive ? (mode.key === 'all' ? '#f1f5f9' : `${mode.color}15`) : 'transparent',
-                color: isActive ? mode.color : '#475569',
-                fontSize: '13px',
-                fontWeight: isActive ? '800' : '600',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>{mode.icon}</span>
-              <span>{mode.label}</span>
-              <span style={{
-                padding: '1px 6px',
-                borderRadius: '10px',
-                fontSize: '11px',
-                fontWeight: '700',
-                backgroundColor: isActive ? mode.color : '#e2e8f0',
-                color: isActive ? '#ffffff' : '#475569'
-              }}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* THẺ KPI METRICS CHUYÊN BIỆT THEO TỪNG LOẠI DỊCH VỤ */}
-      {selectedServiceMode === 'tour' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG SỐ TOUR DU LỊCH</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'tour').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang quản lý trên Sàn</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TOUR ĐANG MỞ BÁN</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'tour' && s.status === 'approved').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Đã kiểm duyệt sẵn sàng đón khách</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHỜ ADMIN PHÊ DUYỆT</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'tour' && s.status === 'pending_review').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#d97706' }}>⏳ Đang chờ kiểm duyệt nội dung</span>
-          </div>
+            return (
+              <button
+                key={mode.key}
+                type="button"
+                onClick={() => {
+                  setSelectedServiceMode(mode.key);
+                  setFilterType(mode.key === 'all' ? '' : mode.key);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  border: isActive ? `1.5px solid ${mode.color}` : '1px solid transparent',
+                  backgroundColor: isActive ? (mode.key === 'all' ? '#f1f5f9' : `${mode.color}15`) : 'transparent',
+                  color: isActive ? mode.color : '#475569',
+                  fontSize: '13px',
+                  fontWeight: isActive ? '800' : '600',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <span>{mode.icon}</span>
+                <span>{mode.label}</span>
+                <span style={{
+                  padding: '1px 6px',
+                  borderRadius: '10px',
+                  fontSize: '11px',
+                  fontWeight: '700',
+                  backgroundColor: isActive ? mode.color : '#e2e8f0',
+                  color: isActive ? '#ffffff' : '#475569'
+                }}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ) : selectedServiceMode === 'house' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #7c3aed' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CĂN HỘ / NHÀ Ở CHO THUÊ</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#7c3aed', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'house').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trên hệ thống</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ TẠM TRÚ (TRC)</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'house' && s.extra_attributes?.trc_support).length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#059669' }}>🛂 Đăng ký tạm trú cho khách nước ngoài</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHO NUÔI THÚ CƯNG</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'house' && s.extra_attributes?.pet_friendly).length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#ea580c' }}>🐾 Căn hộ Pet-friendly</span>
-          </div>
-        </div>
-      ) : selectedServiceMode === 'vehicle' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG XE CHO THUÊ</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'vehicle').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trong đội xe</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GIAO XE TẬN KHÁCH SẠN</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'vehicle' && s.extra_attributes?.delivery_available).length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#0284c7' }}>🛵 Hỗ trợ giao nhận tận nơi</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>SẴN SÀNG BÀN GIAO</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'vehicle' && s.status === 'approved').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Khách nước ngoài có thể đặt ngay</span>
-          </div>
-        </div>
-      ) : selectedServiceMode === 'sim' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI SIM & ESIM 4G</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'sim').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Gói cước viễn thông cho khách</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI ESIM KỸ THUẬT SỐ</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'sim' && s.extra_attributes?.sim_type?.toLowerCase()?.includes('esim')).length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#0284c7' }}>📱 Nhận mã QR kích hoạt online</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG MỞ BÁN ONLINE</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'sim' && s.status === 'approved').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Sẵn sàng nhận đơn Escrow</span>
-          </div>
-        </div>
-      ) : selectedServiceMode === 'job' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>VỊ TRÍ TUYỂN DỤNG EXPAT</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'job').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang tìm kiếm nhân sự</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ WORK PERMIT & TRC</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'job' && s.extra_attributes?.work_permit_sponsorship).length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#059669' }}>🛡 Tài trợ thủ tục pháp lý lao động</span>
-          </div>
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #2563eb' }}>
-            <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG NHẬN HỒ SƠ CV</div>
-            <div style={{ fontSize: '24px', fontWeight: '800', color: '#2563eb', marginTop: '4px' }}>
-              {services.filter(s => s.service_type === 'job' && s.status === 'approved').length}
-            </div>
-            <span style={{ fontSize: '11.5px', color: '#2563eb' }}>📄 Ứng viên có thể nộp CV trực tiếp</span>
-          </div>
+      ) : approvedCategoryKeys.length === 1 ? (
+        <div style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '12px',
+          padding: '12px 20px',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          marginBottom: '20px',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+        }}>
+          <span style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>Lĩnh vực hoạt động đã duyệt:</span>
+          <span style={{
+            backgroundColor: '#eff6ff',
+            color: '#1d4ed8',
+            padding: '4px 12px',
+            borderRadius: '8px',
+            fontSize: '13px',
+            fontWeight: '800',
+            border: '1px solid #bfdbfe'
+          }}>
+            {meta.service_types.find(st => st.value === approvedCategoryKeys[0])?.label || approvedCategoryKeys[0].toUpperCase()}
+          </span>
+          <span style={{ fontSize: '12.5px', color: '#64748b' }}>
+            (Toàn bộ giao diện được tối ưu riêng biệt cho {meta.service_types.find(st => st.value === approvedCategoryKeys[0])?.label || approvedCategoryKeys[0]})
+          </span>
         </div>
       ) : null}
+
+      {/* THẺ KPI METRICS CHUYÊN BIỆT - CHỈ HIỂN THỊ DỊCH VỤ MÀ PROVIDER ĐƯỢC DUYỆT */}
+      {(() => {
+        const activeKpi = approvedCategoryKeys.length === 1 ? approvedCategoryKeys[0] : selectedServiceMode;
+
+        if (activeKpi === 'tour' && hasTour) {
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG SỐ TOUR DU LỊCH</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'tour').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang quản lý trên Sàn</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TOUR ĐANG MỞ BÁN</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'tour' && s.status === 'approved').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Đã kiểm duyệt sẵn sàng đón khách</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHỜ ADMIN PHÊ DUYỆT</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'tour' && s.status === 'pending_review').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#d97706' }}>⏳ Đang chờ kiểm duyệt nội dung</span>
+              </div>
+            </div>
+          );
+        }
+
+        if (activeKpi === 'house' && hasHouse) {
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #7c3aed' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CĂN HỘ / NHÀ Ở CHO THUÊ</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#7c3aed', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'house').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trên hệ thống</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ TẠM TRÚ (TRC)</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'house' && s.extra_attributes?.trc_support).length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#059669' }}>🛂 Đăng ký tạm trú cho khách nước ngoài</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>CHO NUÔI THÚ CƯNG</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'house' && s.extra_attributes?.pet_friendly).length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#ea580c' }}>🐾 Căn hộ Pet-friendly</span>
+              </div>
+            </div>
+          );
+        }
+
+        if (activeKpi === 'vehicle' && hasVehicle) {
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #ea580c' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>TỔNG XE CHO THUÊ</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#ea580c', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'vehicle').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang niêm yết trong đội xe</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GIAO XE TẬN KHÁCH SẠN</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'vehicle' && s.extra_attributes?.delivery_available).length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#0284c7' }}>🛵 Hỗ trợ giao nhận tận nơi</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>SẴN SÀNG BÀN GIAO</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'vehicle' && s.status === 'approved').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Khách nước ngoài có thể đặt ngay</span>
+              </div>
+            </div>
+          );
+        }
+
+        if (activeKpi === 'sim' && hasSim) {
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI SIM & ESIM 4G</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'sim').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>Gói cước viễn thông cho khách</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #0284c7' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>GÓI ESIM KỸ THUẬT SỐ</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'sim' && s.extra_attributes?.sim_type?.toLowerCase()?.includes('esim')).length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#0284c7' }}>📱 Nhận mã QR kích hoạt online</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #16a34a' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG MỞ BÁN ONLINE</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#16a34a', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'sim' && s.status === 'approved').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#16a34a' }}>✓ Sẵn sàng nhận đơn Escrow</span>
+              </div>
+            </div>
+          );
+        }
+
+        if (activeKpi === 'job' && hasJob) {
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #d97706' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>VỊ TRÍ TUYỂN DỤNG EXPAT</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'job').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#64748b' }}>Đang tìm kiếm nhân sự</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #059669' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>HỖ TRỢ WORK PERMIT & TRC</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'job' && s.extra_attributes?.work_permit_sponsorship).length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#059669' }}>🛡 Tài trợ thủ tục pháp lý lao động</span>
+              </div>
+              <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', borderLeft: '4px solid #2563eb' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '700' }}>ĐANG NHẬN HỒ SƠ CV</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#2563eb', marginTop: '4px' }}>
+                  {services.filter(s => s.service_type === 'job' && s.status === 'approved').length}
+                </div>
+                <span style={{ fontSize: '11.5px', color: '#2563eb' }}>📄 Ứng viên có thể nộp CV trực tiếp</span>
+              </div>
+            </div>
+          );
+        }
+
+        return null;
+      })()}
 
       {/* Bộ lọc và Danh sách dịch vụ */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
@@ -1061,16 +1378,20 @@ export default function ProviderDashboard() {
 
         {/* Filters */}
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
-          >
-            <option value="">Tất cả loại hình</option>
-            {meta.service_types.map(t => (
-              <option key={t.value} value={t.value}>{t.label}</option>
-            ))}
-          </select>
+          {approvedCategoryKeys.length > 1 && (
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+            >
+              <option value="">Tất cả loại hình</option>
+              {meta.service_types
+                .filter(t => approvedCategoryKeys.includes(t.value))
+                .map(t => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+            </select>
+          )}
 
           <select
             value={filterStatus}
@@ -1205,6 +1526,20 @@ export default function ProviderDashboard() {
                       : svc.region_name}</span>
                     <span>•</span>
                     <span style={{ textTransform: 'uppercase', fontWeight: '600', color: '#2563eb' }}>{svc.service_type}</span>
+                    {svc.service_type === 'tour' && (
+                      <>
+                        {svc.tour_category && (
+                          <span style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', padding: '1px 7px', borderRadius: '4px', fontSize: '11px', fontWeight: '600' }}>
+                            {svc.tour_category}
+                          </span>
+                        )}
+                        {svc.duration_display && (
+                          <span style={{ backgroundColor: '#f0fdf4', color: '#15803d', padding: '1px 7px', borderRadius: '4px', fontSize: '11px', fontWeight: '600' }}>
+                            ⏱ {svc.duration_display}
+                          </span>
+                        )}
+                      </>
+                    )}
                     {svc.service_type === 'vehicle' && svc.listing_detail?.extra_attributes?.min_rental_days && (
                       <span style={{ backgroundColor: '#fff7ed', color: '#c2410c', padding: '1px 6px', borderRadius: '4px', fontSize: '11px', fontWeight: '600' }}>
                         Thuê từ {svc.listing_detail.extra_attributes.min_rental_days} ngày
@@ -1287,8 +1622,13 @@ export default function ProviderDashboard() {
                     <div>
                       <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>Mức giá niêm yết</span>
                       <span style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
-                        {parseFloat(svc.price).toLocaleString('vi-VN')} đ{svc.service_type === 'vehicle' ? ' / ngày' : (svc.service_type === 'house' ? ' / tháng' : (svc.service_type === 'job' ? ' / tháng' : ''))}
+                        {parseFloat(svc.price).toLocaleString('vi-VN')} đ{svc.service_type === 'vehicle' ? ' / ngày' : (svc.service_type === 'house' ? ' / tháng' : (svc.service_type === 'job' ? ' / tháng' : (svc.service_type === 'tour' ? ' / người lớn' : '')))}
                       </span>
+                      {svc.service_type === 'tour' && svc.child_price !== undefined && svc.child_price !== null && (
+                        <span style={{ fontSize: '11.5px', color: '#059669', display: 'block', fontWeight: '600', marginTop: '2px' }}>
+                          Trẻ em: {parseFloat(svc.child_price) > 0 ? `${parseFloat(svc.child_price).toLocaleString('vi-VN')} đ` : 'Miễn phí'}
+                        </span>
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', gap: '8px' }}>
@@ -1416,6 +1756,18 @@ export default function ProviderDashboard() {
                       value={meta.service_types.find(st => st.value === editingService.service_type)?.label || editingService.service_type.toUpperCase()} 
                       style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: '#f1f5f9', color: '#64748b', fontSize: '14px' }}
                     />
+                  ) : approvedCategoryKeys.length === 1 ? (
+                    <div>
+                      <input 
+                        type="text" 
+                        disabled 
+                        value={meta.service_types.find(st => st.value === approvedCategoryKeys[0])?.label || approvedCategoryKeys[0].toUpperCase()} 
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #bfdbfe', backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: '14px', fontWeight: '700' }}
+                      />
+                      <span style={{ fontSize: '11.5px', color: '#059669', display: 'block', marginTop: '4px', fontWeight: '600' }}>
+                        ✓ Lĩnh vực hoạt động được cấp phép của đơn vị
+                      </span>
+                    </div>
                   ) : (
                     <select
                       required
@@ -1431,15 +1783,14 @@ export default function ProviderDashboard() {
                       }}
                       style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#fff' }}
                     >
-                      <option value="">-- Chọn loại hình --</option>
-                      {meta.service_types.map(t => {
-                        const canCreate = approvedCategoryKeys.includes(t.value);
-                        return (
-                          <option key={t.value} value={t.value} disabled={!canCreate}>
-                            {t.label} {!canCreate ? '(Chưa được duyệt)' : ' (Được phép)'}
+                      <option value="">-- Chọn loại hình được phép --</option>
+                      {meta.service_types
+                        .filter(t => approvedCategoryKeys.includes(t.value))
+                        .map(t => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
                           </option>
-                        );
-                      })}
+                        ))}
                     </select>
                   )}
                 </div>
@@ -1723,16 +2074,242 @@ export default function ProviderDashboard() {
                 )}
               </div>
 
-              {/* FORM ĐA HÌNH CHO TOUR: LỊCH TRÌNH VÀ LỊCH KHỞI HÀNH */}
+              {/* FORM ĐA HÌNH CHO TOUR: CÁC TRƯỜNG CHUYÊN NGHIỆP, LỊCH TRÌNH VÀ LỊCH KHỞI HÀNH */}
               {(formData.service_type === 'tour' || editingService?.service_type === 'tour') && (
-                <div style={{ border: '1px solid #bfdbfe', borderRadius: '12px', padding: '18px', backgroundColor: '#f0f7ff', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div>
-                    <h4 style={{ fontSize: '15px', fontWeight: '700', color: '#1e40af', margin: '0 0 4px 0' }}>
-                      Cấu hình Tour du lịch (Lịch khởi hành & Lịch trình hoạt động)
-                    </h4>
-                    <p style={{ fontSize: '12px', color: '#475569', margin: 0 }}>
-                      Cung cấp lịch khởi hành để khách du lịch đặt chỗ và lộ trình chi tiết từng ngày để khách nắm rõ chuyến đi.
-                    </p>
+                <div style={{ border: '1px solid #bfdbfe', borderRadius: '12px', padding: '20px', backgroundColor: '#f0f7ff', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                      <h4 style={{ fontSize: '16px', fontWeight: '800', color: '#1e40af', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Sparkles size={18} /> Cấu hình Tour du lịch chuyên nghiệp
+                      </h4>
+                      <p style={{ fontSize: '12.5px', color: '#475569', margin: 0 }}>
+                        Cung cấp thông tin loại hình tour, thời lượng ngày/đêm, chính sách vé người lớn & trẻ em, trạng thái hiển thị và chính sách hoàn tiền minh bạch.
+                      </p>
+                    </div>
+
+                    {/* TRƯỜNG 2: TRẠNG THÁI TOUR (HOẠT ĐỘNG HOẶC TẠM ẨN) */}
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      backgroundColor: '#ffffff',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1'
+                    }}>
+                      <span style={{ fontSize: '12px', fontWeight: '700', color: '#334155' }}>Trạng thái mở bán:</span>
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({
+                          ...prev,
+                          status: prev.status === 'hidden' ? 'published' : 'hidden',
+                          is_active_visibility: prev.status === 'hidden'
+                        }))}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          border: 'none',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          backgroundColor: formData.status === 'hidden' ? '#fee2e2' : '#dcfce7',
+                          color: formData.status === 'hidden' ? '#b91c1c' : '#15803d',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {formData.status === 'hidden' ? '⏸️ Tạm ẩn' : '🟢 Đang hoạt động'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* TRƯỜNG 1: LOẠI TOUR CHUYÊN NGHIỆP */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '8px' }}>
+                      🏷️ Phân loại hình thức Tour <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                      {[
+                        'Nghỉ dưỡng & Biển đảo',
+                        'Khám phá mạo hiểm & Trekking',
+                        'Văn hóa & Lịch sử',
+                        'Sinh thái thiên nhiên & Miệt vườn',
+                        'Ẩm thực & Đời sống bản địa',
+                        'Tour gia đình & Nghỉ dưỡng cao cấp'
+                      ].map((catName) => {
+                        const isChosen = formData.tour_category === catName;
+                        return (
+                          <button
+                            key={catName}
+                            type="button"
+                            onClick={() => setFormData({ ...formData, tour_category: catName })}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '20px',
+                              border: isChosen ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                              backgroundColor: isChosen ? '#eff6ff' : '#f8fafc',
+                              color: isChosen ? '#1d4ed8' : '#475569',
+                              fontSize: '12px',
+                              fontWeight: isChosen ? '700' : '500',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            {isChosen ? '✓ ' : ''}{catName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Hoặc nhập loại hình tour khác..."
+                      value={formData.tour_category}
+                      onChange={(e) => setFormData({ ...formData, tour_category: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                    />
+                  </div>
+
+                  {/* TRƯỜNG 4: SỐ NGÀY SỐ ĐÊM & PREVIEW */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                      <label style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
+                        ⏱️ Thời lượng chuyến đi (Số ngày & Số đêm) <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <span style={{
+                        backgroundColor: '#eff6ff',
+                        color: '#1d4ed8',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontWeight: '700',
+                        border: '1px solid #bfdbfe'
+                      }}>
+                        Xem trước nhãn: {
+                          parseInt(formData.duration_nights || 0) === 0
+                            ? `${formData.duration_days || 1} Ngày (Đi về trong ngày)`
+                            : `${formData.duration_days || 1} Ngày ${formData.duration_nights} Đêm`
+                        }
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                      <div>
+                        <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Số ngày:</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="30"
+                          value={formData.duration_days}
+                          onChange={(e) => setFormData({ ...formData, duration_days: Math.max(1, parseInt(e.target.value) || 1) })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                        />
+                      </div>
+                      <div>
+                        <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Số đêm:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="30"
+                          value={formData.duration_nights}
+                          onChange={(e) => setFormData({ ...formData, duration_nights: Math.max(0, parseInt(e.target.value) || 0) })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TRƯỜNG 3: GIÁ VÉ NGƯỜI LỚN RIÊNG VÀ TRẺ EM RIÊNG */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '8px' }}>
+                      🎟️ Bảng giá vé phân loại (Người lớn & Trẻ em)
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                      <div>
+                        <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                          Giá vé Người lớn (VNĐ / khách) <span style={{ color: '#ef4444' }}>*</span>
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="Ví dụ: 1200000"
+                          value={formData.price}
+                          onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                        />
+                        <span style={{ fontSize: '11px', color: '#64748b', display: 'block', marginTop: '2px' }}>
+                          (Được liên kết trực tiếp với mức giá chính của dịch vụ)
+                        </span>
+                      </div>
+
+                      <div>
+                        <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                          Giá vé Trẻ em (VNĐ / bé):
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="Nhập 0 nếu miễn phí cho trẻ em"
+                          value={formData.child_price}
+                          onChange={(e) => setFormData({ ...formData, child_price: e.target.value })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                        />
+                        <span style={{ fontSize: '11px', color: '#64748b', display: 'block', marginTop: '2px' }}>
+                          Áp dụng cho trẻ từ 4 - 11 tuổi (dưới 4 tuổi thường miễn phí)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TRƯỜNG 5: CHÍNH SÁCH HOÀN TIỀN & HỦY TOUR GHI RÕ */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                      <label style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
+                        🛡️ Chính sách hủy tour & Hoàn tiền minh bạch
+                      </label>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({
+                            ...formData,
+                            refund_policy: 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.'
+                          })}
+                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#1e40af' }}
+                        >
+                          Mẫu chuẩn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({
+                            ...formData,
+                            refund_policy: 'Hủy miễn phí hoàn 100% trước 48 giờ. Hủy sau 48 giờ hoàn 80% giá trị vé.'
+                          })}
+                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#059669' }}
+                        >
+                          Mẫu linh hoạt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({
+                            ...formData,
+                            refund_policy: 'Hủy trước 15 ngày hoàn 80%. Hủy trước 7 ngày hoàn 30%. Không hỗ trợ hoàn tiền trong 7 ngày cuối do đã đặt cọc dịch vụ vận chuyển & khách sạn.'
+                          })}
+                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#c2410c' }}
+                        >
+                          Mẫu tour xa
+                        </button>
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows="3"
+                      placeholder="Ghi rõ điều kiện hoàn tiền khi khách hủy tour, số ngày trước khởi hành..."
+                      value={formData.refund_policy}
+                      onChange={(e) => setFormData({ ...formData, refund_policy: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', lineHeight: 1.5, fontFamily: 'inherit' }}
+                    />
                   </div>
                   
                   {/* Số chỗ tối đa */}
@@ -2469,6 +3046,7 @@ export default function ProviderDashboard() {
         }}
         submitting={submitting}
       />
+      </div>
     </div>
   );
 }

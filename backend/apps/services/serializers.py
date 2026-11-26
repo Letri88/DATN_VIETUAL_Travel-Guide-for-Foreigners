@@ -38,13 +38,24 @@ class TourDepartureSerializer(serializers.ModelSerializer):
 
 
 class TourDetailSerializer(serializers.ModelSerializer):
+    tour_category = serializers.CharField(required=False, default='Văn hóa & Khám phá', allow_blank=True)
+    duration_days = serializers.IntegerField(required=False, default=1, min_value=1)
+    duration_nights = serializers.IntegerField(required=False, default=0, min_value=0)
+    duration_display = serializers.CharField(read_only=True)
+    child_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
+    refund_policy = serializers.CharField(required=False, allow_blank=True, default='')
+    is_active_visibility = serializers.BooleanField(required=False, default=True)
     max_seats_per_departure = serializers.IntegerField(required=False, default=20)
     itinerary = serializers.JSONField(required=False, default=list)
     departures = TourDepartureSerializer(many=True, required=False)
 
     class Meta:
         model = TourDetail
-        fields = ['itinerary', 'max_seats_per_departure', 'departures']
+        fields = [
+            'tour_category', 'duration_days', 'duration_nights', 'duration_display',
+            'child_price', 'refund_policy', 'is_active_visibility',
+            'itinerary', 'max_seats_per_departure', 'departures'
+        ]
 
 
 class ListingDetailSerializer(serializers.ModelSerializer):
@@ -232,6 +243,14 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     min_lease_months = serializers.SerializerMethodField()
     deposit_amount = serializers.SerializerMethodField()
     extra_attributes = serializers.SerializerMethodField()
+    # Các trường mở rộng cho Tour chuyên nghiệp
+    tour_category = serializers.SerializerMethodField()
+    duration_display = serializers.SerializerMethodField()
+    duration_days = serializers.SerializerMethodField()
+    duration_nights = serializers.SerializerMethodField()
+    child_price = serializers.SerializerMethodField()
+    refund_policy = serializers.SerializerMethodField()
+    is_active_visibility = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -242,6 +261,8 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             'provider', 'provider_business_name',
             'next_departure', 'seats_available',
             'area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes',
+            'tour_category', 'duration_display', 'duration_days', 'duration_nights',
+            'child_price', 'refund_policy', 'is_active_visibility',
             'created_at'
         ]
 
@@ -312,6 +333,41 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'listing_detail') and obj.listing_detail:
             return obj.listing_detail.extra_attributes or {}
         return {}
+
+    def get_tour_category(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'tour_category', 'Văn hóa & Khám phá')
+        return None
+
+    def get_duration_display(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'duration_display', '1 Ngày')
+        return None
+
+    def get_duration_days(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'duration_days', 1)
+        return None
+
+    def get_duration_nights(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'duration_nights', 0)
+        return None
+
+    def get_child_price(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'child_price', 0)
+        return 0
+
+    def get_refund_policy(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'refund_policy', '')
+        return None
+
+    def get_is_active_visibility(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'is_active_visibility', True)
+        return True
 
 
 class PublicServiceDetailSerializer(PublicServiceListSerializer):

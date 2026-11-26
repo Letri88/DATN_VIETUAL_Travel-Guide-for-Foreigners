@@ -483,7 +483,7 @@ export default function SimPurchaseModal({
                       ))
                     ) : (
                       <>
-                        <option value="Sân bay Tân Sơn Nhất: Quầy VietMate Cột 10 Ga đến Quốc tế">Sân bay Tân Sơn Nhất: Quầy Cột 10 Ga đến Quốc tế</option>
+                        <option value="Sân bay Tân Sơn Nhất: Quầy Vietual Cột 10 Ga đến Quốc tế">Sân bay Tân Sơn Nhất: Quầy Cột 10 Ga đến Quốc tế</option>
                         <option value="Sân bay Nội Bài: Quầy Dịch vụ Viễn thông Tầng 1 Ga đến T2">Sân bay Nội Bài: Quầy Viễn thông Tầng 1 Ga T2</option>
                         <option value="Sân bay Đà Nẵng: Quầy Tourist Information Ga Quốc tế">Sân bay Đà Nẵng: Quầy Ga Quốc tế</option>
                       </>
@@ -582,7 +582,7 @@ export default function SimPurchaseModal({
           <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             <div className="text-xs text-blue-900 space-y-0.5">
-              <span className="font-bold">Bảo lãnh Hoàn tiền 100% của Sàn VietMate:</span>
+              <span className="font-bold">Bảo lãnh Hoàn tiền 100% của Sàn Vietual:</span>
               <p className="text-blue-700 leading-relaxed">
                 Tiền của bạn được giữ an toàn tại tài khoản Escrow. Tiền chỉ được quyết toán cho Nhà mạng khi SIM đã kích hoạt thành công và có sóng 4G ổn định. Hoàn tiền 100% nếu thiết bị không tương thích hoặc SIM lỗi mạng.
               </p>

@@ -145,6 +145,10 @@ class IsApprovedForCategory(permissions.BasePermission):
         if not hasattr(request.user, 'provider_profile'):
             return False
 
+        # Cho phép Provider xóa dịch vụ của chính mình mà không đòi hỏi danh mục phải đang approved (vd: bài bị rejected hoặc draft)
+        if request.method == 'DELETE':
+            return True
+
         service_type = None
         if hasattr(obj, 'service_type'):
             service_type = obj.service_type

@@ -65,6 +65,8 @@ class BookingCreateSerializer(serializers.Serializer):
     # Tour fields
     tour_departure_id = serializers.IntegerField(required=False, allow_null=True)
     quantity = serializers.IntegerField(min_value=1, default=1, required=False)
+    adult_quantity = serializers.IntegerField(min_value=0, default=1, required=False)
+    child_quantity = serializers.IntegerField(min_value=0, default=0, required=False)
     # House deposit & Vehicle rental fields
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
@@ -184,7 +186,13 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     departure_date = serializers.SerializerMethodField()
     move_in_date = serializers.DateField(read_only=True)
     lease_duration_months = serializers.IntegerField(read_only=True)
+    adult_quantity = serializers.IntegerField(read_only=True)
+    child_quantity = serializers.IntegerField(read_only=True)
     unit_price = serializers.SerializerMethodField()
+    child_price = serializers.SerializerMethodField()
+    tour_category = serializers.SerializerMethodField()
+    duration_display = serializers.SerializerMethodField()
+    refund_policy = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payout_status_display = serializers.CharField(source='get_payout_status_display', read_only=True)
     user_email = serializers.CharField(source='user.email', read_only=True)
@@ -250,6 +258,30 @@ class BookingDetailSerializer(serializers.ModelSerializer):
         s = self._get_service(obj)
         return s.price if s else 0
 
+    def _get_tour_detail(self, obj):
+        if obj.tour_departure and hasattr(obj.tour_departure, 'tour_detail'):
+            return obj.tour_departure.tour_detail
+        s = self._get_service(obj)
+        if s and hasattr(s, 'tour_detail'):
+            return s.tour_detail
+        return None
+
+    def get_child_price(self, obj):
+        td = self._get_tour_detail(obj)
+        return td.child_price if td else 0
+
+    def get_tour_category(self, obj):
+        td = self._get_tour_detail(obj)
+        return td.tour_category if td else ''
+
+    def get_duration_display(self, obj):
+        td = self._get_tour_detail(obj)
+        return td.duration_display if td else ''
+
+    def get_refund_policy(self, obj):
+        td = self._get_tour_detail(obj)
+        return td.refund_policy if td else ''
+
     def get_transfer_memo(self, obj):
         return f"VIETUAL BOOKING {obj.id}"
 
@@ -299,8 +331,8 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             return None
         extra = getattr(s.listing_detail, 'extra_attributes', {}) or {}
         sim_type = extra.get('sim_type', 'esim')
-        qr_url = extra.get('qr_code_url') or f"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=LPA:1$smdp.vietmate.vn$VM-{obj.id}-{obj.user.id}"
-        smdp = extra.get('smdp_address') or "smdp.vietmate.vn"
+        qr_url = extra.get('qr_code_url') or f"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=LPA:1$smdp.vietual.vn$VM-{obj.id}-{obj.user.id}"
+        smdp = extra.get('smdp_address') or "smdp.vietual.vn"
         act_code = extra.get('activation_code') or f"VM-SIM-{obj.id:06d}-VN"
         provider_phone = getattr(s.provider, 'business_phone', '') or '1900 1595'
         return {
@@ -344,7 +376,13 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'move_in_date',
             'lease_duration_months',
             'unit_price',
+            'child_price',
             'quantity',
+            'adult_quantity',
+            'child_quantity',
+            'tour_category',
+            'duration_display',
+            'refund_policy',
             'total_amount',
             'commission_rate',
             'commission_amount',
