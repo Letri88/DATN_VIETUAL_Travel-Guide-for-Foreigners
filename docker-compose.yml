@@ -35,9 +35,9 @@ services:
     command: >
       sh -c "python manage.py migrate &&
              python manage.py collectstatic --noinput &&
-             gunicorn --bind 0.0.0.0:8000 --workers 3 vietmate_core.wsgi:application"
+             gunicorn --bind 0.0.0.0:8000 --workers 3 vietual_core.wsgi:application"
     environment:
-      DJANGO_SETTINGS_MODULE: vietmate_core.settings.production
+      DJANGO_SETTINGS_MODULE: vietual_core.settings.production
       SECRET_KEY: ${SECRET_KEY:-vietual-super-secret-key-change-in-production}
       DEBUG: "False"
       ALLOWED_HOSTS: "*"

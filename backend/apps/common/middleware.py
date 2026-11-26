@@ -22,7 +22,7 @@ SUPPORTED_LANGUAGES = {'vi', 'en', 'zh-hans', 'ko', 'ja', 'ru'}
 
 class UserPreferredLanguageMiddleware:
     """
-    Custom i18n middleware for VietMate:
+    Custom i18n middleware for Vietual:
     1. Authenticated user: Read 'preferred_language' from JWT user.
     2. Unauthenticated user: Read from '?lang=' query param, then 'Accept-Language' header.
     3. Fallback: English ('en').

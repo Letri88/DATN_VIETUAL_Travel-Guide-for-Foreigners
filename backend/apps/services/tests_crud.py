@@ -114,8 +114,8 @@ class ProviderServiceCRUDTests(APITestCase):
             "media_files": [
                 {
                     "media_type": "image",
-                    "file_url": "https://cdn.vietmate.vn/tour/hanoi_street_food_1.jpg",
-                    "thumbnail_url": "https://cdn.vietmate.vn/tour/thumb_1.jpg",
+                    "file_url": "https://cdn.vietual.vn/tour/hanoi_street_food_1.jpg",
+                    "thumbnail_url": "https://cdn.vietual.vn/tour/thumb_1.jpg",
                     "order_index": 0
                 }
             ]

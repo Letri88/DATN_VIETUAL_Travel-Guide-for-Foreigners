@@ -1,6 +1,6 @@
-# VietMate Multi-Language System (i18n) Guide
+# Vietual Multi-Language System (i18n) Guide
 
-Hệ thống quốc tế hoá (i18n) đa ngôn ngữ của VietMate được thiết kế chuẩn hoá end-to-end cho cả **Backend (Django + DRF)** và **Frontend (React + react-i18next)**.
+Hệ thống quốc tế hoá (i18n) đa ngôn ngữ của Vietual được thiết kế chuẩn hoá end-to-end cho cả **Backend (Django + DRF)** và **Frontend (React + react-i18next)**.
 
 ---
 
@@ -22,7 +22,7 @@ Hệ thống quốc tế hoá (i18n) đa ngôn ngữ của VietMate được thi
 ## 2. Cơ chế hoạt động Backend
 
 ### 2.1. Middleware kích hoạt ngôn ngữ (`UserPreferredLanguageMiddleware`)
-Thay vì dùng `LocaleMiddleware` mặc định dựa vào session/cookie, VietMate sử dụng `apps.common.middleware.UserPreferredLanguageMiddleware`:
+Thay vì dùng `LocaleMiddleware` mặc định dựa vào session/cookie, Vietual sử dụng `apps.common.middleware.UserPreferredLanguageMiddleware`:
 1. **Request đã xác thực (JWT Bearer Token)**: Đọc trường `user.preferred_language`.
 2. **Request chưa đăng nhập (đăng ký, đăng nhập, quên mật khẩu)**:
    - Đọc query param `?lang=` (ví dụ: `/api/auth/register/?lang=ko`).

@@ -27,7 +27,7 @@ NOTIFICATION_TEMPLATES = {
     'LEASE_REMINDER': _("Reminder: Your rental lease contract is expiring on {expiry_date}. Please contact your landlord."),
     'BOOKING_CONFIRMED': _("Your booking #{booking_id} for '{tour_name}' has been confirmed."),
     'BOOKING_CANCELLED': _("Your booking #{booking_id} for '{tour_name}' has been cancelled."),
-    'ACCOUNT_ACTIVATED': _("Welcome to VietMate! Your account has been successfully activated."),
+    'ACCOUNT_ACTIVATED': _("Welcome to Vietual! Your account has been successfully activated."),
 }
 
 

@@ -1,5 +1,5 @@
 /**
- * Localized Number, Currency, and Date formatters for VietMate.
+ * Localized Number, Currency, and Date formatters for Vietual.
  * Uses browser-native Intl.NumberFormat and Intl.DateTimeFormat.
  */
 

@@ -73,7 +73,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'vietmate_core.urls'
+ROOT_URLCONF = 'vietual_core.urls'
 
 TEMPLATES = [
     {
@@ -92,8 +92,8 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'vietmate_core.wsgi.application'
-ASGI_APPLICATION = 'vietmate_core.asgi.application'
+WSGI_APPLICATION = 'vietual_core.wsgi.application'
+ASGI_APPLICATION = 'vietual_core.asgi.application'
 
 # Database configuration
 DB_ENGINE = os.getenv('DB_ENGINE', 'django.db.backends.sqlite3')
