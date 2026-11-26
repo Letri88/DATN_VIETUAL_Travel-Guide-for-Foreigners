@@ -787,6 +787,9 @@ class ProviderProfileView(APIView):
             serializer = ProviderProfileUpdateSerializer(profile, data=request.data, partial=True)
             if serializer.is_valid():
                 serializer.save()
+                if 'phone_number' in request.data:
+                    request.user.phone_number = str(request.data['phone_number']).strip()
+                    request.user.save(update_fields=['phone_number'])
                 return Response(ProviderProfileSerializer(profile).data, status=status.HTTP_200_OK)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except ProviderProfile.DoesNotExist:

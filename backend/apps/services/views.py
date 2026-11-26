@@ -1,5 +1,5 @@
 from rest_framework.permissions import AllowAny
-from django.db.models import Q
+from django.db.models import Q, ProtectedError
 from django.core.paginator import Paginator
 import os
 import uuid
@@ -193,8 +193,30 @@ class ProviderServiceDetailView(APIView):
         service = self.get_object(pk, request)
         if not service:
             return Response({"error": "Dịch vụ không tồn tại hoặc bạn không có quyền thao tác."}, status=status.HTTP_404_NOT_FOUND)
-        service.delete()
-        return Response({"message": "Đã xóa dịch vụ thành công."}, status=status.HTTP_204_NO_CONTENT)
+        
+        soft_delete = request.query_params.get('soft_delete', '').lower() in ['true', '1']
+        
+        try:
+            if soft_delete:
+                service.status = ServiceStatus.HIDDEN
+                service.save(update_fields=['status'])
+                if hasattr(service, 'tour_detail') and service.tour_detail:
+                    service.tour_detail.is_active_visibility = False
+                    service.tour_detail.save(update_fields=['is_active_visibility'])
+                return Response({
+                    "message": "Dịch vụ đã được chuyển sang trạng thái 'Tạm ẩn' (ngừng nhận khách) thành công.",
+                    "status": "hidden",
+                    "soft_deleted": True
+                }, status=status.HTTP_200_OK)
+
+            service.delete()
+            return Response({"message": "Đã xóa dịch vụ thành công."}, status=status.HTTP_200_OK)
+        except ProtectedError:
+            return Response({
+                "error": "Không thể xóa vĩnh viễn dịch vụ này do đã có khách hàng đặt chỗ hoặc phát sinh giao dịch liên kết.",
+                "detail": "Để bảo toàn lịch sử kế toán và hóa đơn của khách hàng, bạn vui lòng chuyển trạng thái dịch vụ sang 'Tạm ẩn' (ngừng nhận khách) thay vì xóa vĩnh viễn.",
+                "has_bookings": True
+            }, status=status.HTTP_400_BAD_REQUEST)
 
 
 class PublicServiceListView(APIView):

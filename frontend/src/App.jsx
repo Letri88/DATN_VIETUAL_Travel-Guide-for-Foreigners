@@ -29,8 +29,9 @@ export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
   const location = useLocation();
 
-  // Kiểm tra nếu route thuộc phạm vi Admin
+  // Kiểm tra nếu route thuộc phạm vi Admin hoặc Provider Portal
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const isProviderRoute = location.pathname.startsWith('/provider');
 
   // Giao diện Admin tách biệt hoàn toàn khỏi Foreigner/Provider
   if (isAdminRoute) {
@@ -47,7 +48,36 @@ export default function App() {
     );
   }
 
-  // Giao diện người dùng thông thường (Foreigner & Provider)
+  // Giao diện Cổng Đối tác Nhà Cung Cấp (Provider Portal) tách biệt hoàn toàn, không dùng chung Navbar/Footer khách
+  if (isProviderRoute) {
+    return (
+      <ErrorBoundary>
+        <div className="provider-root-container min-h-screen bg-slate-50 text-slate-800 flex flex-col">
+          <Toaster richColors position="top-right" duration={3500} closeButton />
+          <Routes>
+            <Route
+              path="/provider/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['provider']}>
+                  <ProviderDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/provider/*"
+              element={
+                <ProtectedRoute allowedRoles={['provider']}>
+                  <ProviderDashboard />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </div>
+      </ErrorBoundary>
+    );
+  }
+
+  // Giao diện người dùng thông thường (Khách du lịch / Foreigners)
   return (
     <ErrorBoundary>
       <div className="app-container">
@@ -62,7 +92,6 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/register-provider" element={<ProviderRegisterPage />} />
-            <Route path="/provider/dashboard" element={<ProviderDashboard />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/resend-verification" element={<ResendVerificationPage />} />
             
