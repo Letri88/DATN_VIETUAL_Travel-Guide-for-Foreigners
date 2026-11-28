@@ -5,8 +5,156 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.interactions.models import Booking, BookingStatus, PayoutStatus, Notification
+from apps.interactions.models import (
+    Booking,
+    BookingStatus,
+    BookingType,
+    PayoutStatus,
+    Notification,
+    Review,
+    ReviewContentType,
+)
 from apps.services.models import TourDeparture, ServiceStatus
+
+
+CANCELLATION_TIER_LABELS = {
+    'flexible': 'Gói Linh hoạt (Trước >= 2 ngày hoàn 100%, trước 1 ngày hoàn 80%)',
+    'moderate': 'Gói Tiêu chuẩn (Trước >= 5 ngày hoàn 100%, trước 2-4 ngày hoàn 80%)',
+    'strict': 'Gói Nghiêm ngặt (Trước >= 14 ngày hoàn 100%, trước 7-13 ngày hoàn 50%)',
+}
+
+
+def calculate_cancellation_refund(booking, today=None):
+    """
+    Tính toán tỷ lệ % hoàn tiền, số tiền thực hoàn về Ví khách và khả năng được hủy đơn
+    dựa trên Gói chính sách hoàn hủy chuẩn OTA (Airbnb / Booking.com / Klook).
+    """
+    if today is None:
+        today = timezone.localdate()
+
+    total_amount = Decimal(str(booking.total_amount or 0))
+
+    if booking.status in [BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.REFUNDED]:
+        return {
+            'can_cancel': False,
+            'refund_rate': 0,
+            'refund_amount': Decimal('0.00'),
+            'tier': 'none',
+            'tier_label': '',
+            'days_until_event': None,
+            'reason': f"Đơn đang ở trạng thái '{booking.get_status_display()}', không thể hủy.",
+        }
+
+    # Đơn chưa thanh toán -> hủy giữ chỗ tự do, hoàn 0đ vì chưa thu tiền
+    if booking.status in [BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT]:
+        return {
+            'can_cancel': True,
+            'refund_rate': 100,
+            'refund_amount': Decimal('0.00'),
+            'tier': 'unpaid',
+            'tier_label': 'Chưa thanh toán (Hủy giữ chỗ miễn phí)',
+            'days_until_event': None,
+            'reason': 'Đơn chưa thanh toán sẽ được hủy giữ chỗ ngay lập tức.',
+        }
+
+    # Đơn eSIM/SIM đã xác nhận thanh toán (đã mở mã QR kích hoạt) -> Khóa hủy theo chuẩn Klook
+    if booking.booking_type == BookingType.SIM_PURCHASE:
+        return {
+            'can_cancel': False,
+            'refund_rate': 0,
+            'refund_amount': Decimal('0.00'),
+            'tier': 'non_refundable',
+            'tier_label': 'Không hoàn hủy sau khi xuất mã SIM/eSIM',
+            'days_until_event': 0,
+            'reason': 'Gói SIM/eSIM đã mở khóa mã QR kích hoạt điện tử nên không hỗ trợ hủy hoàn tiền.',
+        }
+
+    # Đơn Đặt cọc nhà / Thuê xe
+    if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL]:
+        event_date = booking.move_in_date or today
+        days_left = (event_date - today).days
+        label = 'nhận nhà' if booking.booking_type == BookingType.HOUSE_DEPOSIT else 'nhận xe'
+        if days_left >= 5:
+            rate = 100
+        elif days_left >= 2:
+            rate = 80
+        else:
+            return {
+                'can_cancel': False,
+                'refund_rate': 0,
+                'refund_amount': Decimal('0.00'),
+                'tier': 'moderate',
+                'tier_label': CANCELLATION_TIER_LABELS['moderate'],
+                'days_until_event': days_left,
+                'reason': f"Chính sách hủy: Chỉ được hủy trước ngày {label} tối thiểu 2 ngày (Ngày hẹn: {event_date.strftime('%d/%m/%Y')}).",
+            }
+        refund_amt = (total_amount * Decimal(rate) / Decimal(100)).quantize(Decimal('1.00'))
+        return {
+            'can_cancel': True,
+            'refund_rate': rate,
+            'refund_amount': refund_amt,
+            'tier': 'moderate',
+            'tier_label': CANCELLATION_TIER_LABELS['moderate'],
+            'days_until_event': days_left,
+            'reason': f"Còn {days_left} ngày trước ngày {label}: Hoàn {rate}% về Ví Vietual.",
+        }
+
+    # Đơn Tour du lịch: áp dụng theo gói của TourDetail (flexible / moderate / strict)
+    dep_date = booking.tour_departure.departure_date if booking.tour_departure else today
+    days_left = (dep_date - today).days
+    td = getattr(booking.tour_departure, 'tour_detail', None) if booking.tour_departure else None
+    tier = getattr(td, 'cancellation_policy_tier', None) or 'moderate'
+    tier_label = CANCELLATION_TIER_LABELS.get(tier, CANCELLATION_TIER_LABELS['moderate'])
+
+    if tier == 'flexible':
+        if days_left >= 2:
+            rate = 100
+        elif days_left == 1:
+            rate = 80
+        else:
+            rate = 0
+        min_days = 1
+    elif tier == 'strict':
+        if days_left >= 14:
+            rate = 100
+        elif days_left >= 7:
+            rate = 50
+        else:
+            rate = 0
+        min_days = 7
+    else:  # moderate (mặc định)
+        if days_left >= 5:
+            rate = 100
+        elif days_left >= 2:
+            rate = 80
+        else:
+            rate = 0
+        min_days = 2
+
+    if rate == 0:
+        return {
+            'can_cancel': False,
+            'refund_rate': 0,
+            'refund_amount': Decimal('0.00'),
+            'tier': tier,
+            'tier_label': tier_label,
+            'days_until_event': days_left,
+            'reason': (
+                f"Theo {tier_label}, đơn chỉ được hủy tự động trước ngày khởi hành tối thiểu {min_days} ngày "
+                f"(Ngày đi: {dep_date.strftime('%d/%m/%Y')}). Vui lòng liên hệ Hỗ trợ nếu có sự cố bất khả kháng."
+            ),
+        }
+
+    refund_amt = (total_amount * Decimal(rate) / Decimal(100)).quantize(Decimal('1.00'))
+    return {
+        'can_cancel': True,
+        'refund_rate': rate,
+        'refund_amount': refund_amt,
+        'tier': tier,
+        'tier_label': tier_label,
+        'days_until_event': days_left,
+        'reason': f"Còn {days_left} ngày trước khởi hành ({tier_label}): Hoàn {rate}% vào Ví Vietual.",
+    }
 
 
 def sanitize_in_app_message(text):
@@ -67,6 +215,7 @@ class BookingCreateSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, default=1, required=False)
     adult_quantity = serializers.IntegerField(min_value=0, default=1, required=False)
     child_quantity = serializers.IntegerField(min_value=0, default=0, required=False)
+    customer_pickup_address = serializers.CharField(required=False, allow_blank=True, default='')
     # House deposit & Vehicle rental fields
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
@@ -88,6 +237,13 @@ class BookingCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError("Dịch vụ Tour này hiện chưa được xuất bản hoặc đang tạm khóa.")
             if departure.departure_date < timezone.now().date():
                 raise serializers.ValidationError("Chuyến khởi hành này đã qua thời gian đăng ký.")
+            pickup_type = getattr(departure.tour_detail, 'pickup_type', 'meeting_point')
+            cust_addr = (attrs.get('customer_pickup_address') or '').strip()
+            if pickup_type == 'customer_location' and len(cust_addr) < 5:
+                raise serializers.ValidationError({
+                    "customer_pickup_address": "Tour này đón khách tận nơi. Vui lòng nhập địa chỉ khách sạn / điểm đón của bạn (tối thiểu 5 ký tự)."
+                })
+            attrs['customer_pickup_address'] = cust_addr
             attrs['departure_obj'] = departure
 
         elif b_type == 'house_deposit':
@@ -188,11 +344,19 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     lease_duration_months = serializers.IntegerField(read_only=True)
     adult_quantity = serializers.IntegerField(read_only=True)
     child_quantity = serializers.IntegerField(read_only=True)
+    customer_pickup_address = serializers.CharField(read_only=True)
     unit_price = serializers.SerializerMethodField()
     child_price = serializers.SerializerMethodField()
     tour_category = serializers.SerializerMethodField()
     duration_display = serializers.SerializerMethodField()
+    pickup_type = serializers.SerializerMethodField()
+    meeting_point = serializers.SerializerMethodField()
+    pickup_location = serializers.SerializerMethodField()
+    cancellation_policy_tier = serializers.SerializerMethodField()
     refund_policy = serializers.SerializerMethodField()
+    refund_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    refund_preview = serializers.SerializerMethodField()
+    review = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payout_status_display = serializers.CharField(source='get_payout_status_display', read_only=True)
     user_email = serializers.CharField(source='user.email', read_only=True)
@@ -278,9 +442,75 @@ class BookingDetailSerializer(serializers.ModelSerializer):
         td = self._get_tour_detail(obj)
         return td.duration_display if td else ''
 
+    def get_pickup_type(self, obj):
+        td = self._get_tour_detail(obj)
+        return getattr(td, 'pickup_type', 'meeting_point') if td else None
+
+    def get_meeting_point(self, obj):
+        td = self._get_tour_detail(obj)
+        if not td:
+            return None
+        if getattr(td, 'pickup_type', 'meeting_point') == 'customer_location':
+            return obj.customer_pickup_address or 'Đón tận nơi theo địa chỉ khách cung cấp'
+        addr = (getattr(td, 'meeting_point_address', '') or '').strip()
+        if addr:
+            return addr
+        # Fallback điểm hẹn đầu tiên trong itinerary hoặc tên khu vực
+        itin = getattr(td, 'itinerary', None) or []
+        if isinstance(itin, list) and len(itin) > 0 and isinstance(itin[0], dict):
+            first_loc = (itin[0].get('location_name') or '').strip()
+            if first_loc:
+                return first_loc
+        s = self._get_service(obj)
+        return f"Điểm tập kết trung tâm {s.region.name}" if (s and s.region) else ''
+
+    def get_pickup_location(self, obj):
+        """
+        Địa chỉ chuẩn để mở Google Maps chỉ đường hai chiều:
+        - Nếu Tour đón khách tận nơi (customer_location) -> chỉ đường thẳng tới địa chỉ khách cung cấp!
+        - Nếu Tour đón tập trung (meeting_point) -> chỉ đường tới địa chỉ điểm hẹn tập trung của Tour!
+        - Nếu Nhà / Xe -> chỉ đường tới địa chỉ bàn giao!
+        """
+        td = self._get_tour_detail(obj)
+        if td:
+            if getattr(td, 'pickup_type', 'meeting_point') == 'customer_location' and obj.customer_pickup_address:
+                return obj.customer_pickup_address
+            return self.get_meeting_point(obj)
+        return self.get_unlocked_address(obj)
+
+    def get_cancellation_policy_tier(self, obj):
+        td = self._get_tour_detail(obj)
+        return getattr(td, 'cancellation_policy_tier', 'moderate') if td else 'moderate'
+
     def get_refund_policy(self, obj):
         td = self._get_tour_detail(obj)
         return td.refund_policy if td else ''
+
+    def get_refund_preview(self, obj):
+        info = calculate_cancellation_refund(obj)
+        return {
+            'can_cancel': info['can_cancel'],
+            'refund_rate': info['refund_rate'],
+            'refund_amount': float(info['refund_amount']),
+            'tier': info['tier'],
+            'tier_label': info['tier_label'],
+            'days_until_event': info['days_until_event'],
+            'reason': info['reason'],
+        }
+
+    def get_review(self, obj):
+        rev = Review.objects.filter(
+            content_type=ReviewContentType.BOOKING,
+            object_id=obj.id,
+        ).first()
+        if not rev:
+            return None
+        return {
+            'id': rev.id,
+            'rating': rev.rating,
+            'comment': rev.comment or '',
+            'created_at': rev.created_at,
+        }
 
     def get_transfer_memo(self, obj):
         return f"VIETUAL BOOKING {obj.id}"
@@ -380,9 +610,17 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'quantity',
             'adult_quantity',
             'child_quantity',
+            'customer_pickup_address',
             'tour_category',
             'duration_display',
+            'pickup_type',
+            'meeting_point',
+            'pickup_location',
+            'cancellation_policy_tier',
             'refund_policy',
+            'refund_amount',
+            'refund_preview',
+            'review',
             'total_amount',
             'commission_rate',
             'commission_amount',
@@ -566,6 +804,24 @@ class NotificationSerializer(serializers.ModelSerializer):
 
     def get_is_reminder(self, obj):
         return bool(obj.dedup_key) or obj.type in ('tour_reminder', 'visa_reminder', 'lease_reminder')
+
+
+class BookingReviewSerializer(serializers.ModelSerializer):
+    """
+    Serializer tạo & hiển thị đánh giá sau khi Booking chuyển sang trạng thái COMPLETED (Chức năng #9).
+    """
+    rating = serializers.IntegerField(min_value=1, max_value=5)
+    comment = serializers.CharField(required=False, allow_blank=True, default='')
+    user_name = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = Review
+        fields = ['id', 'user_name', 'rating', 'comment', 'created_at']
+        read_only_fields = ['id', 'user_name', 'created_at']
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'foreigner_profile', None)
+        return (profile.full_name if profile and profile.full_name else '') or obj.user.username
 
 
 class BookingPaymentQRSerializer(serializers.Serializer):

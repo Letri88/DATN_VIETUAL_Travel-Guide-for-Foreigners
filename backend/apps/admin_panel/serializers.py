@@ -80,7 +80,8 @@ class AdminTourDetailSerializer(serializers.ModelSerializer):
         model = TourDetail
         fields = [
             'tour_category', 'duration_days', 'duration_nights', 'duration_display',
-            'child_price', 'refund_policy', 'is_active_visibility',
+            'child_price', 'pickup_type', 'meeting_point_address',
+            'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
             'itinerary', 'max_seats_per_departure', 'departures'
         ]
 

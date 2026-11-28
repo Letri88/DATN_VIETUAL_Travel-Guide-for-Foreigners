@@ -67,6 +67,7 @@ export default function ServiceDetailPage() {
   const [ticketQuantity, setTicketQuantity] = useState(1);
   const [adultQuantity, setAdultQuantity] = useState(1);
   const [childQuantity, setChildQuantity] = useState(0);
+  const [customerPickupAddress, setCustomerPickupAddress] = useState('');
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
   const [isHouseDepositOpen, setIsHouseDepositOpen] = useState(false);
@@ -203,6 +204,13 @@ export default function ServiceDetailPage() {
       );
       return;
     }
+    if (service.pickup_type === 'customer_location' && customerPickupAddress.trim().length < 5) {
+      notify.warning(
+        'Vui lòng nhập địa chỉ đón',
+        'Tour này hỗ trợ đón khách tận nơi. Hãy nhập địa chỉ khách sạn / nhà riêng của bạn (tối thiểu 5 ký tự) để tài xế chỉ đường tới đón.'
+      );
+      return;
+    }
 
     setBookingSubmitting(true);
     try {
@@ -211,7 +219,8 @@ export default function ServiceDetailPage() {
         tour_departure_id: selectedDeparture.id,
         quantity: totalSeats,
         adult_quantity: adultQuantity,
-        child_quantity: childQuantity
+        child_quantity: childQuantity,
+        customer_pickup_address: service.pickup_type === 'customer_location' ? customerPickupAddress.trim() : ''
       });
       const newBooking = res.data;
 
@@ -620,15 +629,89 @@ export default function ServiceDetailPage() {
                   borderRadius: '12px',
                   border: '1px solid #e2e8f0'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    <ShieldCheck size={20} className="text-emerald-600" />
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
-                      Chính sách hủy tour & Hoàn tiền minh bạch
-                    </h4>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <ShieldCheck size={20} className="text-emerald-600" />
+                      <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                        Chính sách hủy tour & Hoàn tiền minh bạch
+                      </h4>
+                    </div>
+                    {service.cancellation_policy_tier && (
+                      <span style={{
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        fontSize: '11.5px',
+                        fontWeight: '800',
+                        backgroundColor: service.cancellation_policy_tier === 'flexible' ? '#ecfdf5' : (service.cancellation_policy_tier === 'strict' ? '#fff7ed' : '#eff6ff'),
+                        color: service.cancellation_policy_tier === 'flexible' ? '#059669' : (service.cancellation_policy_tier === 'strict' ? '#c2410c' : '#1d4ed8')
+                      }}>
+                        {service.cancellation_policy_tier === 'flexible'
+                          ? 'Gói Linh hoạt (Hoàn 100% / 80%)'
+                          : service.cancellation_policy_tier === 'strict'
+                          ? 'Gói Nghiêm ngặt (Hoàn 100% / 50%)'
+                          : 'Gói Tiêu chuẩn (Hoàn 100% / 80%)'}
+                      </span>
+                    )}
                   </div>
                   <p style={{ margin: 0, fontSize: '13.5px', color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                    {service.refund_policy || 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.'}
+                    {service.refund_policy || 'Hoàn 100% nếu hủy trước 5 ngày khởi hành. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền nếu hủy dưới 48h trước giờ đi.'}
                   </p>
+                </div>
+
+                {/* KHỐI ĐÁNH GIÁ THỰC TẾ TỪ DU KHÁCH ĐÃ HOÀN TẤT CHUYẾN ĐI (CHỨC NĂNG #9) */}
+                <div style={{
+                  marginTop: '24px',
+                  padding: '22px',
+                  backgroundColor: '#ffffff',
+                  borderRadius: '14px',
+                  border: '1px solid #e2e8f0'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+                    <h4 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
+                      ⭐ Đánh giá xác thực từ du khách ({service.review_count || 0})
+                    </h4>
+                    {Number(service.review_count || 0) > 0 && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#b45309', fontWeight: '800', fontSize: '13.5px' }}>
+                        <span>★ {Number(service.avg_rating || 0).toFixed(1)} / 5.0</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {Array.isArray(service.reviews) && service.reviews.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {service.reviews.map((rev) => (
+                        <div key={rev.id} style={{ padding: '14px 16px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
+                            <div>
+                              <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>{rev.user_name}</strong>
+                              {rev.nationality && (
+                                <span style={{ marginLeft: '8px', fontSize: '11.5px', color: '#64748b', fontWeight: '600' }}>
+                                  ({rev.nationality})
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ color: '#f59e0b', fontWeight: '800', fontSize: '13px' }}>
+                                {'★'.repeat(rev.rating)}{'☆'.repeat(Math.max(0, 5 - rev.rating))}
+                              </span>
+                              <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                                {rev.created_at ? new Date(rev.created_at).toLocaleDateString('vi-VN') : ''}
+                              </span>
+                            </div>
+                          </div>
+                          {rev.comment && (
+                            <p style={{ margin: 0, fontSize: '13.2px', color: '#334155', lineHeight: 1.55 }}>
+                              {rev.comment}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
+                      Chưa có đánh giá nào. Du khách sau khi hoàn thành chuyến đi sẽ có thể để lại đánh giá xác thực tại đây.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -1374,6 +1457,55 @@ export default function ServiceDetailPage() {
                       {((adultQuantity * (Number(service.price) || 0)) + (childQuantity * (Number(service.child_price) || 0))).toLocaleString('vi-VN')} đ
                     </strong>
                   </div>
+
+                  {/* HÌNH THỨC ĐÓN KHÁCH (ĐÓN TẬP TRUNG VS ĐÓN TẬN NƠI CỦA KHÁCH) */}
+                  {service.pickup_type === 'customer_location' ? (
+                    <div style={{
+                      marginBottom: '14px',
+                      padding: '12px',
+                      borderRadius: '10px',
+                      backgroundColor: '#f0fdf4',
+                      border: '1px solid #bbf7d0'
+                    }}>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '800', color: '#166534', marginBottom: '6px' }}>
+                        🚕 Đón khách tận nơi — Nhập địa chỉ đón của bạn <span style={{ color: '#dc2626' }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={customerPickupAddress}
+                        onChange={(e) => setCustomerPickupAddress(e.target.value)}
+                        placeholder="VD: Khách sạn Mường Thanh, 270 Võ Nguyên Giáp..."
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '9px 11px',
+                          borderRadius: '8px',
+                          border: '1px solid #86efac',
+                          backgroundColor: '#ffffff',
+                          fontSize: '13px',
+                          color: '#0f172a'
+                        }}
+                      />
+                      <span style={{ display: 'block', marginTop: '4px', fontSize: '11px', color: '#15803d' }}>
+                        Tài xế sẽ mở Google Maps chỉ đường trực tiếp tới địa chỉ này để đón bạn.
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{
+                      marginBottom: '14px',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      backgroundColor: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      fontSize: '12.5px',
+                      color: '#1e40af'
+                    }}>
+                      <div style={{ fontWeight: '800', marginBottom: '3px' }}>🚌 Hình thức: Đón tập trung tại điểm hẹn</div>
+                      <div style={{ color: '#334155', lineHeight: 1.45 }}>
+                        📍 {service.meeting_point_address || `Điểm tập kết trung tâm ${service.region_name}`}
+                      </div>
+                    </div>
+                  )}
 
                   {/* TRẠNG THÁI CHUYẾN KHỞI HÀNH ĐANG CHỌN HOẶC CẢNH BÁO QUÁ HẠN */}
                   {hasUpcomingDepartures ? (

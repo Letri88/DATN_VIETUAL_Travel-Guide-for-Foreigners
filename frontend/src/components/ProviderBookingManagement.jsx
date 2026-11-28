@@ -598,6 +598,18 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         <span style={{ fontSize: '0.76rem', color: '#64748b', display: 'block' }}>
                           {booking.user_email} • <strong>{booking.booking_type === 'vehicle_rental' ? `${booking.lease_duration_months || 1} ngày (${booking.quantity} xe)` : booking.booking_type === 'house_deposit' ? `${booking.lease_duration_months || 1} tháng thuê` : booking.booking_type === 'sim_purchase' ? `${booking.quantity} SIM 4G` : `${booking.quantity} khách`}</strong>
                         </span>
+                        {booking.booking_type === 'tour' && (
+                          <span style={{ fontSize: '0.74rem', color: booking.pickup_type === 'customer_location' ? '#047857' : '#1d4ed8', fontWeight: 700, display: 'block', marginTop: '3px' }}>
+                            {booking.pickup_type === 'customer_location'
+                              ? `🚕 Đón tận nơi: ${booking.customer_pickup_address || 'Theo địa chỉ khách'}`
+                              : `🚌 Điểm tập kết: ${booking.meeting_point || booking.tour_region_name}`}
+                          </span>
+                        )}
+                        {booking.review && (
+                          <span style={{ display: 'inline-block', marginTop: '4px', padding: '1px 7px', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#b45309', fontSize: '0.72rem', fontWeight: 800 }}>
+                            ⭐ Khách đánh giá {booking.review.rating}/5
+                          </span>
+                        )}
                       </td>
 
                       {/* Financial Split */}
@@ -672,12 +684,18 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                           <Eye size={13} /> Chi tiết Bill
                         </button>
 
-                        {/* Nút chỉ đường đón khách / giao xe tận nơi cho Nhà cung cấp */}
+                        {/* Nút chỉ đường đón khách / điểm tập kết / giao xe tận nơi cho Nhà cung cấp */}
                         {(isConfirmed || isCompleted) && (
                           <button
                             onClick={() => {
-                              // Địa chỉ cần tới đón khách / giao xe
-                              const targetAddr = booking.pickup_location || booking.delivery_address || booking.user_address || booking.unlocked_address || booking.tour_region_name || 'Việt Nam';
+                              const targetAddr =
+                                booking.pickup_location ||
+                                booking.customer_pickup_address ||
+                                booking.meeting_point ||
+                                booking.delivery_address ||
+                                booking.unlocked_address ||
+                                booking.tour_region_name ||
+                                'Việt Nam';
                               window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(targetAddr)}`, '_blank', 'noopener,noreferrer');
                             }}
                             style={{
@@ -694,9 +712,10 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                               fontSize: '0.78rem',
                               fontWeight: 700
                             }}
-                            title="Chỉ đường Google Maps tới địa chỉ đón khách hoặc giao xe tận nơi"
+                            title="Chỉ đường Google Maps tới địa chỉ khách cung cấp hoặc điểm tập kết"
                           >
-                            <MapPin size={13} color="#2563eb" /> Chỉ đường đón/giao
+                            <MapPin size={13} color="#2563eb" />{' '}
+                            {booking.pickup_type === 'customer_location' ? 'Chỉ đường đón khách' : 'Chỉ đường điểm hẹn'}
                           </button>
                         )}
                       </td>

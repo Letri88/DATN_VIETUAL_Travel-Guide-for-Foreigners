@@ -3,21 +3,29 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { MapPin, Navigation, Maximize2, Compass } from 'lucide-react';
 
+const GOOGLE_ROUTE_LAYERS = {
+  roadmap: 'https://{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}&scale=2',
+  hybrid: 'https://{s}.google.com/vt/lyrs=y&hl=vi&gl=VN&x={x}&y={y}&z={z}&scale=2',
+  terrain: 'https://{s}.google.com/vt/lyrs=p&hl=vi&gl=VN&x={x}&y={y}&z={z}&scale=2',
+};
+
 /**
- * Component Bản đồ lộ trình tương tác cho Tour du lịch (Vietual)
+ * Component Bản đồ lộ trình tương tác cho Tour du lịch (Vietual) - Nền Google Maps HD Retina
  * Hiển thị các điểm dừng theo ngày (Day 1, Day 2...) và đường nối lộ trình di chuyển.
  */
 export default function TourRouteMap({ 
   itinerary = [], 
-  height = '320px', 
+  height = '340px', 
   interactive = true,
-  title = 'Bản đồ lộ trình chuyến đi (Interactive Route Map)'
+  title = 'Bản đồ lộ trình chuyến đi (Google Maps Route)'
 }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const markersRef = useRef([]);
   const polylineRef = useRef(null);
   const [activeStopIndex, setActiveStopIndex] = useState(null);
+  const [layerMode, setLayerMode] = useState('roadmap');
 
   // Lọc các điểm dừng có tọa độ hợp lệ [lat, lng]
   const validStops = itinerary
@@ -46,27 +54,57 @@ export default function TourRouteMap({
 
     const map = L.map(mapContainerRef.current, {
       center: defaultCenter,
-      zoom: validStops.length > 0 ? 11 : 6,
+      zoom: validStops.length > 0 ? 13 : 6,
       zoomControl: interactive,
       scrollWheelZoom: interactive,
-      dragging: interactive
+      dragging: interactive,
+      maxZoom: 21,
     });
 
-    // TileLayer OpenStreetMap chuẩn quốc tế
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19
+    // Lớp nền Google Maps Tiếng Việt chi tiết chuẩn Retina 2x
+    tileLayerRef.current = L.tileLayer(GOOGLE_ROUTE_LAYERS[layerMode], {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      tileSize: 256,
+      maxZoom: 21,
+      maxNativeZoom: 20,
+      attribution: '&copy; Google Maps',
     }).addTo(map);
 
     mapInstanceRef.current = map;
 
+    let resizeObs = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      resizeObs = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObs.observe(mapContainerRef.current);
+    }
+    setTimeout(() => map.invalidateSize(), 100);
+
     return () => {
+      if (resizeObs) resizeObs.disconnect();
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
+        tileLayerRef.current = null;
       }
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+    }
+    tileLayerRef.current = L.tileLayer(GOOGLE_ROUTE_LAYERS[layerMode] || GOOGLE_ROUTE_LAYERS.roadmap, {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      tileSize: 256,
+      maxZoom: 21,
+      maxNativeZoom: 20,
+      attribution: '&copy; Google Maps',
+    }).addTo(map);
+  }, [layerMode]);
 
   // Vẽ các Marker và Đường nối Polyline khi validStops thay đổi
   useEffect(() => {
@@ -147,19 +185,19 @@ export default function TourRouteMap({
 
     // Tự động căn chỉnh bản đồ vừa vặn tất cả các điểm dừng
     if (latLngs.length === 1) {
-      map.setView(latLngs[0], 12);
+      map.setView(latLngs[0], 15);
     } else if (latLngs.length > 1) {
       const bounds = L.latLngBounds(latLngs);
-      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 14 });
+      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16 });
     }
   }, [validStops.length, JSON.stringify(validStops.map(s => [s.latNum, s.lngNum]))]);
 
-  // Click vào thanh lộ trình để bay đến điểm đó trên bản đồ
+  // Click vào thanh lộ trình để bay đến điểm đó trên bản đồ (zoom sâu mức 16 hiện rõ tên phố & khách sạn)
   const handleFocusStop = (index) => {
     setActiveStopIndex(index);
     const stop = validStops[index];
     if (stop && mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([stop.latNum, stop.lngNum], 14, { duration: 1.2 });
+      mapInstanceRef.current.flyTo([stop.latNum, stop.lngNum], 16, { duration: 1.1 });
       if (markersRef.current[index]) {
         markersRef.current[index].openPopup();
       }
@@ -191,9 +229,39 @@ export default function TourRouteMap({
             </span>
           </div>
 
-          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-            {validStops.length > 0 ? `${validStops.length} điểm ghim lộ trình` : 'Chưa ghim tọa độ'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'inline-flex', gap: '4px' }}>
+              {[
+                { key: 'roadmap', label: '🗺️ Bản đồ' },
+                { key: 'hybrid', label: '🛰️ Vệ tinh' },
+                { key: 'terrain', label: '⛰️ Địa hình' },
+              ].map((m) => {
+                const active = layerMode === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setLayerMode(m.key)}
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      border: active ? '1.5px solid #1d4ed8' : '1px solid #cbd5e1',
+                      backgroundColor: active ? '#2563eb' : '#ffffff',
+                      color: active ? '#ffffff' : '#475569',
+                      fontSize: '10.8px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+              {validStops.length > 0 ? `${validStops.length} điểm ghim lộ trình` : 'Chưa ghim tọa độ'}
+            </span>
+          </div>
         </div>
 
         {/* Thanh lộ trình nối các điểm (Visual Route Trail) */}

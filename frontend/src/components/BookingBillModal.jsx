@@ -355,7 +355,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               </div>
             )}
 
-            {/* Khung Google Maps chỉ đường cho Tour đã thanh toán */}
+            {/* Khung Google Maps chỉ đường cho Tour đã thanh toán (phân biệt Đón tập trung vs Đón tận nơi) */}
             {!isHouseDeposit && !isVehicleRental && !isSimPurchase && isConfirmed && (
               <div style={{
                 marginTop: '14px',
@@ -367,14 +367,28 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 color: '#1e40af'
               }}>
                 <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
-                  <MapPin size={13} color="#2563eb" /> Điểm tập kết & Khởi hành Tour:
+                  <MapPin size={13} color="#2563eb" />{' '}
+                  {booking.pickup_type === 'customer_location'
+                    ? '🚕 Đón khách tận nơi (Theo địa chỉ của bạn):'
+                    : '🚌 Điểm tập kết & Khởi hành Tour:'}
                 </div>
-                <div>📍 <strong>Điểm đón:</strong> {booking.meeting_point || booking.tour_meeting_point || `Điểm tập kết tại ${booking.tour_region_name}`}</div>
+                <div>
+                  📍 <strong>{booking.pickup_type === 'customer_location' ? 'Địa chỉ đón bạn:' : 'Địa chỉ tập trung:'}</strong>{' '}
+                  {booking.pickup_type === 'customer_location'
+                    ? (booking.customer_pickup_address || booking.pickup_location || 'Theo địa chỉ khách đã cung cấp')
+                    : (booking.meeting_point || booking.tour_meeting_point || `Điểm tập kết tại ${booking.tour_region_name}`)}
+                </div>
                 <div style={{ marginTop: '8px' }}>
                   <button
                     type="button"
                     onClick={() => {
-                      const addr = booking.meeting_point || booking.tour_meeting_point || booking.tour_region_name || 'Việt Nam';
+                      const addr =
+                        booking.pickup_location ||
+                        booking.customer_pickup_address ||
+                        booking.meeting_point ||
+                        booking.tour_meeting_point ||
+                        booking.tour_region_name ||
+                        'Việt Nam';
                       window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`, '_blank', 'noopener,noreferrer');
                     }}
                     style={{
@@ -391,7 +405,10 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                       cursor: 'pointer'
                     }}
                   >
-                    <MapPin size={13} /> Chỉ đường Google Maps tới Điểm tập kết
+                    <MapPin size={13} />{' '}
+                    {booking.pickup_type === 'customer_location'
+                      ? 'Xem vị trí đón của bạn trên Google Maps'
+                      : 'Chỉ đường Google Maps tới Điểm tập kết'}
                   </button>
                 </div>
               </div>
