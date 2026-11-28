@@ -29,11 +29,39 @@ export async function getUserBookings(params = {}) {
 }
 
 /**
- * API Hủy đơn đặt tour (hoàn lại chỗ cho chuyến khởi hành)
+ * API Hủy đơn đặt tour (hoàn lại chỗ cho chuyến khởi hành & hoàn tiền bậc thang vào Ví)
  * @param {number|string} bookingId
  */
 export async function cancelBooking(bookingId, reason = '') {
   const res = await apiClient.patch(`/api/bookings/${bookingId}/cancel/`, { reason });
+  return res.data;
+}
+
+/**
+ * API Xác nhận đã hoàn thành trải nghiệm dịch vụ (chuyển CONFIRMED -> COMPLETED)
+ * @param {number|string} bookingId
+ */
+export async function completeBooking(bookingId) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/complete/`);
+  return res.data;
+}
+
+/**
+ * API Gửi đánh giá 1-5 sao + nhận xét sau khi Booking đã COMPLETED (Chức năng #9)
+ * @param {number|string} bookingId
+ * @param {Object} data { rating, comment }
+ */
+export async function submitBookingReview(bookingId, data) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/review/`, data);
+  return res.data;
+}
+
+/**
+ * API Lấy danh sách đánh giá công khai của 1 dịch vụ
+ * @param {number|string} serviceId
+ */
+export async function getServiceReviews(serviceId) {
+  const res = await apiClient.get(`/api/public/services/${serviceId}/reviews/`);
   return res.data;
 }
 

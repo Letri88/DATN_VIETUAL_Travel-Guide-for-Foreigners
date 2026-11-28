@@ -4,15 +4,16 @@ import {
   Calendar, Users, MapPin, Building2, Clock, CheckCircle2, 
   XCircle, Receipt, CreditCard, AlertCircle, Compass, 
   RefreshCw, Search, ArrowRight, ShieldCheck, Trash2,
-  MessageSquare, Lock, Unlock, ExternalLink
+  MessageSquare, Lock, Unlock, ExternalLink, Star
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getUserBookings, cancelBooking, getMyContactRequests } from '../api/bookings';
+import { getUserBookings, cancelBooking, completeBooking, getMyContactRequests } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import notify from '../utils/notify';
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import BookingBillModal from '../components/BookingBillModal';
+import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 
 export default function MyBookingsPage() {
@@ -27,10 +28,12 @@ export default function MyBookingsPage() {
 
   // State cho Bookings
   const [bookings, setBookings] = useState([]);
-  const [counts, setCounts] = useState({ all: 0, pending: 0, awaiting_payment: 0, confirmed: 0, cancelled: 0 });
+  const [counts, setCounts] = useState({ all: 0, pending: 0, awaiting_payment: 0, confirmed: 0, completed: 0, cancelled: 0, refunded: 0 });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
+  const [reviewTargetBooking, setReviewTargetBooking] = useState(null);
+  const [completingId, setCompletingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
 
   // State cho Inquiries (ContactRequests)
@@ -118,32 +121,25 @@ export default function MyBookingsPage() {
 
   const handleCancelBooking = async (booking) => {
     const isPaid = booking.status === 'confirmed';
-    const isHouse = booking.booking_type === 'house_deposit';
-    const isVehicle = booking.booking_type === 'vehicle_rental';
+    const preview = booking.refund_preview;
 
-    if (isPaid) {
-      const todayZero = new Date();
-      todayZero.setHours(0, 0, 0, 0);
-      const depZero = new Date(booking.departure_date);
-      depZero.setHours(0, 0, 0, 0);
-      const daysUntilDep = Math.round((depZero - todayZero) / (1000 * 60 * 60 * 24));
-
-      if (daysUntilDep < 2) {
-        toast.error(
-          `Chính sách hủy: Khách hàng chỉ được hoàn tiền trước ngày ${isVehicle ? 'nhận xe' : (isHouse ? 'nhận nhà' : 'khởi hành')} tối thiểu 2 ngày (${new Date(booking.departure_date).toLocaleDateString('vi-VN')}).`
-        );
-        return;
-      }
+    if (isPaid && preview && !preview.can_cancel) {
+      notify.warning('Không thể hủy đơn tự động', preview.reason);
+      return;
     }
 
+    const rate = preview?.refund_rate ?? 100;
+    const expectedRefund = preview?.refund_amount ?? Number(booking.total_amount || 0);
+    const tierNote = preview?.tier_label ? `\n• Chính sách áp dụng: ${preview.tier_label}` : '';
+
     const confirmMsg = isPaid
-      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?\n\nSố tiền ${formatVND(booking.total_amount)} sẽ được hoàn trả 100% ngay lập tức vào Ví Vietual của bạn.`
+      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?${tierNote}\n• Mức hoàn tiền hiện tại: ${rate}% (${formatVND(expectedRefund)}) sẽ được cộng ngay vào Ví Vietual của bạn.`
       : `Bạn có chắc chắn muốn hủy đơn giữ chỗ #${booking.id}?`;
 
     const confirmed = await dialog.confirm({
-      title: isPaid ? 'Xác nhận hủy đơn & Hoàn tiền' : 'Xác nhận hủy đơn giữ chỗ',
+      title: isPaid ? `Xác nhận hủy đơn & Hoàn ${rate}%` : 'Xác nhận hủy đơn giữ chỗ',
       message: confirmMsg,
-      confirmText: isPaid ? 'Hủy đơn & Hoàn tiền' : 'Xác nhận hủy đơn',
+      confirmText: isPaid ? `Hủy & Nhận ${formatVND(expectedRefund)}` : 'Xác nhận hủy đơn',
       cancelText: 'Giữ lại đơn',
       variant: 'danger',
     });
@@ -160,6 +156,29 @@ export default function MyBookingsPage() {
       notify.error('Hủy đơn không thành công', err.response?.data?.message || 'Vui lòng thử lại sau.');
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleCompleteBooking = async (booking) => {
+    const confirmed = await dialog.confirm({
+      title: 'Xác nhận đã hoàn thành trải nghiệm',
+      message: `Xác nhận bạn đã hoàn thành chuyến đi / nhận bàn giao dịch vụ cho đơn #${booking.id} (${booking.tour_title})?\n\nSau khi xác nhận hoàn tất, bạn có thể chấm sao & viết đánh giá trải nghiệm.`,
+      confirmText: 'Đã hoàn thành',
+      cancelText: 'Chưa',
+      variant: 'success',
+    });
+    if (!confirmed) return;
+
+    try {
+      setCompletingId(booking.id);
+      const res = await completeBooking(booking.id);
+      notify.success('Hoàn thành chuyến đi!', res.message);
+      await fetchBookings();
+      setReviewTargetBooking({ ...booking, status: 'completed' });
+    } catch (err) {
+      notify.error('Không thể cập nhật trạng thái', err.response?.data?.message || 'Vui lòng thử lại.');
+    } finally {
+      setCompletingId(null);
     }
   };
 
@@ -326,6 +345,7 @@ export default function MyBookingsPage() {
                   { id: 'all', label: 'Tất cả đơn', count: counts.all },
                   { id: 'awaiting_payment', label: 'Chờ thanh toán', count: (counts.awaiting_payment || 0) + (counts.pending || 0) },
                   { id: 'confirmed', label: 'Đã xác nhận', count: counts.confirmed },
+                  { id: 'completed', label: 'Hoàn tất', count: counts.completed },
                   { id: 'refunded', label: 'Đã hoàn tiền', count: counts.refunded },
                   { id: 'cancelled', label: 'Đã hủy', count: counts.cancelled },
                 ].map((tab) => (
@@ -668,6 +688,26 @@ export default function MyBookingsPage() {
                             </div>
                           )}
 
+                          {/* Khung Điểm đón Tour (phân biệt Đón tập trung vs Đón tận nơi của khách) */}
+                          {!isHouseDeposit && !isVehicleRental && !isSimPurchase && (booking.meeting_point || booking.customer_pickup_address) && (
+                            <div style={{
+                              marginTop: '10px',
+                              padding: '9px 12px',
+                              borderRadius: '8px',
+                              backgroundColor: booking.pickup_type === 'customer_location' ? '#f0fdf4' : '#eff6ff',
+                              border: booking.pickup_type === 'customer_location' ? '1px solid #bbf7d0' : '1px solid #bfdbfe',
+                              fontSize: '0.79rem',
+                              color: booking.pickup_type === 'customer_location' ? '#166534' : '#1e40af'
+                            }}>
+                              <strong>
+                                {booking.pickup_type === 'customer_location' ? '🚕 Đón tận nơi tại:' : '🚌 Điểm tập trung:'}
+                              </strong>{' '}
+                              {booking.pickup_type === 'customer_location'
+                                ? booking.customer_pickup_address
+                                : booking.meeting_point}
+                            </div>
+                          )}
+
                           <div style={{ marginTop: '6px', fontSize: '0.78rem', color: '#1d4ed8', fontWeight: 600 }}>
                             Nội dung chuyển khoản: <strong style={{ color: '#1e40af' }}>{booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}</strong>
                           </div>
@@ -704,7 +744,14 @@ export default function MyBookingsPage() {
                             {isConfirmed && (
                               <button
                                 onClick={() => {
-                                  const targetLoc = booking.unlocked_address || booking.meeting_point || booking.tour_meeting_point || booking.address || booking.tour_region_name || 'Việt Nam';
+                                  const targetLoc =
+                                    booking.pickup_location ||
+                                    booking.customer_pickup_address ||
+                                    booking.unlocked_address ||
+                                    booking.meeting_point ||
+                                    booking.tour_meeting_point ||
+                                    booking.tour_region_name ||
+                                    'Việt Nam';
                                   window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(targetLoc)}`, '_blank', 'noopener,noreferrer');
                                 }}
                                 style={{
@@ -720,9 +767,10 @@ export default function MyBookingsPage() {
                                   fontWeight: 700,
                                   cursor: 'pointer'
                                 }}
-                                title="Mở bản đồ Google Maps chỉ đường tới điểm hẹn/cơ sở"
+                                title="Mở bản đồ Google Maps chỉ đường tới điểm đón/điểm hẹn"
                               >
-                                <MapPin size={14} color="#2563eb" /> Chỉ đường Maps
+                                <MapPin size={14} color="#2563eb" />{' '}
+                                {booking.pickup_type === 'customer_location' ? 'Vị trí đón Maps' : 'Chỉ đường Maps'}
                               </button>
                             )}
 
@@ -772,58 +820,121 @@ export default function MyBookingsPage() {
                             )}
 
                             {booking.status === 'confirmed' && (() => {
-                              const todayZero = new Date();
-                              todayZero.setHours(0, 0, 0, 0);
-                              const depZero = new Date(booking.departure_date);
-                              depZero.setHours(0, 0, 0, 0);
-                              const daysDiff = Math.round((depZero - todayZero) / (1000 * 60 * 60 * 24));
+                              const preview = booking.refund_preview;
+                              const canCancelNow = preview ? preview.can_cancel : false;
+                              const rate = preview?.refund_rate ?? 0;
 
-                              if (daysDiff >= 2) {
-                                return (
+                              return (
+                                <>
                                   <button
-                                    onClick={() => handleCancelBooking(booking)}
-                                    disabled={cancellingId === booking.id}
+                                    onClick={() => handleCompleteBooking(booking)}
+                                    disabled={completingId === booking.id}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '4px',
                                       padding: '7px 12px',
                                       borderRadius: '6px',
-                                      border: '1px solid #fed7aa',
-                                      backgroundColor: '#fff7ed',
-                                      color: '#ea580c',
+                                      border: '1px solid #a7f3d0',
+                                      backgroundColor: '#ecfdf5',
+                                      color: '#059669',
                                       fontSize: '0.8rem',
-                                      fontWeight: 600,
+                                      fontWeight: 700,
                                       cursor: 'pointer'
                                     }}
                                   >
-                                    <XCircle size={13} />
-                                    {cancellingId === booking.id ? 'Đang xử lý...' : `Hủy & Hoàn tiền (Còn ${daysDiff} ngày)`}
+                                    <CheckCircle2 size={13} />
+                                    {completingId === booking.id ? 'Đang lưu...' : 'Hoàn thành chuyến đi'}
                                   </button>
-                                );
-                              } else if (daysDiff >= 0) {
-                                return (
-                                  <span
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                      padding: '6px 10px',
-                                      borderRadius: '6px',
-                                      backgroundColor: '#f1f5f9',
-                                      color: '#64748b',
-                                      fontSize: '0.75rem',
-                                      fontWeight: 600,
-                                      border: '1px dashed #cbd5e1'
-                                    }}
-                                  >
-                                    <AlertCircle size={12} color="#f59e0b" />
-                                    Hết hạn hoàn tiền (&lt;2 ngày)
-                                  </span>
-                                );
-                              }
-                              return null;
+
+                                  {canCancelNow ? (
+                                    <button
+                                      onClick={() => handleCancelBooking(booking)}
+                                      disabled={cancellingId === booking.id}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '7px 12px',
+                                        borderRadius: '6px',
+                                        border: '1px solid #fed7aa',
+                                        backgroundColor: '#fff7ed',
+                                        color: '#ea580c',
+                                        fontSize: '0.8rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <XCircle size={13} />
+                                      {cancellingId === booking.id ? 'Đang xử lý...' : `Hủy & Hoàn ${rate}%`}
+                                    </button>
+                                  ) : (
+                                    <span
+                                      title={preview?.reason || 'Đã qua thời hạn hủy hoàn tiền tự động'}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '6px 10px',
+                                        borderRadius: '6px',
+                                        backgroundColor: '#f1f5f9',
+                                        color: '#64748b',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                        border: '1px dashed #cbd5e1'
+                                      }}
+                                    >
+                                      <AlertCircle size={12} color="#f59e0b" />
+                                      Đã khóa hủy tự động
+                                    </span>
+                                  )}
+                                </>
+                              );
                             })()}
+
+                            {/* Nút Đánh giá 1-5 sao sau khi Booking COMPLETED (Chức năng #9) */}
+                            {booking.status === 'completed' && (
+                              booking.review ? (
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '7px 12px',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#fef3c7',
+                                    border: '1px solid #fde68a',
+                                    color: '#b45309',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 800
+                                  }}
+                                >
+                                  <Star size={13} fill="#f59e0b" color="#f59e0b" />
+                                  Đã đánh giá {booking.review.rating}/5
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewTargetBooking(booking)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '7px 14px',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                                    color: '#ffffff',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)'
+                                  }}
+                                >
+                                  <Star size={14} fill="#ffffff" /> Đánh giá dịch vụ
+                                </button>
+                              )
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1138,6 +1249,14 @@ export default function MyBookingsPage() {
         booking={selectedBillBooking}
         onClose={() => setIsBillModalOpen(false)}
         onOpenPaymentQR={handleOpenPaymentQR}
+      />
+
+      {/* Review Modal (Chức năng #9) */}
+      <BookingReviewModal
+        isOpen={!!reviewTargetBooking}
+        booking={reviewTargetBooking}
+        onClose={() => setReviewTargetBooking(null)}
+        onSubmitted={() => fetchBookings()}
       />
 
       {/* VietQR Payment Modal */}

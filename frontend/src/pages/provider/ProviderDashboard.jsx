@@ -141,7 +141,10 @@ export default function ProviderDashboard() {
     duration_days: 1,
     duration_nights: 0,
     child_price: '',
-    refund_policy: 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.',
+    pickup_type: 'meeting_point',
+    meeting_point_address: '',
+    cancellation_policy_tier: 'moderate',
+    refund_policy: 'Gói Tiêu chuẩn: Hoàn 100% nếu hủy trước 5 ngày khởi hành. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền nếu hủy dưới 48h trước giờ đi.',
     is_active_visibility: true,
     status: 'published',
     itinerary: [
@@ -415,7 +418,10 @@ export default function ProviderDashboard() {
       duration_days: service.tour_detail?.duration_days ?? 1,
       duration_nights: service.tour_detail?.duration_nights ?? 0,
       child_price: service.tour_detail?.child_price !== undefined && service.tour_detail?.child_price !== null ? service.tour_detail.child_price : '',
-      refund_policy: service.tour_detail?.refund_policy || 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.',
+      pickup_type: service.tour_detail?.pickup_type || 'meeting_point',
+      meeting_point_address: service.tour_detail?.meeting_point_address || '',
+      cancellation_policy_tier: service.tour_detail?.cancellation_policy_tier || 'moderate',
+      refund_policy: service.tour_detail?.refund_policy || 'Gói Tiêu chuẩn: Hoàn 100% nếu hủy trước 5 ngày khởi hành. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền nếu hủy dưới 48h trước giờ đi.',
       is_active_visibility: service.tour_detail?.is_active_visibility ?? (service.status !== 'hidden'),
       status: service.status || 'published',
       itinerary: service.tour_detail?.itinerary?.length > 0
@@ -551,11 +557,22 @@ export default function ProviderDashboard() {
       // Thêm dữ liệu đa hình theo loại hình dịch vụ
       const activeType = editingService ? editingService.service_type : formData.service_type;
       if (activeType === 'tour') {
+        if (formData.pickup_type === 'meeting_point' && !(formData.meeting_point_address || '').trim()) {
+          notify.warning(
+            'Thiếu địa chỉ điểm tập trung',
+            'Bạn đang chọn "Đón tập trung tại điểm hẹn". Vui lòng nhập địa chỉ cụ thể để hệ thống chỉ đường Google Maps cho du khách.'
+          );
+          setSubmitting(false);
+          return;
+        }
         payload.tour_detail = {
           tour_category: formData.tour_category || 'Văn hóa & Lịch sử',
           duration_days: parseInt(formData.duration_days) || 1,
           duration_nights: parseInt(formData.duration_nights) || 0,
           child_price: formData.child_price !== '' && formData.child_price !== null ? parseFloat(formData.child_price) : 0,
+          pickup_type: formData.pickup_type || 'meeting_point',
+          meeting_point_address: formData.pickup_type === 'meeting_point' ? (formData.meeting_point_address || '').trim() : '',
+          cancellation_policy_tier: formData.cancellation_policy_tier || 'moderate',
           refund_policy: (formData.refund_policy || '').trim(),
           is_active_visibility: formData.status !== 'hidden',
           itinerary: formData.itinerary.filter(it => it.title || it.description),
@@ -2281,49 +2298,151 @@ export default function ProviderDashboard() {
                     </div>
                   </div>
 
-                  {/* TRƯỜNG 5: CHÍNH SÁCH HOÀN TIỀN & HỦY TOUR GHI RÕ */}
+                  {/* TRƯỜNG ĐÓN KHÁCH & CHỈ ĐƯỜNG GOOGLE MAPS HAI CHIỀU */}
                   <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                      <label style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
-                        🛡️ Chính sách hủy tour & Hoàn tiền minh bạch
-                      </label>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => setFormData({
-                            ...formData,
-                            refund_policy: 'Hoàn 100% nếu hủy trước 7 ngày khởi hành. Hoàn 50% nếu hủy trước 3-6 ngày. Không hoàn tiền nếu hủy trong vòng 48h trước giờ đi.'
-                          })}
-                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#1e40af' }}
-                        >
-                          Mẫu chuẩn
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFormData({
-                            ...formData,
-                            refund_policy: 'Hủy miễn phí hoàn 100% trước 48 giờ. Hủy sau 48 giờ hoàn 80% giá trị vé.'
-                          })}
-                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#059669' }}
-                        >
-                          Mẫu linh hoạt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFormData({
-                            ...formData,
-                            refund_policy: 'Hủy trước 15 ngày hoàn 80%. Hủy trước 7 ngày hoàn 30%. Không hỗ trợ hoàn tiền trong 7 ngày cuối do đã đặt cọc dịch vụ vận chuyển & khách sạn.'
-                          })}
-                          style={{ padding: '3px 8px', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '11px', cursor: 'pointer', fontWeight: '600', color: '#c2410c' }}
-                        >
-                          Mẫu tour xa
-                        </button>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '10px' }}>
+                      📍 Hình thức đón khách & Chỉ đường Google Maps <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                      {[
+                        {
+                          value: 'meeting_point',
+                          title: '🚌 Đón tập trung tại điểm hẹn',
+                          desc: 'Khách tự di chuyển tới địa chỉ tập kết của đoàn (Maps chỉ đường cho khách tới đây).'
+                        },
+                        {
+                          value: 'customer_location',
+                          title: '🚕 Đón khách tận nơi',
+                          desc: 'Khách nhập địa chỉ khách sạn/nhà riêng lúc đặt vé (Maps chỉ đường cho tài xế tới đón khách).'
+                        }
+                      ].map((opt) => {
+                        const active = formData.pickup_type === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setFormData({ ...formData, pickup_type: opt.value })}
+                            style={{
+                              textAlign: 'left',
+                              padding: '12px 14px',
+                              borderRadius: '10px',
+                              border: active ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                              backgroundColor: active ? '#eff6ff' : '#f8fafc',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            <div style={{ fontSize: '13px', fontWeight: '800', color: active ? '#1d4ed8' : '#0f172a', marginBottom: '4px' }}>
+                              {opt.title}
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
+                              {opt.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {formData.pickup_type === 'meeting_point' ? (
+                      <div>
+                        <span style={{ fontSize: '12px', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '5px' }}>
+                          Địa chỉ điểm hẹn tập trung cụ thể <span style={{ color: '#ef4444' }}>*</span>
+                        </span>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <input
+                            type="text"
+                            placeholder="VD: Cổng chính Nhà hát Lớn Đà Nẵng, 84 Hùng Vương, Hải Châu, Đà Nẵng"
+                            value={formData.meeting_point_address}
+                            onChange={(e) => setFormData({ ...formData, meeting_point_address: e.target.value })}
+                            style={{ flex: 1, padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                          />
+                          {formData.meeting_point_address?.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formData.meeting_point_address.trim())}`, '_blank', 'noopener,noreferrer')}
+                              style={{ padding: '0 12px', borderRadius: '8px', border: '1px solid #bfdbfe', backgroundColor: '#eff6ff', color: '#1d4ed8', fontSize: '12px', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            >
+                              Xem thử Maps
+                            </button>
+                          )}
+                        </div>
                       </div>
+                    ) : (
+                      <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: '12.5px', color: '#065f46', fontWeight: '600' }}>
+                        ✓ Khi đặt tour này, khách hàng sẽ bắt buộc nhập địa chỉ khách sạn/nơi ở. Nút "Chỉ đường đón khách" trong mục Đơn đặt chỗ sẽ dẫn thẳng tới địa chỉ khách cung cấp.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* TRƯỜNG 5: GÓI CHÍNH SÁCH HOÀN TIỀN & HỦY TOUR CHUẨN OTA */}
+                  <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '8px' }}>
+                      🛡️ Gói chính sách hoàn hủy tự động (Tham chiếu chuẩn Airbnb / Klook / Booking.com)
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '12px' }}>
+                      {[
+                        {
+                          tier: 'flexible',
+                          name: 'Linh hoạt (Flexible)',
+                          badge: 'Dễ chốt đơn',
+                          color: '#059669',
+                          summary: 'Trước >= 2 ngày: hoàn 100% • Trước 1 ngày: hoàn 80%',
+                          text: 'Gói Linh hoạt: Hoàn tiền 100% nếu hủy trước ngày khởi hành từ 2 ngày trở lên. Hoàn 80% nếu hủy trước 1 ngày. Không hoàn tiền trong ngày khởi hành.'
+                        },
+                        {
+                          tier: 'moderate',
+                          name: 'Tiêu chuẩn (Moderate)',
+                          badge: 'Khuyên dùng',
+                          color: '#2563eb',
+                          summary: 'Trước >= 5 ngày: hoàn 100% • 2-4 ngày: hoàn 80%',
+                          text: 'Gói Tiêu chuẩn: Hoàn tiền 100% nếu hủy trước ngày khởi hành từ 5 ngày trở lên. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền dưới 48h trước giờ đi.'
+                        },
+                        {
+                          tier: 'strict',
+                          name: 'Nghiêm ngặt (Strict)',
+                          badge: 'Tour dài ngày',
+                          color: '#c2410c',
+                          summary: 'Trước >= 14 ngày: hoàn 100% • 7-13 ngày: hoàn 50%',
+                          text: 'Gói Nghiêm ngặt: Hoàn tiền 100% nếu hủy trước ngày khởi hành từ 14 ngày trở lên. Hoàn 50% nếu hủy trước 7-13 ngày. Không hoàn tiền trong vòng 7 ngày cuối.'
+                        }
+                      ].map((item) => {
+                        const selected = (formData.cancellation_policy_tier || 'moderate') === item.tier;
+                        return (
+                          <button
+                            key={item.tier}
+                            type="button"
+                            onClick={() => setFormData({
+                              ...formData,
+                              cancellation_policy_tier: item.tier,
+                              refund_policy: item.text
+                            })}
+                            style={{
+                              textAlign: 'left',
+                              padding: '10px 12px',
+                              borderRadius: '9px',
+                              border: selected ? `2px solid ${item.color}` : '1px solid #cbd5e1',
+                              backgroundColor: selected ? `${item.color}12` : '#f8fafc',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
+                              <span style={{ fontSize: '12.5px', fontWeight: '800', color: selected ? item.color : '#0f172a' }}>
+                                {selected ? '✓ ' : ''}{item.name}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#475569', lineHeight: 1.4 }}>
+                              {item.summary}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <textarea
                       rows="3"
-                      placeholder="Ghi rõ điều kiện hoàn tiền khi khách hủy tour, số ngày trước khởi hành..."
+                      placeholder="Ghi chú chi tiết thêm về điều kiện hoàn hủy cho khách hàng..."
                       value={formData.refund_policy}
                       onChange={(e) => setFormData({ ...formData, refund_policy: e.target.value })}
                       style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', lineHeight: 1.5, fontFamily: 'inherit' }}
@@ -2496,6 +2615,7 @@ export default function ProviderDashboard() {
                               value={item.location_name}
                               lat={item.lat}
                               lng={item.lng}
+                              regionHint={meta.regions.find((r) => String(r.id) === String(formData.region))?.name || ''}
                               onChange={({ location_name, lat, lng }) => {
                                 const newIt = [...formData.itinerary];
                                 newIt[idx].location_name = location_name;
@@ -2503,7 +2623,7 @@ export default function ProviderDashboard() {
                                 newIt[idx].lng = lng;
                                 setFormData({ ...formData, itinerary: newIt });
                               }}
-                              placeholder="Tìm hoặc chọn địa danh nổi tiếng (VD: Vịnh Hạ Long, Cảng Tuần Châu, Đảo Ti Tốp...)"
+                              placeholder="Gõ có/không dấu, tên khách sạn/bãi biển, dán link Google Maps hoặc chọn trên bản đồ..."
                             />
                           </div>
                         </div>
