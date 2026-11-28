@@ -64,6 +64,12 @@ class Booking(models.Model):
     quantity = models.PositiveIntegerField(default=1, verbose_name="Số lượng vé / người / đơn vị")
     adult_quantity = models.PositiveIntegerField(default=1, verbose_name="Số vé người lớn (áp dụng Tour)")
     child_quantity = models.PositiveIntegerField(default=0, verbose_name="Số vé trẻ em (áp dụng Tour)")
+    customer_pickup_address = models.CharField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name="Địa chỉ đón khách do khách cung cấp (khi Tour đón tận nơi)"
+    )
     move_in_date = models.DateField(
         null=True,
         blank=True,
@@ -133,6 +139,12 @@ class Booking(models.Model):
     )
 
     # Xử lý khiếu nại / hoàn tiền (Refund)
+    refund_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Số tiền thực hoàn cho khách khi hủy (VND)"
+    )
     refunded_at = models.DateTimeField(
         blank=True,
         null=True,

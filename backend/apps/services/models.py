@@ -90,6 +90,17 @@ class Service(models.Model):
         return f"[{self.get_service_type_display()}] {self.title}"
 
 
+class TourPickupType(models.TextChoices):
+    MEETING_POINT = 'meeting_point', 'Đón tập trung tại điểm hẹn'
+    CUSTOMER_LOCATION = 'customer_location', 'Đón khách tận nơi (theo địa chỉ khách cung cấp)'
+
+
+class TourCancellationPolicyTier(models.TextChoices):
+    FLEXIBLE = 'flexible', 'Linh hoạt (Trước >= 2 ngày hoàn 100%, 1 ngày hoàn 80%)'
+    MODERATE = 'moderate', 'Tiêu chuẩn (Trước >= 5 ngày hoàn 100%, 2-4 ngày hoàn 80%)'
+    STRICT = 'strict', 'Nghiêm ngặt (Trước >= 14 ngày hoàn 100%, 7-13 ngày hoàn 50%)'
+
+
 class TourDetail(models.Model):
     """
     Chi tiết dành riêng cho dịch vụ Tour (chỉ khi service_type=tour).
@@ -115,9 +126,27 @@ class TourDetail(models.Model):
         default=0,
         verbose_name="Giá vé trẻ em riêng biệt (VND)"
     )
+    pickup_type = models.CharField(
+        max_length=30,
+        choices=TourPickupType.choices,
+        default=TourPickupType.MEETING_POINT,
+        verbose_name="Hình thức đón khách"
+    )
+    meeting_point_address = models.CharField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name="Địa chỉ điểm hẹn tập trung (dùng cho chỉ đường Google Maps)"
+    )
+    cancellation_policy_tier = models.CharField(
+        max_length=20,
+        choices=TourCancellationPolicyTier.choices,
+        default=TourCancellationPolicyTier.MODERATE,
+        verbose_name="Gói chính sách hoàn hủy chuẩn Sàn"
+    )
     refund_policy = models.TextField(
         blank=True,
-        default='Hoàn tiền 100% nếu hủy trước ngày khởi hành 7 ngày; Hoàn tiền 50% nếu hủy trước 3 ngày; Không hoàn tiền nếu hủy trong vòng 24h trước khi khởi hành.',
+        default='Hoàn tiền 100% nếu hủy trước ngày khởi hành 5 ngày; Hoàn tiền 80% nếu hủy trước 2-4 ngày; Không hoàn tiền nếu hủy dưới 48h trước khi khởi hành.',
         verbose_name="Chính sách hoàn tiền & hủy tour"
     )
     is_active_visibility = models.BooleanField(

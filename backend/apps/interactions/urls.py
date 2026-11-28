@@ -2,6 +2,9 @@ from django.urls import path
 from apps.interactions.views import (
     BookingListCreateView,
     BookingDetailView,
+    BookingCompleteView,
+    BookingReviewView,
+    PublicServiceReviewListView,
     BookingPaymentQRView,
     BookingMarkTransferredView,
     BookingVerifyPaymentView,
@@ -47,10 +50,13 @@ urlpatterns = [
     path('provider/contact-requests/', ProviderContactRequestListView.as_view(), name='provider_contact_requests'),
     path('provider/contact-requests/<int:pk>/', ProviderContactRequestDetailView.as_view(), name='provider_contact_request_detail'),
 
-    # APIs Đặt Tour & Quản lý Booking (Khách hàng)
+    # APIs Đặt Tour & Quản lý Booking, Hoàn tất & Đánh giá (Chức năng #8 & #9)
     path('bookings/', BookingListCreateView.as_view(), name='booking_list_create'),
     path('bookings/<int:pk>/', BookingDetailView.as_view(), name='booking_detail'),
     path('bookings/<int:pk>/cancel/', BookingDetailView.as_view(), name='booking_cancel'),
+    path('bookings/<int:pk>/complete/', BookingCompleteView.as_view(), name='booking_complete'),
+    path('bookings/<int:pk>/review/', BookingReviewView.as_view(), name='booking_review'),
+    path('public/services/<int:pk>/reviews/', PublicServiceReviewListView.as_view(), name='public_service_reviews'),
     path('bookings/<int:pk>/mark-transferred/', BookingMarkTransferredView.as_view(), name='booking_mark_transferred'),
     path('bookings/<int:pk>/verify-payment/', BookingVerifyPaymentView.as_view(), name='booking_verify_payment'),
     

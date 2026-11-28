@@ -43,6 +43,17 @@ class TourDetailSerializer(serializers.ModelSerializer):
     duration_nights = serializers.IntegerField(required=False, default=0, min_value=0)
     duration_display = serializers.CharField(read_only=True)
     child_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
+    pickup_type = serializers.ChoiceField(
+        choices=['meeting_point', 'customer_location'],
+        required=False,
+        default='meeting_point'
+    )
+    meeting_point_address = serializers.CharField(required=False, allow_blank=True, default='')
+    cancellation_policy_tier = serializers.ChoiceField(
+        choices=['flexible', 'moderate', 'strict'],
+        required=False,
+        default='moderate'
+    )
     refund_policy = serializers.CharField(required=False, allow_blank=True, default='')
     is_active_visibility = serializers.BooleanField(required=False, default=True)
     max_seats_per_departure = serializers.IntegerField(required=False, default=20)
@@ -53,9 +64,25 @@ class TourDetailSerializer(serializers.ModelSerializer):
         model = TourDetail
         fields = [
             'tour_category', 'duration_days', 'duration_nights', 'duration_display',
-            'child_price', 'refund_policy', 'is_active_visibility',
+            'child_price', 'pickup_type', 'meeting_point_address',
+            'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
             'itinerary', 'max_seats_per_departure', 'departures'
         ]
+
+    def validate(self, attrs):
+        p_type = attrs.get('pickup_type')
+        if p_type is None and self.instance:
+            p_type = self.instance.pickup_type
+        m_addr = attrs.get('meeting_point_address')
+        if m_addr is None and self.instance:
+            m_addr = self.instance.meeting_point_address
+
+        if p_type == 'meeting_point' and m_addr is not None and not str(m_addr).strip():
+            # Cho phép trống khi lưu nháp cũ nhưng chuẩn hóa chuỗi sạch
+            attrs['meeting_point_address'] = ''
+        elif m_addr is not None:
+            attrs['meeting_point_address'] = str(m_addr).strip()
+        return attrs
 
 
 class ListingDetailSerializer(serializers.ModelSerializer):
@@ -243,14 +270,19 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     min_lease_months = serializers.SerializerMethodField()
     deposit_amount = serializers.SerializerMethodField()
     extra_attributes = serializers.SerializerMethodField()
-    # Các trường mở rộng cho Tour chuyên nghiệp
+    # Các trường mở rộng cho Tour chuyên nghiệp & Đánh giá sao
     tour_category = serializers.SerializerMethodField()
     duration_display = serializers.SerializerMethodField()
     duration_days = serializers.SerializerMethodField()
     duration_nights = serializers.SerializerMethodField()
     child_price = serializers.SerializerMethodField()
+    pickup_type = serializers.SerializerMethodField()
+    meeting_point_address = serializers.SerializerMethodField()
+    cancellation_policy_tier = serializers.SerializerMethodField()
     refund_policy = serializers.SerializerMethodField()
     is_active_visibility = serializers.SerializerMethodField()
+    avg_rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
@@ -262,7 +294,9 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             'next_departure', 'seats_available',
             'area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes',
             'tour_category', 'duration_display', 'duration_days', 'duration_nights',
-            'child_price', 'refund_policy', 'is_active_visibility',
+            'child_price', 'pickup_type', 'meeting_point_address',
+            'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
+            'avg_rating', 'review_count',
             'created_at'
         ]
 
@@ -359,6 +393,21 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             return getattr(obj.tour_detail, 'child_price', 0)
         return 0
 
+    def get_pickup_type(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'pickup_type', 'meeting_point')
+        return None
+
+    def get_meeting_point_address(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'meeting_point_address', '')
+        return ''
+
+    def get_cancellation_policy_tier(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'cancellation_policy_tier', 'moderate')
+        return None
+
     def get_refund_policy(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
             return getattr(obj.tour_detail, 'refund_policy', '')
@@ -369,18 +418,61 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             return getattr(obj.tour_detail, 'is_active_visibility', True)
         return True
 
+    def _get_service_reviews_qs(self, obj):
+        from django.db.models import Q
+        from apps.interactions.models import Booking, Review, ReviewContentType
+        booking_ids = list(
+            Booking.objects.filter(
+                Q(service_id=obj.id) | Q(tour_departure__tour_detail__service_id=obj.id)
+            ).values_list('id', flat=True)
+        )
+        if not booking_ids:
+            return Review.objects.none()
+        return Review.objects.filter(
+            content_type=ReviewContentType.BOOKING,
+            object_id__in=booking_ids,
+            is_hidden=False,
+        ).select_related('user', 'user__foreigner_profile').order_by('-created_at')
+
+    def get_avg_rating(self, obj):
+        from django.db.models import Avg
+        qs = self._get_service_reviews_qs(obj)
+        agg = qs.aggregate(avg=Avg('rating'))
+        return round(float(agg['avg']), 1) if agg['avg'] is not None else 0.0
+
+    def get_review_count(self, obj):
+        return self._get_service_reviews_qs(obj).count()
+
 
 class PublicServiceDetailSerializer(PublicServiceListSerializer):
     media_files = ServiceMediaSerializer(many=True, read_only=True)
     itinerary = serializers.SerializerMethodField()
     departures = serializers.SerializerMethodField()
+    reviews = serializers.SerializerMethodField()
     related_services = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
         fields = PublicServiceListSerializer.Meta.fields + [
-            'media_files', 'itinerary', 'departures', 'related_services'
+            'media_files', 'itinerary', 'departures', 'reviews', 'related_services'
         ]
+
+    def get_reviews(self, obj):
+        qs = self._get_service_reviews_qs(obj)[:20]
+        results = []
+        for r in qs:
+            profile = getattr(r.user, 'foreigner_profile', None)
+            display_name = (profile.full_name if profile and profile.full_name else '') or r.user.username
+            nationality = (profile.nationality if profile and profile.nationality else '')
+            results.append({
+                'id': r.id,
+                'user_name': display_name,
+                'nationality': nationality,
+                'rating': r.rating,
+                'comment': r.comment or '',
+                'created_at': r.created_at,
+            })
+        return results
 
     def get_itinerary(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
