@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UserPlus, User, Mail, Lock, Check, X, CheckCircle2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { authAPI } from '../api/auth';
+import notify from '../utils/notify';
 
 import { SUPPORTED_LANGUAGES } from '../i18n';
 
@@ -44,7 +44,7 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.email || !formData.password) {
-      toast.error('Please fill in email and password.');
+      notify.warning('Thiếu thông tin bắt buộc', 'Vui lòng nhập đầy đủ địa chỉ email và mật khẩu.');
       return;
     }
     setLoading(true);
@@ -59,10 +59,13 @@ export default function RegisterPage() {
       }
       await authAPI.register(payload);
       setRegisteredSuccess({ email: formData.email.trim() });
-      toast.success(t('auth.register_success'));
+      notify.success(
+        t('auth.register_success', 'Đăng ký tài khoản thành công!'),
+        `Email kích hoạt đã được gửi đến ${formData.email.trim()}.`
+      );
     } catch (err) {
       const res = err.response?.data;
-      let errorMsg = 'Registration failed. Please try again.';
+      let errorMsg = 'Không thể hoàn tất đăng ký. Vui lòng thử lại.';
       if (res && typeof res === 'object') {
         const firstKey = Object.keys(res)[0];
         if (firstKey) {
@@ -74,7 +77,7 @@ export default function RegisterPage() {
       } else if (err.message) {
         errorMsg = err.message;
       }
-      toast.error(errorMsg);
+      notify.error('Đăng ký chưa thành công', errorMsg);
     } finally {
       setLoading(false);
     }

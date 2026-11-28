@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { sendChatMessage, fetchChatHistory, fetchChatDetail, deleteChatConversation } from '../api/chat';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
+import notify from '../utils/notify';
 import SuggestedServiceCard from '../components/SuggestedServiceCard';
 import { SUPPORTED_LANGUAGES } from '../i18n';
 
@@ -112,6 +114,7 @@ function FormattedMessage({ content }) {
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const { user, isAuthenticated } = useAuth();
+  const dialog = useDialog();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -237,8 +240,15 @@ export default function ChatPage() {
   // Xóa một phiên hội thoại
   const handleDeleteConversation = async (e, convId) => {
     e.stopPropagation();
-    const confirmMsg = t('chat.confirm_delete_conv', 'Bạn có chắc chắn muốn xóa phiên hội thoại này không?');
-    if (!window.confirm(confirmMsg)) return;
+    const confirmMsg = t('chat.confirm_delete_conv', 'Bạn có chắc chắn muốn xóa phiên hội thoại này không? Toàn bộ lịch sử tin nhắn trong phiên sẽ bị xóa vĩnh viễn.');
+    const confirmed = await dialog.confirm({
+      title: 'Xóa phiên hội thoại AI',
+      message: confirmMsg,
+      confirmText: 'Xóa hội thoại',
+      cancelText: 'Hủy bỏ',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await deleteChatConversation(convId);
@@ -246,10 +256,10 @@ export default function ChatPage() {
       if (activeConversationId === convId) {
         handleNewChat();
       }
-      toast.success(t('chat.delete_conv_success', 'Đã xóa hội thoại thành công.'));
+      notify.success('Đã xóa hội thoại', t('chat.delete_conv_success', 'Phiên trò chuyện đã được xóa thành công.'));
     } catch (err) {
       console.error('Lỗi xóa hội thoại:', err);
-      toast.error(t('chat.delete_conv_error', 'Không thể xóa hội thoại. Vui lòng thử lại.'));
+      notify.error('Không thể xóa hội thoại', t('chat.delete_conv_error', 'Vui lòng thử lại.'));
     }
   };
 

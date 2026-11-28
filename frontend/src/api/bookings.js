@@ -185,8 +185,16 @@ export async function createSimPurchaseWithWallet(data) {
 /**
  * API Lấy danh sách thông báo trên Chuông thông báo (Notification Bell)
  */
-export async function getMyNotifications() {
-  const res = await apiClient.get('/api/notifications/');
+export async function getMyNotifications(params = {}) {
+  const res = await apiClient.get('/api/notifications/', { params });
+  return res.data;
+}
+
+/**
+ * API Kích hoạt kiểm tra nhắc nhở tự động (Tour, Visa, Hợp đồng thuê nhà - Chức năng #14)
+ */
+export async function checkMyReminders() {
+  const res = await apiClient.post('/api/notifications/check-reminders/');
   return res.data;
 }
 

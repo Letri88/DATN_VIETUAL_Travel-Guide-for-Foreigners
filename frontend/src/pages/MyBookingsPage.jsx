@@ -9,12 +9,15 @@ import {
 import { toast } from 'sonner';
 import { getUserBookings, cancelBooking, getMyContactRequests } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
+import notify from '../utils/notify';
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import BookingBillModal from '../components/BookingBillModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 
 export default function MyBookingsPage() {
   const { isAuthenticated } = useAuth();
+  const dialog = useDialog();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -134,20 +137,27 @@ export default function MyBookingsPage() {
     }
 
     const confirmMsg = isPaid
-      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?\n\nSố tiền ${formatVND(booking.total_amount)} sẽ được HOÀN TRẢ 100% NGAY LẬP TỨC vào Ví Vietual của bạn.`
+      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?\n\nSố tiền ${formatVND(booking.total_amount)} sẽ được hoàn trả 100% ngay lập tức vào Ví Vietual của bạn.`
       : `Bạn có chắc chắn muốn hủy đơn giữ chỗ #${booking.id}?`;
 
-    if (!window.confirm(confirmMsg)) {
+    const confirmed = await dialog.confirm({
+      title: isPaid ? 'Xác nhận hủy đơn & Hoàn tiền' : 'Xác nhận hủy đơn giữ chỗ',
+      message: confirmMsg,
+      confirmText: isPaid ? 'Hủy đơn & Hoàn tiền' : 'Xác nhận hủy đơn',
+      cancelText: 'Giữ lại đơn',
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
     try {
       setCancellingId(booking.id);
       const res = await cancelBooking(booking.id);
-      toast.success(res.message || 'Đã hủy đơn thành công.');
+      notify.success('Đã hủy đơn thành công', res.message || `Đơn đặt chỗ #${booking.id} đã được hủy.`);
       await fetchBookings();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Hủy đơn thất bại. Vui lòng thử lại.');
+      notify.error('Hủy đơn không thành công', err.response?.data?.message || 'Vui lòng thử lại sau.');
     } finally {
       setCancellingId(null);
     }

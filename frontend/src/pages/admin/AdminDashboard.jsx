@@ -22,6 +22,8 @@ import {
   Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff
 } from 'lucide-react';
 import { toast } from 'sonner';
+import NotificationBell from '../../components/NotificationBell';
+import notify from '../../utils/notify';
 
 const CATEGORY_LABELS = {
   tour: { name: 'Tour du lịch', color: '#0284c7', bg: '#e0f2fe', icon: Compass },
@@ -308,6 +310,7 @@ export default function AdminDashboard() {
 
   const handleLogout = () => {
     logout();
+    notify.logout('Đã đăng xuất khỏi Cổng quản trị Admin.');
     navigate('/login');
   };
 
@@ -520,6 +523,8 @@ export default function AdminDashboard() {
               {user?.role?.toUpperCase()}
             </span>
           </div>
+
+          <NotificationBell dark />
 
           <button 
             onClick={handleLogout}
