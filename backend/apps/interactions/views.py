@@ -158,8 +158,10 @@ class BookingListCreateView(APIView):
             try:
                 Notification.objects.create(
                     user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
+                    type=NotificationType.BOOKING_UPDATE,
+                    title="Đơn đặt cọc giữ nhà mới",
                     content=f"Khách hàng {request.user.username} đã tạo đơn đặt cọc giữ chỗ #{booking.id} cho căn hộ '{service.title}'.",
+                    action_url="/provider/dashboard",
                     scheduled_at=timezone.now(),
                     sent_at=timezone.now()
                 )
@@ -209,8 +211,10 @@ class BookingListCreateView(APIView):
             try:
                 Notification.objects.create(
                     user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
+                    type=NotificationType.BOOKING_UPDATE,
+                    title="Đơn thuê xe mới",
                     content=f"Khách hàng {request.user.username} đã tạo đơn thuê xe #{booking.id} cho '{service.title}' ({quantity} xe x {rental_days} ngày).",
+                    action_url="/provider/dashboard",
                     scheduled_at=timezone.now(),
                     sent_at=timezone.now()
                 )
@@ -259,8 +263,10 @@ class BookingListCreateView(APIView):
             try:
                 Notification.objects.create(
                     user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
+                    type=NotificationType.BOOKING_UPDATE,
+                    title="Đơn mua SIM/eSIM mới",
                     content=f"Khách hàng {request.user.username} đã tạo đơn mua SIM #{booking.id} cho '{service.title}' ({quantity} SIM).",
+                    action_url="/provider/dashboard",
                     scheduled_at=timezone.now(),
                     sent_at=timezone.now()
                 )
@@ -2192,8 +2198,10 @@ class ContactRequestListCreateView(APIView):
         try:
             Notification.objects.create(
                 user=service.provider.user,
-                type=NotificationType.LEASE_REMINDER,
+                type=NotificationType.SYSTEM_ALERT,
+                title="Hồ sơ ứng tuyển mới" if is_job else "Yêu cầu tư vấn mới",
                 content=f"Ứng viên {request.user.username} vừa nộp hồ sơ ứng tuyển vào vị trí '{service.title}'." if is_job else f"Khách hàng {request.user.username} vừa gửi yêu cầu tư vấn cho '{service.title}'.",
+                action_url="/provider/dashboard",
                 scheduled_at=timezone.now(),
                 sent_at=timezone.now()
             )
@@ -2313,8 +2321,10 @@ class ProviderContactRequestDetailView(APIView):
             try:
                 Notification.objects.create(
                     user=contact_req.user,
-                    type=NotificationType.LEASE_REMINDER,
-                    content=f"Chủ nhà '{provider.business_name}' đã phản hồi câu hỏi của bạn cho dịch vụ '{contact_req.service.title}'.",
+                    type=NotificationType.SYSTEM_ALERT,
+                    title="Đối tác đã phản hồi tư vấn",
+                    content=f"Đối tác '{provider.business_name}' đã phản hồi câu hỏi của bạn cho dịch vụ '{contact_req.service.title}'.",
+                    action_url="/my-bookings",
                     scheduled_at=timezone.now(),
                     sent_at=timezone.now()
                 )
@@ -2331,19 +2341,68 @@ class ProviderContactRequestDetailView(APIView):
 class NotificationListView(APIView):
     """
     API GET /api/notifications/
-    Lấy danh sách 25 thông báo mới nhất của người dùng hiện tại kèm số lượng chưa đọc (unread_count).
+    Lấy danh sách 30 thông báo mới nhất của người dùng hiện tại kèm số lượng chưa đọc (unread_count).
+    Hỗ trợ ?sync=1 để đồng bộ tức thì các lời nhắc tự động (Tour, Visa, Hợp đồng thuê nhà) cho user.
     """
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         from apps.interactions.serializers import NotificationSerializer
+        if request.query_params.get('sync') in ('1', 'true'):
+            try:
+                from apps.interactions.tasks import dispatch_all_scheduled_reminders
+                dispatch_all_scheduled_reminders(user_id=request.user.id)
+            except Exception:
+                pass
+
         qs = Notification.objects.filter(user=request.user).order_by('-scheduled_at', '-id')
         unread_count = qs.filter(is_read=False).count()
-        items = qs[:25]
+
+        filter_type = request.query_params.get('filter', '').strip().lower()
+        if filter_type == 'reminders':
+            qs = qs.filter(type__in=[
+                NotificationType.TOUR_REMINDER,
+                NotificationType.VISA_REMINDER,
+                NotificationType.LEASE_REMINDER,
+            ])
+        elif filter_type == 'unread':
+            qs = qs.filter(is_read=False)
+
+        items = qs[:30]
         return Response({
             "status": "success",
             "unread_count": unread_count,
             "data": NotificationSerializer(items, many=True).data
+        }, status=status.HTTP_200_OK)
+
+
+class NotificationCheckRemindersView(APIView):
+    """
+    API POST /api/notifications/check-reminders/
+    Kích hoạt quét nhắc nhở tức thì cho người dùng hiện tại (Chức năng #14)
+    và trả về danh sách nhắc nhở mới phát sinh để hiển thị Toast ngay trên giao diện.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from apps.interactions.serializers import NotificationSerializer
+        from apps.interactions.tasks import dispatch_all_scheduled_reminders
+
+        stats = dispatch_all_scheduled_reminders(user_id=request.user.id)
+        unread_reminders = Notification.objects.filter(
+            user=request.user,
+            is_read=False,
+            type__in=[
+                NotificationType.TOUR_REMINDER,
+                NotificationType.VISA_REMINDER,
+                NotificationType.LEASE_REMINDER,
+            ],
+        ).order_by('-scheduled_at', '-id')[:5]
+
+        return Response({
+            "status": "success",
+            "stats": stats,
+            "unread_reminders": NotificationSerializer(unread_reminders, many=True).data,
         }, status=status.HTTP_200_OK)
 
 

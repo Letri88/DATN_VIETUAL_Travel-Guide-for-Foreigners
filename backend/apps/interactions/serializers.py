@@ -545,6 +545,7 @@ class NotificationSerializer(serializers.ModelSerializer):
     Serializer hiển thị thông báo trên Chuông thông báo (Notification Bell).
     """
     type_display = serializers.CharField(source='get_type_display', read_only=True)
+    is_reminder = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
@@ -552,12 +553,19 @@ class NotificationSerializer(serializers.ModelSerializer):
             'id',
             'type',
             'type_display',
+            'title',
             'content',
+            'action_url',
+            'dedup_key',
+            'is_reminder',
             'is_read',
             'scheduled_at',
             'sent_at'
         ]
         read_only_fields = fields
+
+    def get_is_reminder(self, obj):
+        return bool(obj.dedup_key) or obj.type in ('tour_reminder', 'visa_reminder', 'lease_reminder')
 
 
 class BookingPaymentQRSerializer(serializers.Serializer):

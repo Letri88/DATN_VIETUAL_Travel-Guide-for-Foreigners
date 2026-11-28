@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authAPI } from '../api/auth';
+import { checkMyReminders } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import notify from '../utils/notify';
 
 // Popular nationalities for convenience
 const POPULAR_NATIONALITIES = [
@@ -168,7 +170,25 @@ export default function ProfilePage() {
 
       setFormData(newProfileState);
       setOriginalData(newProfileState);
-      toast.success(res.message || t('profile.success_msg', 'Cập nhật hồ sơ thành công!'));
+      notify.success(
+        t('profile.success_msg', 'Cập nhật hồ sơ thành công!'),
+        newProfileState.visa_expiry_date
+          ? `Đã lưu thông tin cá nhân và theo dõi lịch nhắc hạn Visa (${newProfileState.visa_expiry_date}).`
+          : 'Thông tin hồ sơ cá nhân của bạn đã được lưu an toàn.'
+      );
+
+      // Nếu người dùng có khai báo hạn Visa, kiểm tra nhắc nhở Chức năng #14 ngay lập tức
+      if (newProfileState.visa_expiry_date) {
+        try {
+          const remRes = await checkMyReminders();
+          const visaRem = (remRes?.unread_reminders || []).find((r) => r.type === 'visa_reminder');
+          if (visaRem) {
+            notify.reminder(visaRem);
+          }
+        } catch {
+          // ignore
+        }
+      }
     } catch (err) {
       console.error('Update profile error:', err);
       const backendErrors = err.response?.data?.errors;

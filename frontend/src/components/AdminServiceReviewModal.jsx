@@ -5,6 +5,7 @@ import {
   Compass, AlertTriangle, Eye, Check, Info, FileText, RotateCcw, AlertOctagon, Edit3, UserCheck, Clock
 } from 'lucide-react';
 import TourRouteMap from './TourRouteMap';
+import notify from '../utils/notify';
 
 const SERVICE_TYPE_CONFIG = {
   tour: { label: 'Tour du lịch', color: '#0284c7', bg: '#e0f2fe', icon: Compass },
@@ -94,7 +95,10 @@ export default function AdminServiceReviewModal({
 
   const handleConfirmReject = () => {
     if (!rejectionReason.trim() || rejectionReason.trim().length < 5) {
-      alert('Vui lòng nhập lý do cụ thể (tối thiểu 5 ký tự).');
+      notify.warning(
+        'Vui lòng nhập lý do cụ thể',
+        'Lý do từ chối hoặc gỡ bài cần tối thiểu 5 ký tự để đối tác nắm rõ nội dung cần chỉnh sửa.'
+      );
       return;
     }
     onReject(service.id, rejectionReason.trim());

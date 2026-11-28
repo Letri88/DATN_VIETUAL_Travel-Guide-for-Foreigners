@@ -2,15 +2,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LogIn, User, Lock, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { authAPI } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
+import notify from '../utils/notify';
 
 export default function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
+  const dialog = useDialog();
 
   const redirectPath = location.state?.from?.pathname || '/';
 
@@ -30,7 +32,7 @@ export default function LoginPage() {
   // Callback xử lý credential từ Google
   const handleGoogleCredential = async (response) => {
     if (!response.credential) {
-      toast.error('Không nhận được thông tin từ Google. Vui lòng thử lại.');
+      notify.error('Xác thực Google chưa hoàn tất', 'Không nhận được thông tin từ Google. Vui lòng thử lại.');
       return;
     }
     setSocialLoading('google');
@@ -38,13 +40,13 @@ export default function LoginPage() {
       const res = await authAPI.loginGoogle({ token: response.credential });
       if (res.user) {
         login(res.user, res.tokens);
+        notify.authSuccess(res.user, 'Đăng nhập Google thành công!');
         performRedirect(res.user);
-        toast.success('Đăng nhập Google thành công!');
       }
     } catch (err) {
       console.error('Google login error:', err);
       const msg = (err && err.response && err.response.data && err.response.data.message) || 'Đăng nhập Google thất bại. Vui lòng thử lại.';
-      toast.error(msg);
+      notify.error('Đăng nhập thất bại', msg);
     } finally {
       setSocialLoading(null);
     }
@@ -101,17 +103,17 @@ export default function LoginPage() {
       const res = await authAPI.login({ identifier: identifier.trim(), password });
       if (res.user) {
         login(res.user, res.tokens);
-        toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username || res.user.email}!`);
+        notify.authSuccess(res.user, t('auth.login_success', 'Đăng nhập thành công!'));
         performRedirect(res.user);
       }
     } catch (err) {
       const res = err.response?.data;
       if (res?.code === 'EMAIL_NOT_VERIFIED' || res?.detail?.includes('verified')) {
         setUnverifiedEmail(identifier.trim());
-        toast.error(t('auth.unverified_notice'));
+        notify.warning('Tài khoản chưa kích hoạt email', t('auth.unverified_notice'));
       } else {
-        const msg = res?.detail || res?.message || err.message || 'Login failed';
-        toast.error(msg);
+        const msg = res?.detail || res?.message || err.message || 'Thông tin đăng nhập không chính xác.';
+        notify.error('Đăng nhập không thành công', msg);
       }
     } finally {
       setLoading(false);
@@ -123,9 +125,9 @@ export default function LoginPage() {
     setResending(true);
     try {
       await authAPI.resendVerification({ email: unverifiedEmail });
-      toast.success('Verification email sent! Please check your inbox.');
-    } catch (err) {
-      toast.error('Could not resend. Please try again.');
+      notify.success('Đã gửi lại email xác thực', 'Vui lòng kiểm tra hộp thư đến (hoặc mục Spam) của bạn.');
+    } catch {
+      notify.error('Không thể gửi lại email', 'Vui lòng thử lại sau ít phút.');
     } finally {
       setResending(false);
     }
@@ -140,15 +142,24 @@ export default function LoginPage() {
             const res = await authAPI.loginFacebook({ token: response.authResponse.accessToken });
             if (res.user) {
               login(res.user, res.tokens);
-              toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
+              notify.authSuccess(res.user, 'Đăng nhập Facebook thành công!');
               performRedirect(res.user);
             }
           } else {
-            toast.error('Facebook login was cancelled.');
+            notify.warning('Đã hủy đăng nhập Facebook', 'Bạn đã đóng cửa sổ xác thực Facebook.');
           }
         }, { scope: 'email,public_profile' });
       } else {
-        const travelerEmail = prompt('Enter your Facebook email for quick login:', 'traveler@gmail.com');
+        const travelerEmail = await dialog.prompt({
+          title: 'Đăng nhập nhanh qua Facebook',
+          message: 'Nhập địa chỉ email tài khoản Facebook của bạn để tiếp tục:',
+          label: 'Email Facebook',
+          inputType: 'email',
+          defaultValue: 'traveler@gmail.com',
+          placeholder: 'example@gmail.com',
+          confirmText: 'Tiếp tục đăng nhập',
+          variant: 'primary',
+        });
         if (!travelerEmail) { setSocialLoading(null); return; }
         const res = await authAPI.loginFacebook({
           email: travelerEmail.trim(),
@@ -157,13 +168,13 @@ export default function LoginPage() {
         });
         if (res.user) {
           login(res.user, res.tokens);
-          toast.success(`${t('auth.login_success')} ${t('nav.greeting')}, ${res.user.username}!`);
+          notify.authSuccess(res.user, 'Đăng nhập Facebook thành công!');
           performRedirect(res.user);
         }
       }
     } catch (err) {
       console.error('Facebook login error:', err);
-      toast.error('Facebook login failed. Please try again.');
+      notify.error('Đăng nhập Facebook thất bại', 'Vui lòng kiểm tra lại kết nối và thử lại.');
     } finally {
       setSocialLoading(null);
     }

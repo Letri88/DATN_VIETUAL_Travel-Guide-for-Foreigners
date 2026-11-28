@@ -23,8 +23,11 @@ import {
   adminRejectWithdrawal 
 } from '../api/wallet';
 import BookingBillModal from './BookingBillModal';
+import { useDialog } from '../context/DialogContext';
+import notify from '../utils/notify';
 
 export default function AdminBookingEscrowManagement() {
+  const dialog = useDialog();
   const [bookings, setBookings] = useState([]);
   const [counts, setCounts] = useState({ all: 0, pending: 0, awaiting_payment: 0, confirmed: 0, cancelled: 0, refunded: 0 });
   const [providersList, setProvidersList] = useState([]);
@@ -121,17 +124,24 @@ export default function AdminBookingEscrowManagement() {
   };
 
   const handleConfirmPayment = async (booking) => {
-    if (!window.confirm(`Xác nhận đã nhận đủ số tiền ${Number(booking.total_amount).toLocaleString('vi-VN')} ₫ vào tài khoản ngân hàng của Sàn cho đơn #${booking.id}?`)) {
+    const confirmed = await dialog.confirm({
+      title: 'Xác nhận tiền đã về tài khoản Sàn',
+      message: `Xác nhận đã nhận đủ số tiền ${Number(booking.total_amount).toLocaleString('vi-VN')} ₫ vào tài khoản ngân hàng của Sàn cho đơn #${booking.id}?`,
+      confirmText: 'Xác nhận đã nhận tiền',
+      cancelText: 'Kiểm tra lại',
+      variant: 'success',
+    });
+    if (!confirmed) {
       return;
     }
 
     try {
       setConfirmingId(booking.id);
       const res = await confirmBookingPayment(booking.id);
-      toast.success(res.message || `Đã xác nhận thanh toán thành công cho đơn #${booking.id}!`);
+      notify.success('Xác nhận thanh toán thành công', res.message || `Đơn đặt chỗ #${booking.id} đã được chuyển sang Đã xác nhận.`);
       await fetchBookings(page);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Xác nhận thanh toán thất bại.');
+      notify.error('Xác nhận thanh toán thất bại', err.response?.data?.message || 'Vui lòng thử lại.');
     } finally {
       setConfirmingId(null);
     }
@@ -184,44 +194,73 @@ export default function AdminBookingEscrowManagement() {
   };
 
   const handleRejectDeposit = async (id) => {
-    const reason = window.prompt('Nhập lý do từ chối nạp tiền:', 'Không nhận được tiền chuyển khoản tương ứng trên sao kê ngân hàng.');
+    const reason = await dialog.prompt({
+      title: 'Từ chối yêu cầu nạp tiền',
+      message: 'Nhập lý do từ chối để thông báo rõ ràng cho khách hàng:',
+      label: 'Lý do từ chối nạp tiền',
+      defaultValue: 'Không nhận được tiền chuyển khoản tương ứng trên sao kê ngân hàng.',
+      placeholder: 'Nhập lý do cụ thể...',
+      confirmText: 'Xác nhận từ chối',
+      variant: 'danger',
+      multiline: true,
+      minLength: 5,
+    });
     if (!reason) return;
     try {
       setActionLoading(true);
       const res = await adminRejectDeposit(id, { reason });
-      toast.success(res.message || 'Đã từ chối lệnh nạp tiền.');
+      notify.success('Đã từ chối lệnh nạp tiền', res.message || 'Yêu cầu nạp tiền đã bị từ chối.');
       fetchDeposits();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Từ chối thất bại.');
+      notify.error('Từ chối thất bại', err.response?.data?.message || 'Vui lòng thử lại.');
     } finally {
       setActionLoading(false);
     }
   };
 
   const handleCompleteWithdrawal = async (id) => {
-    const admin_note = window.prompt('Nhập mã giao dịch chuyển khoản ngân hàng:', 'Mã FT MB Bank...');
+    const admin_note = await dialog.prompt({
+      title: 'Xác nhận chuyển khoản rút tiền',
+      message: 'Nhập mã giao dịch ngân hàng (FT/UNC) để lưu đối soát kế toán:',
+      label: 'Mã giao dịch chuyển khoản',
+      defaultValue: 'Mã FT MB Bank...',
+      placeholder: 'VD: FT26330981234',
+      confirmText: 'Hoàn tất giải ngân',
+      variant: 'success',
+    });
+    if (admin_note === null) return;
     try {
       setActionLoading(true);
       const res = await adminCompleteWithdrawal(id, { admin_note });
-      toast.success(res.message || 'Đã xác nhận chuyển khoản cho Provider thành công!');
+      notify.success('Xác nhận chuyển khoản thành công', res.message || 'Đã hoàn tất lệnh rút tiền cho đối tác.');
       fetchWithdrawals();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Xác nhận thất bại.');
+      notify.error('Xác nhận thất bại', err.response?.data?.message || 'Vui lòng thử lại.');
     } finally {
       setActionLoading(false);
     }
   };
 
   const handleRejectWithdrawal = async (id) => {
-    const reason = window.prompt('Nhập lý do từ chối rút tiền (tiền sẽ hoàn lại vào ví Provider):', 'Thông tin số tài khoản không chính xác.');
+    const reason = await dialog.prompt({
+      title: 'Từ chối lệnh rút tiền đối tác',
+      message: 'Số tiền sẽ được hoàn lại nguyên vẹn vào Ví của đối tác. Vui lòng nhập lý do:',
+      label: 'Lý do từ chối rút tiền',
+      defaultValue: 'Thông tin số tài khoản không chính xác.',
+      placeholder: 'Nhập lý do từ chối...',
+      confirmText: 'Từ chối & Hoàn ví',
+      variant: 'danger',
+      multiline: true,
+      minLength: 5,
+    });
     if (!reason) return;
     try {
       setActionLoading(true);
       const res = await adminRejectWithdrawal(id, { reason });
-      toast.success(res.message || 'Đã từ chối và hoàn tiền về Ví của Provider.');
+      notify.success('Đã từ chối và hoàn ví', res.message || 'Số tiền đã được hoàn lại về Ví của đối tác.');
       fetchWithdrawals();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Từ chối thất bại.');
+      notify.error('Từ chối thất bại', err.response?.data?.message || 'Vui lòng thử lại.');
     } finally {
       setActionLoading(false);
     }

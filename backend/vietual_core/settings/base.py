@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'corsheaders',
     'drf_spectacular',
+    'django_celery_beat',
 
         # Django Allauth & OAuth Providers
     'allauth',
@@ -276,3 +277,36 @@ PLATFORM_DEFAULT_COMMISSION_RATE = float(os.getenv('PLATFORM_DEFAULT_COMMISSION_
 # Cổng thanh toán quốc tế Stripe Gateway
 STRIPE_PUBLIC_KEY = os.getenv('STRIPE_PUBLIC_KEY', '')
 STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY', '')
+
+# =========================================================================
+# Cấu hình Celery & Celery Beat (Chức năng #14: Lịch nhắc nhở tự động)
+# =========================================================================
+from celery.schedules import crontab
+
+CELERY_BROKER_URL = os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1')
+CELERY_RESULT_BACKEND = os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1')
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+
+CELERY_BEAT_SCHEDULE = {
+    'send-tour-departure-reminders-daily': {
+        'task': 'apps.interactions.tasks.send_tour_departure_reminders',
+        'schedule': crontab(hour=7, minute=30),
+    },
+    'send-visa-expiry-reminders-daily': {
+        'task': 'apps.interactions.tasks.send_visa_expiry_reminders',
+        'schedule': crontab(hour=8, minute=0),
+    },
+    'send-lease-expiry-reminders-daily': {
+        'task': 'apps.interactions.tasks.send_lease_expiry_reminders',
+        'schedule': crontab(hour=8, minute=30),
+    },
+    'periodic-reminder-sweep-every-6h': {
+        'task': 'apps.interactions.tasks.dispatch_all_scheduled_reminders',
+        'schedule': crontab(minute=0, hour='*/6'),
+    },
+}
+

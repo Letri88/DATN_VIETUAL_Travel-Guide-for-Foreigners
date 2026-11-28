@@ -2,9 +2,9 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, XCircle, Loader2, ArrowRight } from 'lucide-react';
-import { toast } from 'sonner';
 import { authAPI } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
+import notify from '../utils/notify';
 
 export default function VerifyEmailPage() {
   const { t } = useTranslation();
@@ -20,7 +20,7 @@ export default function VerifyEmailPage() {
     if (!token) {
       setStatus('error');
       setErrorMessage('No verification token found. Please use the link from your email.');
-      toast.error('No verification token found.');
+      notify.error('Thiếu mã xác thực', 'Vui lòng sử dụng đúng đường dẫn xác thực được gửi trong email.');
       return;
     }
 
@@ -31,13 +31,15 @@ export default function VerifyEmailPage() {
       try {
         const response = await authAPI.verifyEmail({ token });
         setStatus('success');
-        toast.success(t('auth.verify_success'));
 
+        const verifiedUser = response.data?.user || response.user;
         if (response.data?.tokens && response.data?.user) {
           login(response.data.user, response.data.tokens);
         } else if (response.user && response.tokens) {
           login(response.user, response.tokens);
         }
+
+        notify.authSuccess(verifiedUser, t('auth.verify_success', 'Kích hoạt tài khoản thành công!'));
 
         setTimeout(() => {
           navigate('/', { replace: true });
@@ -48,7 +50,7 @@ export default function VerifyEmailPage() {
           || err.response?.data?.detail
           || 'Verification token is invalid or has expired.';
         setErrorMessage(msg);
-        toast.error(msg);
+        notify.error('Xác thực email thất bại', msg);
       }
     };
 

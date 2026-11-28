@@ -674,6 +674,14 @@ class ForeignerProfileDetailView(APIView):
 
         serializer.save()
 
+        # Tự động kiểm tra và tạo nhắc nhở hạn Visa ngay nếu hạn Visa nằm trong ngưỡng 30 ngày (Chức năng #14)
+        if 'visa_expiry_date' in request.data:
+            try:
+                from apps.interactions.tasks import send_visa_expiry_reminders
+                send_visa_expiry_reminders(user_id=request.user.id)
+            except Exception:
+                pass
+
         # Đọc lại hồ sơ đã lưu bằng serializer READ (không có extra_kwargs write-only)
         read_serializer = ForeignerProfileSerializer(profile)
         return Response({

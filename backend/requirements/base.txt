@@ -27,3 +27,8 @@ requests>=2.31.0
 google-auth>=2.29.0
 
 django-allauth>=65.0.0
+
+# Background Tasks & Scheduled Reminders (Chức năng #14)
+celery>=5.4.0
+redis>=5.0.0
+django-celery-beat>=2.7.0

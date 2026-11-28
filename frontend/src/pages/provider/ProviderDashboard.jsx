@@ -9,6 +9,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
+import { useDialog } from '../../context/DialogContext';
+import notify from '../../utils/notify';
+import NotificationBell from '../../components/NotificationBell';
 import TourRouteMap from '../../components/TourRouteMap';
 import LocationPickerInput from '../../components/LocationPickerInput';
 import ServicePreviewModal from '../../components/ServicePreviewModal';
@@ -78,6 +81,7 @@ export default function ProviderDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const dialog = useDialog();
   const [profile, setProfile] = useState(null);
   const [services, setServices] = useState([]);
   const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
@@ -87,7 +91,7 @@ export default function ProviderDashboard() {
   const handleLogout = async () => {
     try {
       await logout();
-      toast.success('Đã đăng xuất khỏi Cổng đối tác.');
+      notify.logout('Đã đăng xuất khỏi Cổng đối tác Vietual.');
       navigate('/login');
     } catch {
       navigate('/login');
@@ -472,34 +476,46 @@ export default function ProviderDashboard() {
     setIsModalOpen(true);
   };
 
-  // Xóa dịch vụ (hỗ trợ phát hiện ProtectedError khi có booking và chuyển sang Tạm ẩn)
+  // Xóa dịch vụ (hỗ trợ phát hiện ProtectedError khi có booking và chuyển sang Tạm ẩn bằng Custom Dialog)
   const handleDeleteService = async (serviceId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa dịch vụ này không?')) return;
+    const confirmed = await dialog.confirm({
+      title: 'Xác nhận xóa dịch vụ',
+      message: 'Bạn có chắc chắn muốn xóa dịch vụ này khỏi danh sách không? Thao tác xóa vĩnh viễn không thể hoàn tác.',
+      confirmText: 'Xóa dịch vụ',
+      cancelText: 'Giữ lại',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
     try {
       const res = await deleteProviderService(serviceId);
       if (res?.soft_deleted) {
-        toast.info(res.message || 'Đã chuyển dịch vụ sang trạng thái Tạm ẩn.');
+        notify.info('Đã chuyển sang Tạm ẩn', res.message || 'Dịch vụ đã được ẩn khỏi Sàn khách du lịch.');
       } else {
-        toast.success(res?.message || 'Đã xóa dịch vụ thành công!');
+        notify.success('Đã xóa dịch vụ', res?.message || 'Dịch vụ đã được xóa hoàn toàn khỏi hệ thống.');
       }
       fetchData();
     } catch (err) {
       const errData = err.response?.data;
       if (errData?.has_bookings) {
-        const confirmHide = window.confirm(
-          `${errData.error}\n\n${errData.detail}\n\nBạn có muốn chuyển ngay dịch vụ này sang trạng thái "Tạm ẩn" (Ngừng nhận khách) không?`
-        );
+        const confirmHide = await dialog.confirm({
+          title: 'Dịch vụ đã phát sinh đơn đặt chỗ',
+          message: `${errData.error}\n\n${errData.detail}\n\nBạn có muốn chuyển ngay dịch vụ này sang trạng thái "Tạm ẩn" (Ngừng nhận khách) không?`,
+          confirmText: 'Chuyển sang Tạm ẩn',
+          cancelText: 'Đóng',
+          variant: 'warning',
+        });
         if (confirmHide) {
           try {
             const softRes = await deleteProviderService(serviceId, { soft_delete: true });
-            toast.success(softRes?.message || 'Đã chuyển dịch vụ sang trạng thái Tạm ẩn thành công!');
+            notify.success('Đã chuyển sang Tạm ẩn', softRes?.message || 'Dịch vụ đã ngừng hiển thị nhận khách trên Sàn.');
             fetchData();
           } catch (softErr) {
-            toast.error(extractErrorMessage(softErr));
+            notify.error('Không thể cập nhật trạng thái', extractErrorMessage(softErr));
           }
         }
       } else {
-        toast.error(extractErrorMessage(err));
+        notify.error('Không thể xóa dịch vụ', extractErrorMessage(err));
       }
     }
   };
@@ -894,6 +910,8 @@ export default function ProviderDashboard() {
               </span>
             )}
           </div>
+
+          <NotificationBell dark />
 
           <a 
             href="/services" 

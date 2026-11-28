@@ -338,11 +338,13 @@ class NotificationType(models.TextChoices):
     TOUR_REMINDER = 'tour_reminder', 'Nhắc nhở lịch khởi hành Tour'
     VISA_REMINDER = 'visa_reminder', 'Nhắc nhở gia hạn Visa'
     LEASE_REMINDER = 'lease_reminder', 'Nhắc nhở hợp đồng thuê nhà'
+    BOOKING_UPDATE = 'booking_update', 'Cập nhật đặt chỗ & Giao dịch'
+    SYSTEM_ALERT = 'system_alert', 'Thông báo hệ thống'
 
 
 class Notification(models.Model):
     """
-    Thông báo đẩy và lịch nhắc nhở dành cho người dùng.
+    Thông báo đẩy và lịch nhắc nhở dành cho người dùng (Chức năng #14).
     """
     user = models.ForeignKey(
         User,
@@ -355,7 +357,26 @@ class Notification(models.Model):
         choices=NotificationType.choices,
         verbose_name="Loại thông báo"
     )
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name="Tiêu đề thông báo"
+    )
     content = models.TextField(verbose_name="Nội dung thông báo")
+    action_url = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name="Đường dẫn điều hướng"
+    )
+    dedup_key = models.CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="Khóa định danh chống gửi trùng"
+    )
     is_read = models.BooleanField(default=False, verbose_name="Đã đọc")
     scheduled_at = models.DateTimeField(verbose_name="Thời gian lên lịch gửi")
     sent_at = models.DateTimeField(blank=True, null=True, verbose_name="Thời gian đã gửi thực tế")

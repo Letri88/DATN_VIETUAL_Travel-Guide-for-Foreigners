@@ -8,6 +8,7 @@ import {
   Sparkles, Check, ArrowRight
 } from 'lucide-react';
 import { toast } from 'sonner';
+import notify from '../utils/notify';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
 import { createBooking, getBookingPaymentQR, createContactRequest } from '../api/bookings';
 import BookingPaymentModal from '../components/BookingPaymentModal';
@@ -93,7 +94,10 @@ export default function ServiceDetailPage() {
           const fallback = CATEGORY_FALLBACKS[data.service_type] || CATEGORY_FALLBACKS.default;
           setActiveImage(getMediaUrl(data.primary_image, fallback));
           if (data.service_type === 'tour' && data.departures && data.departures.length > 0) {
-            setSelectedDeparture(data.departures[0]);
+            const firstAvailable = data.departures.find((d) => Number(d.seats_available) > 0) || data.departures[0];
+            setSelectedDeparture(firstAvailable);
+          } else {
+            setSelectedDeparture(null);
           }
         }
       } catch (err) {
@@ -151,23 +155,52 @@ export default function ServiceDetailPage() {
   const TypeIcon = typeConf.icon;
   const fallbackImg = CATEGORY_FALLBACKS[service.service_type] || CATEGORY_FALLBACKS.default;
 
+  const hasUpcomingDepartures =
+    service.service_type === 'tour' &&
+    Array.isArray(service.departures) &&
+    service.departures.length > 0;
+  const hasAvailableTourSeats =
+    hasUpcomingDepartures &&
+    service.departures.some((d) => Number(d.seats_available) > 0);
+  const isSelectedDepSoldOut =
+    Boolean(selectedDeparture) && Number(selectedDeparture.seats_available) <= 0;
+  const isTourBookDisabled =
+    bookingSubmitting || !hasUpcomingDepartures || !hasAvailableTourSeats || isSelectedDepSoldOut;
+
   const handleBookTour = async () => {
+    if (!hasUpcomingDepartures) {
+      notify.warning(
+        'Tour đã qua lịch khởi hành',
+        'Hiện tại các chuyến khởi hành của tour này đã qua hạn hoặc chưa mở lịch mới. Bạn có thể gửi yêu cầu ngày đi riêng cho đối tác.'
+      );
+      return;
+    }
+    if (!hasAvailableTourSeats) {
+      notify.warning(
+        'Tour hiện đã kín chỗ',
+        'Tất cả các ngày khởi hành sắp tới đều đã hết chỗ trống. Vui lòng liên hệ đối tác để hỏi thêm lịch tăng cường.'
+      );
+      return;
+    }
     if (!isAuthenticated) {
-      toast.info('Vui lòng đăng nhập để tiến hành đặt tour.');
+      notify.info('Vui lòng đăng nhập', 'Bạn cần đăng nhập tài khoản để tiến hành đặt giữ chỗ tour.');
       navigate('/login', { state: { from: `/services/${id}` } });
       return;
     }
     if (!selectedDeparture) {
-      toast.warning('Vui lòng chọn ngày khởi hành chuyến tour.');
+      notify.warning('Chưa chọn ngày khởi hành', 'Vui lòng chọn một ngày khởi hành trong mục Lịch khởi hành.');
       return;
     }
     const totalSeats = adultQuantity + childQuantity;
     if (totalSeats < 1) {
-      toast.warning('Tổng số lượng vé đặt (người lớn + trẻ em) phải từ 1 trở lên.');
+      notify.warning('Chưa chọn số lượng vé', 'Tổng số lượng vé đặt (người lớn + trẻ em) phải từ 1 trở lên.');
       return;
     }
     if (selectedDeparture.seats_available < totalSeats) {
-      toast.error(`Rất tiếc, chuyến này chỉ còn lại ${selectedDeparture.seats_available} chỗ trống (bạn chọn ${adultQuantity} vé người lớn, ${childQuantity} vé trẻ em).`);
+      notify.error(
+        'Không đủ số chỗ trống',
+        `Chuyến ngày ${new Date(selectedDeparture.departure_date).toLocaleDateString('vi-VN')} chỉ còn ${selectedDeparture.seats_available} chỗ (bạn đang chọn ${totalSeats} vé).`
+      );
       return;
     }
 
@@ -565,9 +598,18 @@ export default function ServiceDetailPage() {
                     })}
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: '14px', color: '#64748b' }}>
-                    Hiện tại chưa có lịch khởi hành cố định. Vui lòng bấm liên hệ để yêu cầu ngày đi riêng.
-                  </p>
+                  <div style={{
+                    padding: '14px 16px',
+                    backgroundColor: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: '10px',
+                    color: '#92400e',
+                    fontSize: '13.5px',
+                    lineHeight: 1.55,
+                    fontWeight: '600'
+                  }}>
+                    ⚠️ Các đợt khởi hành định kỳ của tour này đã qua ngày hoặc đối tác đang cập nhật lịch mới. Bạn có thể bấm <strong>"Yêu cầu ngày đi riêng"</strong> ở khung bên phải để đặt lịch khởi hành theo nhu cầu.
+                  </div>
                 )}
 
                 {/* CHÍNH SÁCH HỦY TOUR & HOÀN TIỀN MINH BẠCH */}
@@ -1333,31 +1375,79 @@ export default function ServiceDetailPage() {
                     </strong>
                   </div>
 
+                  {/* TRẠNG THÁI CHUYẾN KHỞI HÀNH ĐANG CHỌN HOẶC CẢNH BÁO QUÁ HẠN */}
+                  {hasUpcomingDepartures ? (
+                    <div style={{
+                      padding: '10px 12px',
+                      backgroundColor: isSelectedDepSoldOut ? '#fef2f2' : '#ecfdf5',
+                      border: `1px solid ${isSelectedDepSoldOut ? '#fecaca' : '#a7f3d0'}`,
+                      borderRadius: '8px',
+                      marginBottom: '12px',
+                      fontSize: '12.8px',
+                      color: isSelectedDepSoldOut ? '#b91c1c' : '#065f46',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontWeight: '700'
+                    }}>
+                      <span>
+                        🗓 Khởi hành: {selectedDeparture ? new Date(selectedDeparture.departure_date).toLocaleDateString('vi-VN') : 'Chưa chọn'}
+                      </span>
+                      <span>
+                        {selectedDeparture
+                          ? (selectedDeparture.seats_available > 0 ? `Còn ${selectedDeparture.seats_available} chỗ` : 'Đã hết chỗ')
+                          : ''}
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{
+                      padding: '11px 13px',
+                      backgroundColor: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      borderRadius: '8px',
+                      marginBottom: '12px',
+                      fontSize: '12.5px',
+                      color: '#b45309',
+                      lineHeight: 1.5,
+                      fontWeight: '700'
+                    }}>
+                      ⏳ Tour này đã qua các đợt khởi hành cũ và hiện chưa mở lịch mới. Tạm ngưng đặt vé trực tuyến.
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     onClick={handleBookTour}
-                    disabled={bookingSubmitting}
+                    disabled={isTourBookDisabled}
                     style={{
                       width: '100%',
                       padding: '14px',
-                      backgroundColor: bookingSubmitting ? '#94a3b8' : '#0284c7',
+                      backgroundColor: isTourBookDisabled ? '#94a3b8' : '#0284c7',
                       color: '#ffffff',
                       border: 'none',
                       borderRadius: '10px',
-                      fontSize: '15px',
+                      fontSize: '14.5px',
                       fontWeight: '800',
-                      cursor: bookingSubmitting ? 'not-allowed' : 'pointer',
+                      cursor: isTourBookDisabled ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '8px',
-                      boxShadow: '0 4px 14px rgba(2, 132, 199, 0.35)',
+                      boxShadow: isTourBookDisabled ? 'none' : '0 4px 14px rgba(2, 132, 199, 0.35)',
                       transition: 'all 0.15s ease'
                     }}
                   >
                     {bookingSubmitting ? (
                       <>
                         <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} /> Đang xử lý giữ chỗ...
+                      </>
+                    ) : !hasUpcomingDepartures ? (
+                      <>
+                        <Clock size={18} /> Đã qua lịch khởi hành / Chưa có lịch mới
+                      </>
+                    ) : !hasAvailableTourSeats || isSelectedDepSoldOut ? (
+                      <>
+                        <AlertCircle size={18} /> Đã hết chỗ trống
                       </>
                     ) : (
                       <>
@@ -1374,9 +1464,9 @@ export default function ServiceDetailPage() {
                       width: '100%',
                       marginTop: '10px',
                       padding: '12px',
-                      backgroundColor: '#ffffff',
-                      color: '#0f172a',
-                      border: '1.5px solid #cbd5e1',
+                      backgroundColor: !hasUpcomingDepartures ? '#f0f9ff' : '#ffffff',
+                      color: !hasUpcomingDepartures ? '#0369a1' : '#0f172a',
+                      border: !hasUpcomingDepartures ? '1.5px solid #0284c7' : '1.5px solid #cbd5e1',
                       borderRadius: '10px',
                       fontSize: '13.5px',
                       fontWeight: '700',
