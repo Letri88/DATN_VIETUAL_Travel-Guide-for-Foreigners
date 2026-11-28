@@ -29,15 +29,17 @@ from apps.interactions.views import (
     ProviderContactRequestDetailView,
     CandidateCVUploadView,
     NotificationListView,
-    NotificationMarkReadView
+    NotificationMarkReadView,
+    NotificationCheckRemindersView
 )
 
 app_name = 'interactions'
 
 urlpatterns = [
-    # APIs Chuông thông báo (Notification Bell)
+    # APIs Chuông thông báo & Lịch nhắc nhở tự động (Chức năng #14)
     path('notifications/', NotificationListView.as_view(), name='notification_list'),
     path('notifications/mark-read/', NotificationMarkReadView.as_view(), name='notification_mark_read'),
+    path('notifications/check-reminders/', NotificationCheckRemindersView.as_view(), name='notification_check_reminders'),
 
     # APIs Yêu cầu Liên hệ & Tư vấn / Hẹn xem nhà / Tuyển dụng (Chức năng #10 & Việc làm)
     path('contact-requests/upload-cv/', CandidateCVUploadView.as_view(), name='candidate_cv_upload'),

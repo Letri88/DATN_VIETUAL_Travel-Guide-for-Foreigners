@@ -56,6 +56,52 @@ services:
     ports:
       - "8000:8000"
 
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vietual_celery_worker
+    restart: unless-stopped
+    command: celery -A vietual_core worker -l info
+    environment:
+      DJANGO_SETTINGS_MODULE: vietual_core.settings.production
+      SECRET_KEY: ${SECRET_KEY:-vietual-super-secret-key-change-in-production}
+      DEBUG: "False"
+      DB_NAME: ${DB_NAME:-vietual_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_URL: redis://redis:6379/1
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vietual_celery_beat
+    restart: unless-stopped
+    command: celery -A vietual_core beat -l info
+    environment:
+      DJANGO_SETTINGS_MODULE: vietual_core.settings.production
+      SECRET_KEY: ${SECRET_KEY:-vietual-super-secret-key-change-in-production}
+      DEBUG: "False"
+      DB_NAME: ${DB_NAME:-vietual_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_URL: redis://redis:6379/1
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   frontend:
     build:
       context: ./frontend
