@@ -538,7 +538,7 @@ export default function AdminBookingEscrowManagement() {
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Hoa hồng sàn thu (10%)
+              Hoa hồng Sàn thu về
             </span>
             <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#f3e8ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Wallet size={18} />
@@ -815,7 +815,7 @@ export default function AdminBookingEscrowManagement() {
                           {formatVND(booking.total_amount)}
                         </div>
                         <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '2px' }}>
-                          <span>Sàn 10%: <strong style={{ color: '#7c3aed' }}>{formatVND(booking.commission_amount)}</strong></span>
+                          <span>Phí Sàn: <strong style={{ color: '#7c3aed' }}>{formatVND(booking.commission_amount)}</strong></span>
                           <span style={{ marginLeft: '6px' }}>Đối tác: <strong style={{ color: '#059669' }}>{formatVND(booking.provider_payout_amount)}</strong></span>
                         </div>
                       </td>
@@ -1415,7 +1415,7 @@ export default function AdminBookingEscrowManagement() {
             </div>
 
             <p style={{ fontSize: '0.88rem', color: '#475569', margin: '0 0 16px' }}>
-              Bạn đang thực hiện lệnh giải ngân tiền tour (đã trừ 10% hoa hồng sàn) cho Nhà cung cấp dịch vụ:
+              Bạn đang thực hiện lệnh giải ngân doanh thu (đã khấu trừ hoa hồng Sàn theo cấu hình) cho Nhà cung cấp dịch vụ:
             </p>
 
             <div style={{
