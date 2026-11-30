@@ -18,6 +18,13 @@ from .views import (
     AdminChatbotReviewBulkResolveView,
     AdminChatbotReviewCreateFAQView
 )
+from .analytics_views import (
+    AdminCustomerUsageAnalyticsView,
+    AdminProviderRevenueAnalyticsView,
+    AdminCustomerOverviewAnalyticsView,
+    AdminPlatformRevenueAnalyticsView,
+    AdminCommissionConfigListCreateView,
+)
 
 app_name = 'admin_panel'
 
@@ -46,4 +53,11 @@ urlpatterns = [
     path('chatbot-reviews/<int:pk>/context/', AdminChatbotReviewContextView.as_view(), name='chatbot-review-context'),
     path('chatbot-reviews/<int:pk>/resolve/', AdminChatbotReviewResolveView.as_view(), name='chatbot-review-resolve'),
     path('chatbot-reviews/<int:pk>/create-faq/', AdminChatbotReviewCreateFAQView.as_view(), name='chatbot-review-create-faq'),
+
+    # 5. Hệ thống Báo cáo & Thống kê Doanh nghiệp (Chức năng #29, #30, #31, #32)
+    path('analytics/customer-usage/', AdminCustomerUsageAnalyticsView.as_view(), name='analytics-customer-usage'),
+    path('analytics/provider-revenue/', AdminProviderRevenueAnalyticsView.as_view(), name='analytics-provider-revenue'),
+    path('analytics/customer-overview/', AdminCustomerOverviewAnalyticsView.as_view(), name='analytics-customer-overview'),
+    path('analytics/platform-revenue/', AdminPlatformRevenueAnalyticsView.as_view(), name='analytics-platform-revenue'),
+    path('analytics/commission-configs/', AdminCommissionConfigListCreateView.as_view(), name='analytics-commission-configs'),
 ]
