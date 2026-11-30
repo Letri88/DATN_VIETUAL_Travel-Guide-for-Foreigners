@@ -13,13 +13,14 @@ import AdminFAQManagement from '../../components/AdminFAQManagement';
 import AdminCategoryRegionManagement from '../../components/AdminCategoryRegionManagement';
 import AdminChatbotReviewManagement from '../../components/AdminChatbotReviewManagement';
 import AdminBookingEscrowManagement from '../../components/AdminBookingEscrowManagement';
+import AdminAnalyticsDashboard from '../../components/AdminAnalyticsDashboard';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox
 } from 'lucide-react';
 import { toast } from 'sonner';
 import NotificationBell from '../../components/NotificationBell';
@@ -37,8 +38,9 @@ export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  // Navigation Tab: 'verifications' (Hồ sơ Provider) hoặc 'moderation' (Kiểm duyệt Dịch vụ)
-  const [activeTab, setActiveTab] = useState('moderation');
+  // Navigation Tab: mặc định mở Trung tâm Thống kê & Doanh thu BI ('analytics')
+  const [activeTab, setActiveTab] = useState('analytics');
+  const [sidebarSearch, setSidebarSearch] = useState('');
 
   // ==========================================
   // TAB 1: XÁC MINH & QUẢN LÝ HỒ SƠ PROVIDER (STATE)
@@ -97,6 +99,14 @@ export default function AdminDashboard() {
   useEffect(() => {
     fetchReviewStats();
   }, [activeTab]);
+
+  // Tải số lượng chờ duyệt ban đầu để hiển thị badge trên Sidebar & thẻ tác vụ Dashboard
+  useEffect(() => {
+    if (user && (user.role === 'admin' || user.role === 'superadmin')) {
+      fetchServices(1);
+      fetchVerifications();
+    }
+  }, [user]);
 
   // Auth Guard
   useEffect(() => {
@@ -323,222 +333,465 @@ export default function AdminDashboard() {
     return Number(val).toLocaleString('vi-VN') + ' ₫' + unit;
   };
 
+  const navItems = [
+    {
+      id: 'analytics',
+      label: 'Dashboard',
+      subLabel: 'Thống kê & Doanh thu',
+      icon: BarChart3,
+      badge: 0,
+    },
+    {
+      id: 'moderation',
+      label: 'Kiểm duyệt Dịch vụ',
+      subLabel: 'Tours & Tin đăng',
+      icon: FileText,
+      badge: serviceCounts.pending_review || 0,
+      badgeColor: '#ef4444',
+    },
+    {
+      id: 'verifications',
+      label: 'Xác minh Đối tác',
+      subLabel: 'Hồ sơ Nhà cung cấp',
+      icon: ShieldCheck,
+      badge: verifications.length || 0,
+      badgeColor: '#f59e0b',
+    },
+    {
+      id: 'bookings_escrow',
+      label: 'Đặt tour & Escrow',
+      subLabel: 'Đối soát & Giải ngân',
+      icon: CreditCard,
+      badge: 0,
+    },
+    {
+      id: 'faqs',
+      label: 'Quản lý FAQ RAG',
+      subLabel: 'Kho tri thức AI',
+      icon: Database,
+      badge: 0,
+    },
+    {
+      id: 'categories_regions',
+      label: 'Danh mục & Khu vực',
+      subLabel: 'Cấu hình danh mục',
+      icon: FolderTree,
+      badge: 0,
+    },
+    {
+      id: 'chatbot_reviews',
+      label: 'Rà soát Chatbot',
+      subLabel: 'Phản hồi Fallback AI',
+      icon: BotOff,
+      badge: botReviewUnresolvedCount || 0,
+      badgeColor: '#ef4444',
+    },
+  ];
+
+  const filteredNavItems = navItems.filter((item) => {
+    const q = sidebarSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.label.toLowerCase().includes(q) ||
+      item.subLabel.toLowerCase().includes(q)
+    );
+  });
+
+  const activeNavMeta = navItems.find((n) => n.id === activeTab) || navItems[0];
+  const adminDisplayName =
+    user?.full_name || user?.username || (user?.email ? user.email.split('@')[0] : 'Admin Vietual');
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f1f5f9', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      {/* TOP HEADER ADMIN */}
-      <header style={{ 
-        backgroundColor: '#0f172a', color: '#fff', padding: '0 24px', height: '64px', 
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        borderBottom: '1px solid #1e293b', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ 
-              width: '36px', height: '36px', borderRadius: '10px', 
-              background: 'linear-gradient(135deg, #e11d48, #be123c)', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800' 
-            }}>
-              V
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        backgroundColor: '#f5f7fb',
+        color: '#0f172a',
+        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      }}
+    >
+      {/* ========================================================================= */}
+      {/* LEFT WHITE SIDEBAR (CLEAN MODERN SAAS SHELL)                              */}
+      {/* ========================================================================= */}
+      <aside
+        style={{
+          width: '264px',
+          flexShrink: 0,
+          backgroundColor: '#ffffff',
+          borderRight: '1px solid #eef2f6',
+          borderTopRightRadius: '26px',
+          borderBottomRightRadius: '26px',
+          boxShadow: '6px 0 28px rgba(15, 23, 42, 0.035)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          padding: '24px 18px',
+          position: 'sticky',
+          top: 0,
+          height: '100vh',
+          overflowY: 'auto',
+          zIndex: 40,
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* ADMIN PROFILE HEADER */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '4px 6px 16px',
+              borderBottom: '1px solid #f1f5f9',
+            }}
+          >
+            <div
+              style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #2563eb, #38bdf8)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '1.05rem',
+                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
+                border: '2px solid #e0f2fe',
+                flexShrink: 0,
+              }}
+            >
+              {adminDisplayName.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <span style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.5px' }}>VIET<span style={{ color: '#e11d48' }}>UAL</span></span>
-              <span style={{ marginLeft: '8px', fontSize: '0.75rem', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#e11d48', fontWeight: 700, textTransform: 'uppercase' }}>
-                Admin Portal
-              </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: '0.94rem',
+                  color: '#0f172a',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={user?.email || adminDisplayName}
+              >
+                {adminDisplayName}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                  {user?.role === 'superadmin' ? 'Super Admin' : 'Admin Portal'}
+                </span>
+                <span
+                  style={{
+                    width: '6px',
+                    height: '6px',
+                    borderRadius: '50%',
+                    backgroundColor: '#22c55e',
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          {/* MAIN NAVIGATION TABS */}
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: '16px' }}>
-            <button
-              onClick={() => setActiveTab('moderation')}
+          {/* SEARCH PILL INPUT */}
+          <div style={{ position: 'relative', padding: '0 4px' }}>
+            <Search
+              size={15}
+              color="#94a3b8"
+              style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)' }}
+            />
+            <input
+              type="text"
+              value={sidebarSearch}
+              onChange={(e) => setSidebarSearch(e.target.value)}
+              placeholder="Tìm nhanh mục quản trị..."
               style={{
+                width: '100%',
+                padding: '9px 14px 9px 36px',
+                borderRadius: '999px',
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+                fontSize: '0.8rem',
+                color: '#334155',
+                outline: 'none',
+              }}
+            />
+          </div>
+
+          {/* VERTICAL NAVIGATION ITEMS */}
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {filteredNavItems.map((item) => {
+              const IconComp = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '11px 14px',
+                    borderRadius: '14px',
+                    border: 'none',
+                    backgroundColor: isActive ? '#f0f5ff' : 'transparent',
+                    color: isActive ? '#0f172a' : '#475569',
+                    fontSize: '0.88rem',
+                    fontWeight: isActive ? 800 : 600,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    boxShadow: isActive ? '0 8px 20px -6px rgba(37, 99, 235, 0.16)' : 'none',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <IconComp
+                      size={18}
+                      color={isActive ? '#2563eb' : '#64748b'}
+                      strokeWidth={isActive ? 2.3 : 1.9}
+                    />
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {item.label}
+                    </span>
+                  </span>
+
+                  {item.badge > 0 && (
+                    <span
+                      style={{
+                        backgroundColor: item.badgeColor || '#ef4444',
+                        color: '#ffffff',
+                        borderRadius: '999px',
+                        padding: '2px 7px',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* SIDEBAR BOTTOM BRAND & LOGOUT */}
+        <div
+          style={{
+            paddingTop: '16px',
+            borderTop: '1px solid #f1f5f9',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div
+            style={{
+              padding: '8px 12px',
+              borderRadius: '12px',
+              backgroundColor: '#f8fafc',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.75rem',
+              color: '#64748b',
+            }}
+          >
+            <span>
+              <strong style={{ color: '#0f172a' }}>VIET</strong>
+              <strong style={{ color: '#2563eb' }}>UAL</strong> Admin
+            </span>
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                color: '#2563eb',
+                textDecoration: 'none',
+                fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'moderation' ? '#2563eb' : 'transparent',
-                color: activeTab === 'moderation' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
+                gap: '3px',
               }}
             >
-              <FileText size={16} />
-              Kiểm duyệt Dịch vụ
+              Trang chủ <ExternalLink size={12} />
+            </a>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 14px',
+              backgroundColor: 'transparent',
+              color: '#475569',
+              border: '1px solid transparent',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '0.88rem',
+              fontWeight: 700,
+              textAlign: 'left',
+              transition: 'all 0.15s',
+            }}
+          >
+            <LogOut size={18} color="#ef4444" />
+            <span>Đăng xuất ({user?.role?.toUpperCase()})</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* ========================================================================= */}
+      {/* MAIN CONTENT SHELL                                                        */}
+      {/* ========================================================================= */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {/* CLEAN LIGHT TOP HEADER BAR */}
+        <header
+          style={{
+            padding: '22px 32px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '16px',
+          }}
+        >
+          <div>
+            <h1
+              style={{
+                margin: 0,
+                fontSize: '1.6rem',
+                fontWeight: 800,
+                color: '#0f172a',
+                letterSpacing: '-0.025em',
+              }}
+            >
+              {activeTab === 'analytics' ? 'Dashboard' : activeNavMeta.label}
+            </h1>
+            <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>
+              {user?.email || 'admin@vietual.vn'} • Hệ thống Quản trị &amp; Điều hành Vietual
+            </span>
+          </div>
+
+          {/* TOP-RIGHT ICON BAR (INBOX / ESCROW NOTES / NOTIFICATION BELL) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('moderation')}
+              title="Hàng đợi kiểm duyệt dịch vụ"
+              style={{
+                position: 'relative',
+                width: '40px',
+                height: '40px',
+                borderRadius: '12px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                color: '#334155',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+              }}
+            >
+              <Inbox size={18} />
               {serviceCounts.pending_review > 0 && (
-                <span style={{
-                  backgroundColor: '#ef4444',
-                  color: '#fff',
-                  borderRadius: '12px',
-                  padding: '2px 7px',
-                  fontSize: '11px',
-                  fontWeight: '800'
-                }}>
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-5px',
+                    right: '-5px',
+                    backgroundColor: '#ef4444',
+                    color: '#fff',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    padding: '1px 5px',
+                    borderRadius: '999px',
+                  }}
+                >
                   {serviceCounts.pending_review}
                 </span>
               )}
             </button>
 
             <button
-              onClick={() => setActiveTab('faqs')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'faqs' ? '#2563eb' : 'transparent',
-                color: activeTab === 'faqs' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
-              }}
-            >
-              <Database size={16} />
-              Quản lý FAQ cho RAG
-            </button>
-
-            <button
-              onClick={() => setActiveTab('categories_regions')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'categories_regions' ? '#2563eb' : 'transparent',
-                color: activeTab === 'categories_regions' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
-              }}
-            >
-              <FolderTree size={16} />
-              Danh mục & Khu vực
-            </button>
-
-            <button
-              onClick={() => setActiveTab('chatbot_reviews')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'chatbot_reviews' ? '#2563eb' : 'transparent',
-                color: activeTab === 'chatbot_reviews' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
-              }}
-            >
-              <BotOff size={16} />
-              Rà soát Chatbot
-              {botReviewUnresolvedCount > 0 && (
-                <span style={{
-                  backgroundColor: '#ef4444',
-                  color: '#fff',
-                  borderRadius: '12px',
-                  padding: '2px 7px',
-                  fontSize: '11px',
-                  fontWeight: '800'
-                }}>
-                  {botReviewUnresolvedCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('verifications')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'verifications' ? '#2563eb' : 'transparent',
-                color: activeTab === 'verifications' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s'
-              }}
-            >
-              <ShieldCheck size={16} />
-              Xác minh Nhà cung cấp
-              {verifications.length > 0 && (
-                <span style={{
-                  backgroundColor: '#f59e0b',
-                  color: '#fff',
-                  borderRadius: '12px',
-                  padding: '2px 7px',
-                  fontSize: '11px',
-                  fontWeight: '800'
-                }}>
-                  {verifications.length}
-                </span>
-              )}
-            </button>
-
-            <button
+              type="button"
               onClick={() => setActiveTab('bookings_escrow')}
+              title="Đối soát đặt chỗ & giải ngân Escrow"
               style={{
+                position: 'relative',
+                width: '40px',
+                height: '40px',
+                borderRadius: '12px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                color: '#2563eb',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeTab === 'bookings_escrow' ? '#2563eb' : 'transparent',
-                color: activeTab === 'bookings_escrow' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
+                justifyContent: 'center',
                 cursor: 'pointer',
-                transition: 'all 0.15s'
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
               }}
             >
-              <CreditCard size={16} />
-              Đặt tour & Escrow
+              <FileText size={18} />
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-8px',
+                  backgroundColor: '#1e293b',
+                  color: '#ffffff',
+                  fontSize: '9px',
+                  fontWeight: 700,
+                  padding: '1px 5px',
+                  borderRadius: '4px',
+                  letterSpacing: '0.2px',
+                }}
+              >
+                escrow
+              </span>
             </button>
-          </nav>
-        </div>
 
-        {/* ADMIN USER & LOGOUT */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#94a3b8' }}>
-            <span>Đăng nhập với tư cách:</span>
-            <strong style={{ color: '#f8fafc' }}>{user?.email || 'admin@vietual.vn'}</strong>
-            <span style={{ padding: '2px 8px', borderRadius: '9999px', backgroundColor: '#0369a1', color: '#e0f2fe', fontSize: '0.75rem', fontWeight: 600 }}>
-              {user?.role?.toUpperCase()}
-            </span>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '12px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+              }}
+            >
+              <NotificationBell />
+            </div>
           </div>
+        </header>
 
-          <NotificationBell dark />
-
-          <button 
-            onClick={handleLogout}
-            style={{ 
-              display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', 
-              backgroundColor: '#1e293b', color: '#f1f5f9', border: '1px solid #334155', 
-              borderRadius: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 500,
-              transition: 'background 0.2s'
+      {/* ========================================================================= */}
+      {/* NỘI DUNG TAB 0: TRUNG TÂM THỐNG KÊ & DOANH THU BI                         */}
+      {/* ========================================================================= */}
+      {activeTab === 'analytics' && (
+        <div style={{ flex: 1, padding: '10px 32px 32px' }}>
+          <AdminAnalyticsDashboard
+            onNavigateTab={setActiveTab}
+            operationalHighlights={{
+              pendingServices: serviceCounts.pending_review || 0,
+              totalProvidersQueue: verifications.length || 0,
+              unresolvedBotCount: botReviewUnresolvedCount || 0,
             }}
-          >
-            <LogOut size={16} /> Đăng xuất
-          </button>
+          />
         </div>
-      </header>
+      )}
 
       {/* ========================================================================= */}
       {/* NỘI DUNG TAB 2: KIỂM DUYỆT NỘI DUNG DỊCH VỤ (CHỨC NĂNG #23) */}
@@ -1443,8 +1696,9 @@ export default function AdminDashboard() {
           <AdminBookingEscrowManagement />
         </div>
       )}
+      </div>
 
-      {/* MODAL THẨM ĐỊNH CHI TIẾT DỊCH VỤ (CHỨC NĂNG #23) */}
+      {/* MODAL THẨM ĐỊNH CHI TIẾT DỊCH VỤ */}
       <AdminServiceReviewModal
         isOpen={isReviewModalOpen}
         onClose={() => setIsReviewModalOpen(false)}

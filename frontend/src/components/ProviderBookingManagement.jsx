@@ -203,7 +203,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Tổng thu thực nhận (90%)
+              Tổng thu thực nhận (Net)
             </span>
             <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#ecfdf5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Wallet size={18} />
@@ -213,7 +213,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
             {formatVND(Number(stats.unpaid_amount || 0) + Number(stats.paid_amount || 0))}
           </div>
           <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-            Sau khi trừ 10% hoa hồng sàn ({formatVND(stats.total_commission_deducted)})
+            Sau khi khấu trừ hoa hồng Sàn ({formatVND(stats.total_commission_deducted)})
           </span>
         </div>
 

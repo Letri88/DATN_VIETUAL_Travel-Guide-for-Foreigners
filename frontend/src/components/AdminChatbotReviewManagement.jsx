@@ -251,7 +251,7 @@ export default function AdminChatbotReviewManagement({ onNavigateToFaqs }) {
             Rà soát Chatbot & Bổ sung Tri thức FAQ
           </h2>
           <p style={{ color: '#64748b', fontSize: '0.9rem', margin: 0 }}>
-            Quản lý các phản hồi Fallback / Không trả lời được của Trợ lý AI để kịp thời cập nhật dữ liệu hỏi đáp (Chức năng #28).
+            Quản lý các phản hồi Fallback / Không trả lời được của Trợ lý AI để kịp thời cập nhật dữ liệu hỏi đáp.
           </p>
         </div>
 

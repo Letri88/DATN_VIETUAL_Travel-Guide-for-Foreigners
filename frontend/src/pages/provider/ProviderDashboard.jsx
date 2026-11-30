@@ -5,7 +5,7 @@ import {
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
   UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter,
   LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, Wallet, CheckCircle2,
-  BarChart3, UserCheck, TrendingUp, Briefcase
+  BarChart3, UserCheck, TrendingUp, Briefcase, Search, Inbox
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
@@ -86,7 +86,8 @@ export default function ProviderDashboard() {
   const [services, setServices] = useState([]);
   const [meta, setMeta] = useState({ categories: [], regions: [], service_types: [] });
   const [loading, setLoading] = useState(true);
-  const [activeMainTab, setActiveMainTab] = useState(searchParams.get('tab') || 'services'); // 'services' | 'bookings' | 'contacts'
+  const [activeMainTab, setActiveMainTab] = useState(searchParams.get('tab') || 'revenue'); // 'revenue' | 'services' | 'bookings' | 'contacts' | 'profile'
+  const [sidebarSearch, setSidebarSearch] = useState('');
 
   const handleLogout = async () => {
     try {
@@ -709,340 +710,399 @@ export default function ProviderDashboard() {
     );
   }
 
+  const rejectedServicesCount = services.filter((s) => s.status === 'rejected').length;
+  const partnerDisplayName =
+    profile?.business_name || user?.full_name || (user?.email ? user.email.split('@')[0] : 'Đối tác Vietual');
+
+  const partnerNavItems = [
+    {
+      id: 'revenue',
+      label: 'Dashboard',
+      subLabel: 'Thống kê & Doanh thu',
+      icon: BarChart3,
+      visible: true,
+      badge: 0,
+    },
+    {
+      id: 'services',
+      label: 'Quản lý Dịch vụ',
+      subLabel: 'Tours & Bài đăng',
+      icon: FileText,
+      visible: true,
+      badge: services.length || 0,
+      badgeColor: rejectedServicesCount > 0 ? '#ef4444' : '#2563eb',
+    },
+    {
+      id: 'bookings',
+      label: 'Đơn đặt chỗ & Khách',
+      subLabel: 'Lịch trình & Khách hàng',
+      icon: Users,
+      visible: hasTour || hasHouse || hasVehicle || hasSim,
+      badge: 0,
+    },
+    {
+      id: 'contacts',
+      label: 'Hỏi đáp & Tư vấn',
+      subLabel: 'Yêu cầu liên hệ khách',
+      icon: MessageSquare,
+      visible: canUseInquiries,
+      badge: 0,
+    },
+    {
+      id: 'profile',
+      label: 'Hồ sơ Đại lý',
+      subLabel: 'Giấy phép & STK Napas',
+      icon: Building2,
+      visible: true,
+      badge: 0,
+    },
+  ].filter((item) => item.visible);
+
+  const filteredPartnerNav = partnerNavItems.filter((item) => {
+    const q = sidebarSearch.trim().toLowerCase();
+    if (!q) return true;
+    return item.label.toLowerCase().includes(q) || item.subLabel.toLowerCase().includes(q);
+  });
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#f1f5f9', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        backgroundColor: '#f5f7fb',
+        color: '#0f172a',
+        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      }}
+    >
       {/* =========================================================================
-          TOP HEADER ĐỒNG BỘ VỚI ADMIN DASHBOARD (VIETUAL PARTNER PORTAL)
+          LEFT WHITE SIDEBAR (ĐỒNG BỘ GIAO DIỆN HIỆN ĐẠI VỚI ADMIN PORTAL)
           ========================================================================= */}
-      <header style={{ 
-        backgroundColor: '#0f172a', 
-        color: '#fff', 
-        padding: '0 24px', 
-        height: '64px', 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'space-between',
-        borderBottom: '1px solid #1e293b', 
-        boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-        position: 'sticky',
-        top: 0,
-        zIndex: 50
-      }}>
-        {/* LOGO & MAIN NAVIGATION TABS */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ 
-              width: '36px', 
-              height: '36px', 
-              borderRadius: '10px', 
-              background: 'linear-gradient(135deg, #0284c7, #2563eb)', 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              fontWeight: '800',
-              color: '#ffffff',
-              boxShadow: '0 2px 8px rgba(2, 132, 199, 0.4)'
-            }}>
-              V
-            </div>
-            <div>
-              <span style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.5px' }}>
-                VIET<span style={{ color: '#38bdf8' }}>UAL</span>
-              </span>
-              <span style={{ 
-                marginLeft: '8px', 
-                fontSize: '0.75rem', 
-                padding: '2px 8px', 
-                borderRadius: '4px', 
-                backgroundColor: '#0284c7', 
-                fontWeight: 700, 
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px'
-              }}>
-                Partner Portal
-              </span>
-            </div>
-          </div>
-
-          {/* MAIN NAVIGATION TABS - ĐỒNG BỘ ADMIN TABS */}
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: '12px' }}>
-            <button
-              type="button"
-              onClick={() => setActiveMainTab('services')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeMainTab === 'services' ? '#2563eb' : 'transparent',
-                color: activeMainTab === 'services' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <FileText size={16} />
-              <span>Quản lý Dịch vụ</span>
-              <span style={{
-                backgroundColor: activeMainTab === 'services' ? '#1d4ed8' : '#334155',
-                color: activeMainTab === 'services' ? '#ffffff' : '#cbd5e1',
-                borderRadius: '12px',
-                padding: '1px 7px',
-                fontSize: '11px',
-                fontWeight: '800'
-              }}>
-                {services.length}
-              </span>
-            </button>
-
-            {(hasTour || hasHouse || hasVehicle || hasSim) && (
-              <button
-                type="button"
-                onClick={() => setActiveMainTab('bookings')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '8px 16px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: activeMainTab === 'bookings' ? '#2563eb' : 'transparent',
-                  color: activeMainTab === 'bookings' ? '#ffffff' : '#94a3b8',
-                  fontSize: '0.88rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <Users size={16} />
-                <span>Đơn đặt chỗ & Khách</span>
-              </button>
-            )}
-
-            {canUseInquiries && (
-              <button
-                type="button"
-                onClick={() => setActiveMainTab('contacts')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '8px 16px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: activeMainTab === 'contacts' ? '#2563eb' : 'transparent',
-                  color: activeMainTab === 'contacts' ? '#ffffff' : '#94a3b8',
-                  fontSize: '0.88rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <MessageSquare size={16} />
-                <span>Hỏi đáp & Tư vấn</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setActiveMainTab('revenue')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeMainTab === 'revenue' ? '#2563eb' : 'transparent',
-                color: activeMainTab === 'revenue' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <BarChart3 size={16} />
-              <span>Thống kê Doanh thu</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveMainTab('profile')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: activeMainTab === 'profile' ? '#2563eb' : 'transparent',
-                color: activeMainTab === 'profile' ? '#ffffff' : '#94a3b8',
-                fontSize: '0.88rem',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <Building2 size={16} />
-              <span>Hồ sơ Đại lý</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* PROVIDER SNIPPET, EXTERNAL LINK & LOGOUT */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#94a3b8' }}>
-            <span>Đối tác:</span>
-            <strong style={{ color: '#f8fafc', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {profile?.business_name || user?.email || 'Đối tác Vietual'}
-            </strong>
-            {approvedCategoriesList.length > 0 ? (
-              <span style={{ 
-                padding: '2px 8px', 
-                borderRadius: '9999px', 
-                backgroundColor: '#059669', 
-                color: '#ecfdf5', 
-                fontSize: '0.72rem', 
-                fontWeight: 700, 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '3px' 
-              }}>
-                <ShieldCheck size={12} /> ĐÃ XÁC THỰC
-              </span>
-            ) : (
-              <span style={{ 
-                padding: '2px 8px', 
-                borderRadius: '9999px', 
-                backgroundColor: '#b45309', 
-                color: '#fef3c7', 
-                fontSize: '0.72rem', 
-                fontWeight: 700 
-              }}>
-                CHỜ DUYỆT
-              </span>
-            )}
-          </div>
-
-          <NotificationBell dark />
-
-          <a 
-            href="/services" 
-            target="_blank" 
-            rel="noopener noreferrer"
-            style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '6px', 
-              padding: '7px 12px', 
-              backgroundColor: '#1e293b', 
-              color: '#cbd5e1', 
-              border: '1px solid #334155', 
-              borderRadius: '8px', 
-              fontSize: '0.82rem', 
-              fontWeight: 600,
-              textDecoration: 'none',
-              transition: 'all 0.15s ease'
-            }}
-            title="Mở giao diện khách du lịch xem dịch vụ trên Sàn"
-          >
-            <ExternalLink size={14} /> Xem trang khách
-          </a>
-
-          <button 
-            type="button"
-            onClick={handleLogout}
-            style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '6px', 
-              padding: '7px 12px', 
-              backgroundColor: '#1e293b', 
-              color: '#f87171', 
-              border: '1px solid #334155', 
-              borderRadius: '8px', 
-              cursor: 'pointer', 
-              fontSize: '0.82rem', 
-              fontWeight: 600,
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <LogOut size={14} /> Đăng xuất
-          </button>
-        </div>
-      </header>
-
-      {/* =========================================================================
-          SUB-HEADER BAR: TIÊU ĐỀ SECTION VÀ THAO TÁC NHANH (TƯƠNG TỰ ADMIN)
-          ========================================================================= */}
-      <div style={{
-        backgroundColor: '#ffffff',
-        borderBottom: '1px solid #e2e8f0',
-        padding: '16px 32px',
-        boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-      }}>
-        <div style={{
-          maxWidth: '1440px',
-          margin: '0 auto',
+      <aside
+        style={{
+          width: '264px',
+          flexShrink: 0,
+          backgroundColor: '#ffffff',
+          borderRight: '1px solid #eef2f6',
+          borderTopRightRadius: '26px',
+          borderBottomRightRadius: '26px',
+          boxShadow: '6px 0 28px rgba(15, 23, 42, 0.035)',
           display: 'flex',
+          flexDirection: 'column',
           justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '16px'
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{ fontSize: '20px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                {activeMainTab === 'services' && 'Quản lý Dịch vụ & Bài đăng'}
-                {activeMainTab === 'bookings' && (hasTour ? 'Quản lý Khách đặt Tour & Lịch trình' : 'Quản lý Đơn đặt chỗ & Giữ chỗ')}
-                {activeMainTab === 'contacts' && 'Hộp thư Hỏi đáp & Tư vấn Khách hàng'}
-                {activeMainTab === 'revenue' && 'Báo cáo & Thống kê Doanh thu Dịch vụ'}
-                {activeMainTab === 'profile' && 'Hồ sơ Doanh nghiệp & Giấy phép Hoạt động'}
-              </h1>
-              <span style={{ fontSize: '13px', color: '#64748b' }}>•</span>
-              <span style={{ fontSize: '13.5px', fontWeight: '600', color: '#475569' }}>
-                {profile?.business_name || 'Đại lý đối tác'}
-              </span>
+          padding: '24px 18px',
+          position: 'sticky',
+          top: 0,
+          height: '100vh',
+          overflowY: 'auto',
+          zIndex: 40,
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          {/* PARTNER PROFILE HEADER */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '4px 6px 16px',
+              borderBottom: '1px solid #f1f5f9',
+            }}
+          >
+            <div
+              style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #0284c7, #4f46e5)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '1.05rem',
+                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)',
+                border: '2px solid #e0f2fe',
+                flexShrink: 0,
+              }}
+            >
+              {partnerDisplayName.charAt(0).toUpperCase()}
             </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: '0.92rem',
+                  color: '#0f172a',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={partnerDisplayName}
+              >
+                {partnerDisplayName}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
+                {approvedCategoriesList.length > 0 ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px',
+                      fontSize: '0.72rem',
+                      color: '#059669',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <ShieldCheck size={12} /> Đã xác thực
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '0.72rem', color: '#d97706', fontWeight: 700 }}>
+                    Chờ duyệt hồ sơ
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
 
-            {/* Tags loại hình được cấp quyền */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Quyền hoạt động:</span>
-              {approvedCategoriesList.length > 0 ? (
-                approvedCategoriesList.map(cat => {
-                  const metaType = meta.service_types.find(st => st.value === cat.category);
-                  return (
-                    <span 
-                      key={cat.id} 
-                      style={{ 
-                        backgroundColor: '#eff6ff', 
-                        color: '#1d4ed8', 
-                        padding: '2px 8px', 
-                        borderRadius: '6px', 
-                        fontSize: '11.5px', 
-                        fontWeight: '700', 
-                        border: '1px solid #bfdbfe' 
+          {/* SEARCH PILL INPUT */}
+          <div style={{ position: 'relative', padding: '0 4px' }}>
+            <Search
+              size={15}
+              color="#94a3b8"
+              style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)' }}
+            />
+            <input
+              type="text"
+              value={sidebarSearch}
+              onChange={(e) => setSidebarSearch(e.target.value)}
+              placeholder="Tìm nhanh mục đối tác..."
+              style={{
+                width: '100%',
+                padding: '9px 14px 9px 36px',
+                borderRadius: '999px',
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+                fontSize: '0.8rem',
+                color: '#334155',
+                outline: 'none',
+              }}
+            />
+          </div>
+
+          {/* VERTICAL NAVIGATION ITEMS */}
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {filteredPartnerNav.map((item) => {
+              const IconComp = item.icon;
+              const isActive = activeMainTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveMainTab(item.id)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '11px 14px',
+                    borderRadius: '14px',
+                    border: 'none',
+                    backgroundColor: isActive ? '#f0f5ff' : 'transparent',
+                    color: isActive ? '#0f172a' : '#475569',
+                    fontSize: '0.88rem',
+                    fontWeight: isActive ? 800 : 600,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    boxShadow: isActive ? '0 8px 20px -6px rgba(37, 99, 235, 0.16)' : 'none',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <IconComp
+                      size={18}
+                      color={isActive ? '#2563eb' : '#64748b'}
+                      strokeWidth={isActive ? 2.3 : 1.9}
+                    />
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {item.label}
+                    </span>
+                  </span>
+
+                  {item.badge > 0 && (
+                    <span
+                      style={{
+                        backgroundColor: item.badgeColor || '#2563eb',
+                        color: '#ffffff',
+                        borderRadius: '999px',
+                        padding: '2px 7px',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        flexShrink: 0,
                       }}
                     >
-                      ✓ {metaType ? metaType.label : (cat.category_display || cat.category.toUpperCase())}
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* QUYỀN HOẠT ĐỘNG ĐƯỢC CẤP PHÉP (GIỮ NGUYÊN THÔNG TIN ĐẦY ĐỦ) */}
+          <div
+            style={{
+              padding: '12px',
+              borderRadius: '14px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #eef2f6',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '7px',
+            }}
+          >
+            <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748b' }}>
+              Quyền hoạt động đã duyệt:
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+              {approvedCategoriesList.length > 0 ? (
+                approvedCategoriesList.map((cat) => {
+                  const metaType = meta.service_types.find((st) => st.value === cat.category);
+                  return (
+                    <span
+                      key={cat.id}
+                      style={{
+                        backgroundColor: '#eff6ff',
+                        color: '#1d4ed8',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        border: '1px solid #bfdbfe',
+                      }}
+                    >
+                      ✓ {metaType ? metaType.label : cat.category_display || cat.category.toUpperCase()}
                     </span>
                   );
                 })
               ) : (
-                <span style={{ color: '#dc2626', fontSize: '12px', fontWeight: '600' }}>
-                  Chưa có danh mục nào được phê duyệt.
+                <span style={{ color: '#dc2626', fontSize: '0.73rem', fontWeight: 600 }}>
+                  Chưa có danh mục được phê duyệt.
                 </span>
               )}
             </div>
           </div>
+        </div>
 
-          {/* Quick Action Button */}
-          {activeMainTab === 'services' && (
-            <div>
+        {/* SIDEBAR FOOTER: EXTERNAL LINK & LOGOUT */}
+        <div
+          style={{
+            paddingTop: '16px',
+            borderTop: '1px solid #f1f5f9',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div
+            style={{
+              padding: '8px 12px',
+              borderRadius: '12px',
+              backgroundColor: '#f8fafc',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.75rem',
+              color: '#64748b',
+            }}
+          >
+            <span>
+              <strong style={{ color: '#0f172a' }}>VIET</strong>
+              <strong style={{ color: '#0284c7' }}>UAL</strong> Partner
+            </span>
+            <a
+              href="/services"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                color: '#0284c7',
+                textDecoration: 'none',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '3px',
+              }}
+              title="Mở giao diện khách du lịch xem dịch vụ trên Sàn"
+            >
+              Xem trang khách <ExternalLink size={12} />
+            </a>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 14px',
+              backgroundColor: 'transparent',
+              color: '#475569',
+              border: '1px solid transparent',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '0.88rem',
+              fontWeight: 700,
+              textAlign: 'left',
+              transition: 'all 0.15s',
+            }}
+          >
+            <LogOut size={18} color="#ef4444" />
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* =========================================================================
+          MAIN CONTENT SHELL (CLEAN TOP BAR + WORKSPACE)
+          ========================================================================= */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <header
+          style={{
+            padding: '22px 32px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '16px',
+          }}
+        >
+          <div>
+            <h1
+              style={{
+                fontSize: '1.6rem',
+                fontWeight: 800,
+                color: '#0f172a',
+                margin: 0,
+                letterSpacing: '-0.025em',
+              }}
+            >
+              {activeMainTab === 'revenue' && 'Dashboard'}
+              {activeMainTab === 'services' && 'Quản lý Dịch vụ & Bài đăng'}
+              {activeMainTab === 'bookings' &&
+                (hasTour ? 'Quản lý Khách đặt Tour & Lịch trình' : 'Quản lý Đơn đặt chỗ & Giữ chỗ')}
+              {activeMainTab === 'contacts' && 'Hộp thư Hỏi đáp & Tư vấn Khách hàng'}
+              {activeMainTab === 'profile' && 'Hồ sơ Doanh nghiệp & Giấy phép Hoạt động'}
+            </h1>
+            <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>
+              {profile?.business_name || user?.email || 'Đại lý đối tác'} • Cổng Đối tác Nhà cung cấp Vietual
+            </span>
+          </div>
+
+          {/* RIGHT ACTION CLUSTER */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            {activeMainTab === 'services' && (
               <button
                 type="button"
                 onClick={openCreateModal}
@@ -1051,27 +1111,102 @@ export default function ProviderDashboard() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  padding: '10px 20px',
+                  padding: '9px 18px',
                   backgroundColor: approvedCategoryKeys.length === 0 ? '#94a3b8' : '#2563eb',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: '8px',
-                  fontWeight: '700',
-                  fontSize: '14px',
+                  borderRadius: '12px',
+                  fontWeight: 700,
+                  fontSize: '0.85rem',
                   cursor: approvedCategoryKeys.length === 0 ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 4px 10px rgba(37, 99, 235, 0.25)',
-                  transition: 'all 0.15s ease'
+                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.22)',
                 }}
               >
-                <Plus size={18} /> Đăng tải Dịch vụ mới
+                <Plus size={17} /> Đăng tải Dịch vụ mới
               </button>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
 
-      {/* Main Workspace Body */}
-      <div style={{ maxWidth: '1440px', width: '100%', margin: '0 auto', padding: '24px 32px', flex: 1 }}>
+            {canUseInquiries && (
+              <button
+                type="button"
+                onClick={() => setActiveMainTab('contacts')}
+                title="Hộp thư hỏi đáp & tư vấn khách hàng"
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  color: '#334155',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+                }}
+              >
+                <Inbox size={18} />
+              </button>
+            )}
+
+            {(hasTour || hasHouse || hasVehicle || hasSim) && (
+              <button
+                type="button"
+                onClick={() => setActiveMainTab('bookings')}
+                title="Quản lý đơn đặt chỗ & lịch trình"
+                style={{
+                  position: 'relative',
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  color: '#2563eb',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+                }}
+              >
+                <FileText size={18} />
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-8px',
+                    backgroundColor: '#1e293b',
+                    color: '#ffffff',
+                    fontSize: '9px',
+                    fontWeight: 700,
+                    padding: '1px 5px',
+                    borderRadius: '4px',
+                  }}
+                >
+                  đơn
+                </span>
+              </button>
+            )}
+
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '12px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.03)',
+              }}
+            >
+              <NotificationBell />
+            </div>
+          </div>
+        </header>
+
+        {/* Main Workspace Body */}
+        <div style={{ maxWidth: '1520px', width: '100%', margin: '0 auto', padding: '10px 32px 32px', flex: 1 }}>
       
       {/* Hidden File Input for Multiple Image Upload */}
       <input
@@ -1084,7 +1219,7 @@ export default function ProviderDashboard() {
       />
 
       {activeMainTab === 'revenue' ? (
-        <ProviderRevenueStats providerProfile={profile} />
+        <ProviderRevenueStats providerProfile={profile} onNavigateTab={setActiveMainTab} />
       ) : activeMainTab === 'profile' ? (
         <ProviderBusinessProfile profile={profile} onProfileUpdated={fetchData} />
       ) : activeMainTab === 'bookings' ? (
@@ -3184,6 +3319,7 @@ export default function ProviderDashboard() {
         }}
         submitting={submitting}
       />
+        </div>
       </div>
     </div>
   );

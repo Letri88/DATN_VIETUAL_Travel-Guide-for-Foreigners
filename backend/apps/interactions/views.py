@@ -43,6 +43,10 @@ from apps.interactions.serializers import (
 )
 from apps.interactions.services.exchange_rate import get_live_usd_vnd_rate, convert_vnd_to_usd
 from apps.services.models import Service, TourDeparture, ServiceStatus
+from apps.common.models import (
+    calculate_booking_commission_split,
+    get_effective_commission_rate_percent,
+)
 from apps.users.models import ProviderProfile, User
 
 
@@ -159,9 +163,7 @@ class BookingListCreateView(APIView):
                 deposit_amount = service.price
             deposit_amount = Decimal(str(deposit_amount or 0))
 
-            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
-            commission_amount = (deposit_amount * commission_rate).quantize(Decimal('1.00'))
-            provider_payout_amount = deposit_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(deposit_amount)
 
             booking = Booking.objects.create(
                 user=request.user,
@@ -212,9 +214,7 @@ class BookingListCreateView(APIView):
             unit_price = Decimal(str(service.price or 0))
             total_amount = unit_price * Decimal(rental_days) * Decimal(quantity)
 
-            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
-            commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
-            provider_payout_amount = total_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
             booking = Booking.objects.create(
                 user=request.user,
@@ -264,9 +264,7 @@ class BookingListCreateView(APIView):
             unit_price = Decimal(str(service.price or 0))
             total_amount = unit_price * Decimal(quantity)
 
-            commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
-            commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
-            provider_payout_amount = total_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
             booking = Booking.objects.create(
                 user=request.user,
@@ -354,7 +352,7 @@ class BookingListCreateView(APIView):
         if departure.seats_available < quantity:
             return Response({
                 "status": "error",
-                "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống (bạn chọn {adult_quantity} vé người lớn, {child_quantity} vé trẻ em).",
+                "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống. (bạn chọn {adult_quantity} vé người lớn, {child_quantity} vé trẻ em).",
                 "seats_available": departure.seats_available
             }, status=status.HTTP_400_BAD_REQUEST)
 
@@ -366,9 +364,7 @@ class BookingListCreateView(APIView):
         adult_price = Decimal(str(service.price or 0))
         child_price = Decimal(str(getattr(departure.tour_detail, 'child_price', 0) or 0))
         total_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
-        commission_rate = Decimal(str(getattr(settings, 'PLATFORM_DEFAULT_COMMISSION_RATE', 0.10)))
-        commission_amount = (total_amount * commission_rate).quantize(Decimal('1.00'))
-        provider_payout_amount = total_amount - commission_amount
+        commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
         # 3. Tạo bản ghi Booking với trạng thái khởi tạo PENDING
         customer_pickup_address = serializer.validated_data.get('customer_pickup_address', '') or ''
@@ -647,11 +643,18 @@ class BookingDetailView(APIView):
                     booking=booking
                 )
 
-            # Nếu hoàn một phần (VD: 80% hoặc 50%), phần còn lại bồi hoàn cho Đối tác (trừ 10% phí sàn)
+            # Nếu hoàn một phần (VD: 80% hoặc 50%), phần còn lại bồi hoàn cho Đối tác (trừ phí hoa hồng Sàn theo cấu hình)
             retained = total_amt - actual_refund
             if retained > 0 and svc and svc.provider and svc.provider.user_id:
                 prov_locked = User.objects.select_for_update().get(pk=svc.provider.user_id)
-                fee_portion = (retained * Decimal('0.10')).quantize(Decimal('1.00'))
+                raw_comm_rate = Decimal(str(booking.commission_rate or 0))
+                if Decimal('0') < raw_comm_rate < Decimal('1'):
+                    eff_rate_pct = raw_comm_rate * Decimal('100.00')
+                elif raw_comm_rate >= Decimal('1'):
+                    eff_rate_pct = raw_comm_rate
+                else:
+                    eff_rate_pct = get_effective_commission_rate_percent()
+                fee_portion = (retained * eff_rate_pct / Decimal('100.00')).quantize(Decimal('1.00'))
                 prov_comp = retained - fee_portion
                 if prov_comp > 0:
                     prov_locked.wallet_balance += prov_comp
@@ -1569,9 +1572,7 @@ class BookingCreateWithWalletView(APIView):
             user_locked.wallet_balance -= total_amount
             user_locked.save(update_fields=['wallet_balance'])
 
-            commission_rate = Decimal('10.00')
-            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
-            provider_payout_amount = total_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
             now = timezone.now()
             booking = Booking.objects.create(
@@ -1647,9 +1648,7 @@ class BookingCreateWithWalletView(APIView):
             user_locked.wallet_balance -= total_amount
             user_locked.save(update_fields=['wallet_balance'])
 
-            commission_rate = Decimal('10.00')
-            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
-            provider_payout_amount = total_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
             now = timezone.now()
             booking = Booking.objects.create(
@@ -1725,9 +1724,7 @@ class BookingCreateWithWalletView(APIView):
             user_locked.wallet_balance -= total_amount
             user_locked.save(update_fields=['wallet_balance'])
 
-            commission_rate = Decimal('10.00')
-            commission_amount = (total_amount * commission_rate) / Decimal('100.00')
-            provider_payout_amount = total_amount - commission_amount
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
             now = timezone.now()
             booking = Booking.objects.create(
@@ -1819,10 +1816,8 @@ class BookingCreateWithWalletView(APIView):
         departure.seats_available -= quantity
         departure.save(update_fields=['seats_available'])
 
-        # Tính toán hoa hồng và phần nhận của đối tác
-        commission_rate = Decimal('10.00')
-        commission_amount = (total_amount * commission_rate) / Decimal('100.00')
-        provider_payout_amount = total_amount - commission_amount
+        # Tính toán hoa hồng và phần nhận của đối tác theo CommissionConfig hiện hành
+        commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
         now = timezone.now()
         customer_pickup_address = serializer.validated_data.get('customer_pickup_address', '') or ''
@@ -2084,11 +2079,11 @@ class WithdrawalRequestListView(APIView):
         user = request.user
         if getattr(user, 'role', '') == 'admin':
             status_filter = request.query_params.get('status')
-            withdrawals = WithdrawalRequest.objects.select_related('provider').all()
+            withdrawals = WithdrawalRequest.objects.select_related('provider').all().order_by('-created_at')
             if status_filter:
                 withdrawals = withdrawals.filter(status=status_filter)
         elif getattr(user, 'role', '') == 'provider':
-            withdrawals = WithdrawalRequest.objects.filter(provider=user)
+            withdrawals = WithdrawalRequest.objects.filter(provider=user).order_by('-created_at')
         else:
             return Response({
                 "status": "error",

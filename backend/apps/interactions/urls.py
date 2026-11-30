@@ -35,6 +35,7 @@ from apps.interactions.views import (
     NotificationMarkReadView,
     NotificationCheckRemindersView
 )
+from apps.interactions.provider_analytics_views import ProviderAnalyticsDashboardView
 
 app_name = 'interactions'
 
@@ -72,8 +73,9 @@ urlpatterns = [
     # Webhook Ngân hàng tự động tiếp nhận biến động số dư
     path('payments/bank-webhook/', BankWebhookPaymentView.as_view(), name='bank_webhook'),
 
-    # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu
+    # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu BI nâng cao
     path('provider/bookings/', ProviderBookingListView.as_view(), name='provider_bookings'),
+    path('provider/analytics/dashboard/', ProviderAnalyticsDashboardView.as_view(), name='provider_analytics_dashboard'),
 
     # ==============================================================================
     # HỆ THỐNG VÍ NỘI BỘ & NẠP TIỀN ĐA KÊNH (VIETQR + STRIPE QUỐC TẾ)
