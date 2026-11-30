@@ -86,7 +86,7 @@ def calculate_cancellation_refund(booking, today=None):
                 'tier': 'moderate',
                 'tier_label': CANCELLATION_TIER_LABELS['moderate'],
                 'days_until_event': days_left,
-                'reason': f"Chính sách hủy: Chỉ được hủy trước ngày {label} tối thiểu 2 ngày (Ngày hẹn: {event_date.strftime('%d/%m/%Y')}).",
+                'reason': f"Chính sách hủy cọc giữ chỗ: Chỉ được hủy trước ngày {label} tối thiểu 2 ngày (Ngày hẹn: {event_date.strftime('%d/%m/%Y')}).",
             }
         refund_amt = (total_amount * Decimal(rate) / Decimal(100)).quantize(Decimal('1.00'))
         return {
@@ -140,7 +140,7 @@ def calculate_cancellation_refund(booking, today=None):
             'tier_label': tier_label,
             'days_until_event': days_left,
             'reason': (
-                f"Theo {tier_label}, đơn chỉ được hủy tự động trước ngày khởi hành tối thiểu {min_days} ngày "
+                f"Chính sách hủy tour: Theo {tier_label}, đơn chỉ được hủy tự động trước ngày khởi hành tối thiểu {min_days} ngày "
                 f"(Ngày đi: {dep_date.strftime('%d/%m/%Y')}). Vui lòng liên hệ Hỗ trợ nếu có sự cố bất khả kháng."
             ),
         }
@@ -213,7 +213,7 @@ class BookingCreateSerializer(serializers.Serializer):
     # Tour fields
     tour_departure_id = serializers.IntegerField(required=False, allow_null=True)
     quantity = serializers.IntegerField(min_value=1, default=1, required=False)
-    adult_quantity = serializers.IntegerField(min_value=0, default=1, required=False)
+    adult_quantity = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     child_quantity = serializers.IntegerField(min_value=0, default=0, required=False)
     customer_pickup_address = serializers.CharField(required=False, allow_blank=True, default='')
     # House deposit & Vehicle rental fields
