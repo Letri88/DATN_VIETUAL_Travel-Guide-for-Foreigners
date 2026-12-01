@@ -901,7 +901,15 @@ export default function MyBookingsPage() {
                                     </button>
                                   ) : (
                                     <span
-                                      title="Nhà cung cấp chưa bấm xác nhận hoàn tất dịch vụ. Nút hoàn thành chuyến đi sẽ mở sau khi Nhà cung cấp xác nhận."
+                                      title={
+                                        isHouseDeposit
+                                          ? 'Chủ nhà chưa xác nhận bàn giao nhà. Nút hoàn tất sẽ mở sau khi Nhà cung cấp xác nhận.'
+                                          : isVehicleRental
+                                          ? 'Chủ xe chưa xác nhận bàn giao xe. Nút hoàn tất sẽ mở sau khi Nhà cung cấp xác nhận.'
+                                          : isSimPurchase
+                                          ? 'Nhà cung cấp chưa xác nhận hoàn tất giao SIM. Bạn có thể xem mã kích hoạt eSIM ngay bên trên.'
+                                          : 'Nhà cung cấp chưa bấm xác nhận hoàn tất dịch vụ. Nút hoàn thành chuyến đi sẽ mở sau khi Nhà cung cấp xác nhận.'
+                                      }
                                       style={{
                                         display: 'inline-flex',
                                         alignItems: 'center',
@@ -916,7 +924,13 @@ export default function MyBookingsPage() {
                                       }}
                                     >
                                       <Clock size={12} color="#94a3b8" />
-                                      Chờ Nhà cung cấp hoàn tất tour
+                                      {isHouseDeposit
+                                        ? 'Chờ Nhà cung cấp bàn giao nhà'
+                                        : isVehicleRental
+                                        ? 'Chờ Nhà cung cấp bàn giao xe'
+                                        : isSimPurchase
+                                        ? 'Chờ Nhà cung cấp xác nhận giao SIM'
+                                        : 'Chờ Nhà cung cấp hoàn tất tour'}
                                     </span>
                                   )}
 

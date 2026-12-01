@@ -188,6 +188,129 @@ def auto_complete_finished_bookings():
     return completed_count
 
 
+def _find_active_pending_booking(user, booking_type, service=None, move_in_date=None, tour_departure=None):
+    """
+    Tìm đơn giữ chỗ (PENDING / AWAITING_PAYMENT) còn hạn 15 phút của cùng khách hàng
+    cho cùng chuyến Tour hoặc cùng dịch vụ & ngày bắt đầu để tránh tạo đơn giữ chỗ trùng lặp.
+    """
+    cutoff_time = timezone.now() - timezone.timedelta(minutes=15)
+    qs = Booking.objects.select_for_update().filter(
+        user=user,
+        booking_type=booking_type,
+        status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT],
+        booked_at__gte=cutoff_time,
+    )
+    if booking_type == BookingType.TOUR and tour_departure is not None:
+        qs = qs.filter(tour_departure=tour_departure)
+    elif service is not None and move_in_date is not None:
+        qs = qs.filter(service=service, move_in_date=move_in_date)
+    else:
+        return None
+    return qs.order_by('-booked_at').first()
+
+
+def _cleanup_duplicate_pending_bookings(confirmed_booking):
+    """
+    Ngay sau khi một đơn thanh toán thành công (CONFIRMED), tự động hủy các đơn giữ chỗ
+    PENDING / AWAITING_PAYMENT dư thừa khác của cùng khách hàng trên cùng dịch vụ/ngày
+    (và hoàn lại số ghế nếu là Tour) để không hiển thị 2 đơn song song.
+    """
+    qs = Booking.objects.select_for_update().filter(
+        user_id=confirmed_booking.user_id,
+        booking_type=confirmed_booking.booking_type,
+        status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT],
+    ).exclude(pk=confirmed_booking.pk)
+
+    if confirmed_booking.booking_type == BookingType.TOUR and confirmed_booking.tour_departure_id:
+        qs = qs.filter(tour_departure_id=confirmed_booking.tour_departure_id)
+    elif confirmed_booking.service_id and confirmed_booking.move_in_date:
+        qs = qs.filter(service_id=confirmed_booking.service_id, move_in_date=confirmed_booking.move_in_date)
+    else:
+        return 0
+
+    now = timezone.now()
+    cleaned = 0
+    for dup in qs:
+        if dup.tour_departure_id:
+            dep = TourDeparture.objects.select_for_update().get(pk=dup.tour_departure_id)
+            dep.seats_available += dup.quantity
+            dep.save(update_fields=['seats_available'])
+        dup.status = BookingStatus.CANCELLED
+        dup.cancelled_at = now
+        dup.refund_reason = f"Tự động hủy đơn giữ chỗ trùng lặp do đã thanh toán đơn #{confirmed_booking.id}."
+        dup.save(update_fields=['status', 'cancelled_at', 'refund_reason'])
+        cleaned += 1
+    return cleaned
+
+
+def _send_sim_activation_email(booking):
+    """
+    Gửi email chứa mã QR kích hoạt eSIM / mã SIM du lịch ngay khi đơn sim_purchase thanh toán thành công.
+    Bọc try/except để không làm gián đoạn giao dịch nếu SMTP tạm thời lỗi hoặc chạy offline.
+    """
+    if booking.booking_type != BookingType.SIM_PURCHASE:
+        return False
+    recipient_email = (getattr(booking.user, 'email', '') or '').strip()
+    if not recipient_email or '@' not in recipient_email:
+        return False
+
+    try:
+        from django.core.mail import send_mail
+        sim_data = BookingDetailSerializer(booking).get_unlocked_sim_data(booking) or {}
+        svc = _get_booking_service(booking)
+        svc_title = svc.title if svc else f"Gói SIM/eSIM #{booking.id}"
+        sim_type = sim_data.get('sim_type', 'esim')
+        telco = str(sim_data.get('telco', 'Viettel')).upper()
+        qr_url = sim_data.get('qr_code_url', '')
+        smdp = sim_data.get('smdp_address', 'smdp.vietual.vn')
+        act_code = sim_data.get('activation_code', f"VM-SIM-{booking.id:06d}-VN")
+        hotline = sim_data.get('hotline', '1900 1595')
+        days_count = booking.lease_duration_months or sim_data.get('validity_days', 1)
+
+        subject = f"[Vietual] Mã kích hoạt { 'eSIM' if sim_type == 'esim' else 'SIM Du lịch' } - Đơn #{booking.id}"
+        plain_message = (
+            f"Xin chào {booking.user.username},\n\n"
+            f"Cảm ơn bạn đã thanh toán đơn #{booking.id}: {svc_title}.\n"
+            f"- Nhà mạng: {telco}\n"
+            f"- Số lượng: {booking.quantity} | Thời hạn gói: {days_count} ngày\n"
+            f"- Ngày kích hoạt dự kiến: {booking.move_in_date}\n"
+            f"- Tổng thanh toán: {int(booking.total_amount):,} VND\n\n"
+            f"THÔNG TIN KÍCH HOẠT:\n"
+            f"- Mã kích hoạt (Activation Code): {act_code}\n"
+            f"- Địa chỉ SM-DP+: {smdp}\n"
+            f"- Link mã QR eSIM: {qr_url}\n\n"
+            f"Hướng dẫn cài đặt eSIM: Vào Cài đặt (Settings) -> Di động (Cellular/SIM) -> Thêm eSIM -> Quét mã QR hoặc nhập thủ công SM-DP+ và Mã kích hoạt ở trên.\n"
+            f"Hotline hỗ trợ: {hotline}\n"
+        )
+        html_message = (
+            f"<div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;'>"
+            f"<h2 style='color:#059669;margin-top:0;'>Kích hoạt { 'eSIM' if sim_type == 'esim' else 'SIM Du lịch' } thành công — Đơn #{booking.id}</h2>"
+            f"<p>Xin chào <strong>{booking.user.username}</strong>,</p>"
+            f"<p>Đơn hàng <strong>{svc_title}</strong> ({booking.quantity} SIM • {days_count} ngày • Tổng <strong>{int(booking.total_amount):,} ₫</strong>) đã được xác nhận.</p>"
+            f"<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px;margin:16px 0;'>"
+            f"<p style='margin:4px 0;'><strong>Nhà mạng:</strong> {telco}</p>"
+            f"<p style='margin:4px 0;'><strong>Địa chỉ SM-DP+:</strong> <code>{smdp}</code></p>"
+            f"<p style='margin:4px 0;'><strong>Mã kích hoạt (Activation Code):</strong> <code style='font-size:15px;color:#1d4ed8;font-weight:bold;'>{act_code}</code></p>"
+            f"<div style='text-align:center;margin-top:14px;'>"
+            f"<img src='{qr_url}' alt='QR eSIM' style='width:180px;height:180px;border-radius:8px;border:1px solid #cbd5e1;' />"
+            f"<p style='font-size:12px;color:#64748b;margin-top:6px;'>Quét mã QR trên trong phần Cài đặt → Di động → Thêm eSIM</p>"
+            f"</div></div>"
+            f"<p style='font-size:13px;color:#475569;'>Hotline hỗ trợ: <strong>{hotline}</strong></p>"
+            f"</div>"
+        )
+        send_mail(
+            subject=subject,
+            message=plain_message,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None) or getattr(settings, 'EMAIL_HOST_USER', None) or 'noreply@vietual.vn',
+            recipient_list=[recipient_email],
+            html_message=html_message,
+            fail_silently=True,
+        )
+        return True
+    except Exception:
+        return False
+
+
 class BookingListCreateView(APIView):
     """
     API Quản lý Đơn đặt Tour (Booking) của người dùng:
@@ -226,23 +349,42 @@ class BookingListCreateView(APIView):
 
             commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(deposit_amount)
 
-            booking = Booking.objects.create(
-                user=request.user,
-                booking_type=BookingType.HOUSE_DEPOSIT,
-                service=service,
-                quantity=1,
-                move_in_date=move_in_date,
-                check_out_date=check_out_date,
-                rental_days=rental_days,
-                rental_mode=rental_mode,
-                lease_duration_months=lease_duration_months,
-                status=BookingStatus.PENDING,
-                total_amount=deposit_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                payout_status=PayoutStatus.PENDING
+            existing_hold = _find_active_pending_booking(
+                request.user, BookingType.HOUSE_DEPOSIT, service=service, move_in_date=move_in_date
             )
+            if existing_hold:
+                existing_hold.check_out_date = check_out_date
+                existing_hold.rental_days = rental_days
+                existing_hold.rental_mode = rental_mode
+                existing_hold.lease_duration_months = lease_duration_months
+                existing_hold.total_amount = deposit_amount
+                existing_hold.commission_rate = commission_rate
+                existing_hold.commission_amount = commission_amount
+                existing_hold.provider_payout_amount = provider_payout_amount
+                existing_hold.booked_at = timezone.now()
+                existing_hold.save(update_fields=[
+                    'check_out_date', 'rental_days', 'rental_mode', 'lease_duration_months',
+                    'total_amount', 'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
+                ])
+                booking = existing_hold
+            else:
+                booking = Booking.objects.create(
+                    user=request.user,
+                    booking_type=BookingType.HOUSE_DEPOSIT,
+                    service=service,
+                    quantity=1,
+                    move_in_date=move_in_date,
+                    check_out_date=check_out_date,
+                    rental_days=rental_days,
+                    rental_mode=rental_mode,
+                    lease_duration_months=lease_duration_months,
+                    status=BookingStatus.PENDING,
+                    total_amount=deposit_amount,
+                    commission_rate=commission_rate,
+                    commission_amount=commission_amount,
+                    provider_payout_amount=provider_payout_amount,
+                    payout_status=PayoutStatus.PENDING
+                )
 
             _mark_contact_request_converted(
                 request.user,
@@ -280,20 +422,37 @@ class BookingListCreateView(APIView):
 
             commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
-            booking = Booking.objects.create(
-                user=request.user,
-                booking_type=BookingType.VEHICLE_RENTAL,
-                service=service,
-                quantity=quantity,
-                move_in_date=pickup_date,
-                lease_duration_months=rental_days,
-                status=BookingStatus.PENDING,
-                total_amount=total_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                payout_status=PayoutStatus.PENDING
+            existing_hold = _find_active_pending_booking(
+                request.user, BookingType.VEHICLE_RENTAL, service=service, move_in_date=pickup_date
             )
+            if existing_hold:
+                existing_hold.quantity = quantity
+                existing_hold.lease_duration_months = rental_days
+                existing_hold.total_amount = total_amount
+                existing_hold.commission_rate = commission_rate
+                existing_hold.commission_amount = commission_amount
+                existing_hold.provider_payout_amount = provider_payout_amount
+                existing_hold.booked_at = timezone.now()
+                existing_hold.save(update_fields=[
+                    'quantity', 'lease_duration_months', 'total_amount',
+                    'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
+                ])
+                booking = existing_hold
+            else:
+                booking = Booking.objects.create(
+                    user=request.user,
+                    booking_type=BookingType.VEHICLE_RENTAL,
+                    service=service,
+                    quantity=quantity,
+                    move_in_date=pickup_date,
+                    lease_duration_months=rental_days,
+                    status=BookingStatus.PENDING,
+                    total_amount=total_amount,
+                    commission_rate=commission_rate,
+                    commission_amount=commission_amount,
+                    provider_payout_amount=provider_payout_amount,
+                    payout_status=PayoutStatus.PENDING
+                )
 
             _mark_contact_request_converted(
                 request.user,
@@ -324,26 +483,44 @@ class BookingListCreateView(APIView):
             service = serializer.validated_data['service_obj']
             start_date = serializer.validated_data['move_in_date']
             quantity = serializer.validated_data.get('quantity', 1) or 1
+            sim_days = serializer.validated_data.get('sim_days_effective', 1) or 1
 
-            unit_price = Decimal(str(service.price or 0))
-            total_amount = unit_price * Decimal(quantity)
+            computed_sim = serializer.validated_data.get('computed_sim_amount')
+            total_amount = Decimal(str(computed_sim)) if computed_sim is not None else (Decimal(str(service.price or 0)) * Decimal(quantity))
 
             commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
-            booking = Booking.objects.create(
-                user=request.user,
-                booking_type=BookingType.SIM_PURCHASE,
-                service=service,
-                quantity=quantity,
-                move_in_date=start_date,
-                lease_duration_months=1,
-                status=BookingStatus.PENDING,
-                total_amount=total_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                payout_status=PayoutStatus.PENDING
+            existing_hold = _find_active_pending_booking(
+                request.user, BookingType.SIM_PURCHASE, service=service, move_in_date=start_date
             )
+            if existing_hold:
+                existing_hold.quantity = quantity
+                existing_hold.lease_duration_months = sim_days
+                existing_hold.total_amount = total_amount
+                existing_hold.commission_rate = commission_rate
+                existing_hold.commission_amount = commission_amount
+                existing_hold.provider_payout_amount = provider_payout_amount
+                existing_hold.booked_at = timezone.now()
+                existing_hold.save(update_fields=[
+                    'quantity', 'lease_duration_months', 'total_amount',
+                    'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
+                ])
+                booking = existing_hold
+            else:
+                booking = Booking.objects.create(
+                    user=request.user,
+                    booking_type=BookingType.SIM_PURCHASE,
+                    service=service,
+                    quantity=quantity,
+                    move_in_date=start_date,
+                    lease_duration_months=sim_days,
+                    status=BookingStatus.PENDING,
+                    total_amount=total_amount,
+                    commission_rate=commission_rate,
+                    commission_amount=commission_amount,
+                    provider_payout_amount=provider_payout_amount,
+                    payout_status=PayoutStatus.PENDING
+                )
 
             _mark_contact_request_converted(
                 request.user,
@@ -366,7 +543,7 @@ class BookingListCreateView(APIView):
 
             return Response({
                 "status": "success",
-                "message": "Đặt mua SIM thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "message": "Đặt mua SIM thành công (giữ chỗ 15 phút). Vui lòng thanh toán qua Thẻ Visa / Mastercard để hoàn tất.",
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
@@ -417,16 +594,21 @@ class BookingListCreateView(APIView):
                 )
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        existing_hold = _find_active_pending_booking(
+            request.user, BookingType.TOUR, tour_departure=departure
+        )
+        qty_delta = (quantity - existing_hold.quantity) if existing_hold else quantity
+
         # Kiểm tra tồn kho chỗ ngồi
-        if departure.seats_available < quantity:
+        if departure.seats_available < qty_delta:
             return Response({
                 "status": "error",
                 "message": f"Rất tiếc, chuyến khởi hành chỉ còn lại {departure.seats_available} chỗ trống. (bạn chọn {adult_quantity} vé người lớn, {child_quantity} vé trẻ em).",
                 "seats_available": departure.seats_available
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # 1. Trừ số lượng chỗ còn lại trong database
-        departure.seats_available -= quantity
+        # 1. Cập nhật số lượng chỗ còn lại trong database
+        departure.seats_available -= qty_delta
         departure.save(update_fields=['seats_available'])
 
         # 2. Tính toán tài chính theo mô hình Escrow (kiểm tra has_child_pricing)
@@ -437,23 +619,41 @@ class BookingListCreateView(APIView):
         total_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
         commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
-        # 3. Tạo bản ghi Booking với trạng thái khởi tạo PENDING
+        # 3. Tạo mới hoặc cập nhật đơn giữ chỗ PENDING hiện có
         customer_pickup_address = serializer.validated_data.get('customer_pickup_address', '') or ''
-        booking = Booking.objects.create(
-            user=request.user,
-            tour_departure=departure,
-            quantity=quantity,
-            adult_quantity=adult_quantity,
-            child_quantity=child_quantity,
-            free_child_quantity=free_child_quantity,
-            customer_pickup_address=customer_pickup_address,
-            status=BookingStatus.PENDING,
-            total_amount=total_amount,
-            commission_rate=commission_rate,
-            commission_amount=commission_amount,
-            provider_payout_amount=provider_payout_amount,
-            payout_status=PayoutStatus.PENDING
-        )
+        if existing_hold:
+            existing_hold.quantity = quantity
+            existing_hold.adult_quantity = adult_quantity
+            existing_hold.child_quantity = child_quantity
+            existing_hold.free_child_quantity = free_child_quantity
+            existing_hold.customer_pickup_address = customer_pickup_address
+            existing_hold.total_amount = total_amount
+            existing_hold.commission_rate = commission_rate
+            existing_hold.commission_amount = commission_amount
+            existing_hold.provider_payout_amount = provider_payout_amount
+            existing_hold.booked_at = timezone.now()
+            existing_hold.save(update_fields=[
+                'quantity', 'adult_quantity', 'child_quantity', 'free_child_quantity',
+                'customer_pickup_address', 'total_amount', 'commission_rate',
+                'commission_amount', 'provider_payout_amount', 'booked_at'
+            ])
+            booking = existing_hold
+        else:
+            booking = Booking.objects.create(
+                user=request.user,
+                tour_departure=departure,
+                quantity=quantity,
+                adult_quantity=adult_quantity,
+                child_quantity=child_quantity,
+                free_child_quantity=free_child_quantity,
+                customer_pickup_address=customer_pickup_address,
+                status=BookingStatus.PENDING,
+                total_amount=total_amount,
+                commission_rate=commission_rate,
+                commission_amount=commission_amount,
+                provider_payout_amount=provider_payout_amount,
+                payout_status=PayoutStatus.PENDING
+            )
 
         # Thông báo cho Nhà cung cấp có đơn đặt tour mới
         try:
@@ -1750,7 +1950,9 @@ class BookingCreateWithStripeView(APIView):
             service = serializer.validated_data['service_obj']
             start_date = serializer.validated_data['move_in_date']
             quantity = serializer.validated_data.get('quantity', 1) or 1
-            total_amount = Decimal(str(service.price or 0)) * Decimal(quantity)
+            sim_days = serializer.validated_data.get('sim_days_effective', 1) or 1
+            computed_sim = serializer.validated_data.get('computed_sim_amount')
+            total_amount = Decimal(str(computed_sim)) if computed_sim is not None else (Decimal(str(service.price or 0)) * Decimal(quantity))
 
             ok, stripe_res, amount_usd = _execute_stripe_card_charge(
                 request.user, total_amount, card_number,
@@ -1766,7 +1968,7 @@ class BookingCreateWithStripeView(APIView):
                 service=service,
                 quantity=quantity,
                 move_in_date=start_date,
-                lease_duration_months=1,
+                lease_duration_months=sim_days,
                 payment_channel='stripe_card',
                 stripe_payment_id=stripe_res,
                 total_amount=total_amount,
@@ -1778,10 +1980,12 @@ class BookingCreateWithStripeView(APIView):
                 customer_transferred_at=now,
                 payout_status=PayoutStatus.ELIGIBLE
             )
+            _cleanup_duplicate_pending_bookings(booking)
             _mark_contact_request_converted(request.user, service, serializer.validated_data.get('contact_request_id'))
+            _send_sim_activation_email(booking)
             return Response({
                 "status": "success",
-                "message": f"Thanh toán mua SIM/eSIM qua Thẻ quốc tế thành công (~${amount_usd} USD)! Mã kích hoạt đã được mở khóa.",
+                "message": f"Thanh toán mua SIM/eSIM qua Thẻ quốc tế thành công (~${amount_usd} USD)! Mã kích hoạt đã được mở khóa và gửi về email.",
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
@@ -1926,8 +2130,11 @@ class BookingPayWithStripeView(APIView):
         booking.stripe_payment_id = stripe_res
         booking.save(update_fields=['status', 'paid_at', 'customer_transferred_at', 'payout_status', 'payment_channel', 'stripe_payment_id'])
 
+        _cleanup_duplicate_pending_bookings(booking)
         if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL] and svc:
             _mark_contact_request_converted(request.user, svc)
+        if booking.booking_type == BookingType.SIM_PURCHASE:
+            _send_sim_activation_email(booking)
 
         return Response({
             "status": "success",

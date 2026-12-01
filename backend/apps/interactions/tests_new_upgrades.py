@@ -239,3 +239,69 @@ class NewUpgradesTests(TestCase):
         cult_ids = [item['id'] for item in cult_res.data['results']]
         self.assertIn(self.cult_tour_svc.id, cult_ids)
         self.assertNotIn(self.eco_tour_svc.id, cult_ids)
+
+    def test_6_prevent_duplicate_pending_booking_and_sim_package_email(self):
+        """Chống tạo 2 đơn giữ chỗ trùng lặp, tính đúng giá gói SIM và gửi email kích hoạt eSIM."""
+        from django.core import mail
+        from apps.services.models import ListingDetail
+
+        # 1. Đặt giữ chỗ Tour 2 lần liên tiếp cùng chuyến -> chỉ giữ 1 bản ghi PENDING và cập nhật số ghế
+        self.client.force_authenticate(user=self.customer)
+        initial_seats = self.eco_dep.seats_available
+        r1 = self.client.post('/api/bookings/', {
+            'tour_departure_id': self.eco_dep.id,
+            'adult_quantity': 1,
+            'child_quantity': 0,
+        }, format='json')
+        self.assertEqual(r1.status_code, 201)
+        b1_id = r1.data['data']['id']
+
+        r2 = self.client.post('/api/bookings/', {
+            'tour_departure_id': self.eco_dep.id,
+            'adult_quantity': 2,
+            'child_quantity': 0,
+        }, format='json')
+        self.assertEqual(r2.status_code, 201)
+        self.assertEqual(r2.data['data']['id'], b1_id)
+        self.assertEqual(Booking.objects.filter(user=self.customer, tour_departure=self.eco_dep).count(), 1)
+        self.eco_dep.refresh_from_db()
+        self.assertEqual(self.eco_dep.seats_available, initial_seats - 2)
+
+        # 2. Tạo dịch vụ SIM và kiểm tra tính tiền theo sim_days + sim_data_plan + gửi email eSIM
+        sim_svc = Service.objects.create(
+            provider=self.eco_tour_svc.provider,
+            category=self.eco_tour_svc.category,
+            region=self.region,
+            service_type=ServiceType.SIM,
+            title='eSIM Du lịch Việt Nam 4G/5G',
+            description='Gói cước eSIM tốc độ cao',
+            price=Decimal('150000.00'),
+            status=ServiceStatus.PUBLISHED,
+        )
+        ListingDetail.objects.create(
+            service=sim_svc,
+            extra_attributes={'sim_type': 'esim', 'telco': 'viettel'}
+        )
+
+        sim_create = self.client.post('/api/bookings/', {
+            'booking_type': 'sim_purchase',
+            'service_id': sim_svc.id,
+            'move_in_date': (timezone.localdate() + datetime.timedelta(days=2)).isoformat(),
+            'quantity': 2,
+            'sim_days': 10,
+            'sim_data_plan': 'unlimited',
+        }, format='json')
+        self.assertEqual(sim_create.status_code, 201)
+        # 85,000 * 10 * 0.88 = 748,000 / SIM -> x2 = 1,496,000
+        self.assertEqual(Decimal(str(sim_create.data['data']['total_amount'])), Decimal('1496000.00'))
+
+        mail.outbox.clear()
+        pay_sim = self.client.post(f"/api/bookings/{sim_create.data['data']['id']}/pay-with-stripe/", {
+            'card_number': '4242 4242 4242 4242',
+            'card_exp': '12/28',
+            'card_cvc': '123',
+        }, format='json')
+        self.assertEqual(pay_sim.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(self.customer.email, mail.outbox[0].to)
+        self.assertIn('smdp.vietual.vn', mail.outbox[0].body)
