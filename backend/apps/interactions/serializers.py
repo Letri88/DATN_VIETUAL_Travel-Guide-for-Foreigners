@@ -286,13 +286,19 @@ class BookingCreateSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, default=1, required=False)
     adult_quantity = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     child_quantity = serializers.IntegerField(min_value=0, default=0, required=False)
+    free_child_quantity = serializers.IntegerField(min_value=0, default=0, required=False)
     customer_pickup_address = serializers.CharField(required=False, allow_blank=True, default='')
     # House deposit & Vehicle rental fields
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
+    check_out_date = serializers.DateField(required=False, allow_null=True)
     lease_duration_months = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     contact_request_id = serializers.IntegerField(required=False, allow_null=True)
     note = serializers.CharField(required=False, allow_blank=True, default='')
+    # Stripe card payment fields
+    card_number = serializers.CharField(required=False, allow_blank=True, max_length=25, default='')
+    card_exp = serializers.CharField(required=False, allow_blank=True, max_length=10, default='')
+    card_cvc = serializers.CharField(required=False, allow_blank=True, max_length=6, default='')
 
     def validate(self, attrs):
         b_type = attrs.get('booking_type', 'tour')
@@ -352,12 +358,72 @@ class BookingCreateSerializer(serializers.Serializer):
                     )
                 })
             
-            lease_months = attrs.get('lease_duration_months') or 1
-            min_lease = getattr(service.listing_detail, 'min_lease_months', 1) or 1
-            if lease_months < min_lease:
-                raise serializers.ValidationError({
-                    "lease_duration_months": f"Thời hạn thuê tối thiểu của căn hộ này là {min_lease} tháng."
-                })
+            check_out = attrs.get('check_out_date')
+            ld = getattr(service, 'listing_detail', None)
+            allows_st = bool(getattr(ld, 'allows_short_term', False)) if ld else False
+            daily_price = Decimal(str(getattr(ld, 'daily_price', 0) or 0)) if ld else Decimal('0')
+            monthly_price = Decimal(str(service.price or 0))
+            min_days = int(getattr(ld, 'min_lease_days', 1) or 1) if ld else 1
+            min_lease = int(getattr(ld, 'min_lease_months', 1) or 1) if ld else 1
+
+            if check_out:
+                if check_out <= move_in:
+                    raise serializers.ValidationError({
+                        "check_out_date": "Ngày trả nhà (kết thúc thuê) phải sau ngày nhận nhà ít nhất 1 ngày."
+                    })
+                r_days = (check_out - move_in).days
+                if r_days < 30:
+                    if not allows_st or daily_price <= 0:
+                        raise serializers.ValidationError({
+                            "check_out_date": f"Căn hộ này không nhận thuê ngắn ngày theo ngày (thời hạn tối thiểu {min_lease} tháng)."
+                        })
+                    if r_days < min_days:
+                        raise serializers.ValidationError({
+                            "check_out_date": f"Số ngày thuê ngắn hạn tối thiểu của căn hộ này là {min_days} ngày."
+                        })
+                    computed_amount = (daily_price * Decimal(r_days)).quantize(Decimal('1.00'))
+                    attrs['rental_mode'] = 'daily'
+                    attrs['rental_days'] = r_days
+                    attrs['lease_duration_months'] = 1
+                else:
+                    full_months = r_days // 30
+                    rem_days = r_days % 30
+                    if not allows_st and full_months < min_lease:
+                        raise serializers.ValidationError({
+                            "check_out_date": f"Thời hạn thuê tối thiểu của căn hộ này là {min_lease} tháng ({min_lease * 30} ngày)."
+                        })
+                    eff_daily = daily_price if daily_price > 0 else (monthly_price / Decimal(30)).quantize(Decimal('1.00'))
+                    computed_amount = ((monthly_price * Decimal(full_months)) + (eff_daily * Decimal(rem_days))).quantize(Decimal('1.00'))
+                    attrs['rental_mode'] = 'monthly'
+                    attrs['rental_days'] = r_days
+                    attrs['lease_duration_months'] = max(1, full_months)
+
+                # Kiểm tra trùng lịch theo khoảng ngày [move_in, check_out)
+                overlapping = Booking.objects.filter(
+                    booking_type=BookingType.HOUSE_DEPOSIT,
+                    service=service,
+                    status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT, BookingStatus.CONFIRMED],
+                    check_out_date__isnull=False,
+                    move_in_date__lt=check_out,
+                    check_out_date__gt=move_in,
+                ).exists()
+                if overlapping:
+                    raise serializers.ValidationError({
+                        "check_out_date": "Căn hộ đã có lịch đặt trùng trong khoảng ngày bạn chọn. Vui lòng chọn khoảng ngày khác."
+                    })
+                attrs['computed_house_amount'] = computed_amount
+            else:
+                lease_months = attrs.get('lease_duration_months') or 1
+                if lease_months < min_lease:
+                    raise serializers.ValidationError({
+                        "lease_duration_months": f"Thời hạn thuê tối thiểu của căn hộ này là {min_lease} tháng."
+                    })
+                dep_amt = getattr(ld, 'deposit_amount', None) if ld else None
+                if dep_amt is None:
+                    dep_amt = monthly_price
+                attrs['computed_house_amount'] = Decimal(str(dep_amt or 0))
+                attrs['rental_mode'] = 'monthly'
+                attrs['rental_days'] = lease_months * 30
             attrs['service_obj'] = service
 
         elif b_type == 'vehicle_rental':
@@ -444,9 +510,15 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     service_start_at = serializers.SerializerMethodField()
     dispute_deadline_at = serializers.SerializerMethodField()
     move_in_date = serializers.DateField(read_only=True)
+    check_out_date = serializers.DateField(read_only=True)
+    rental_days = serializers.IntegerField(read_only=True)
+    rental_mode = serializers.CharField(read_only=True)
     lease_duration_months = serializers.IntegerField(read_only=True)
     adult_quantity = serializers.IntegerField(read_only=True)
     child_quantity = serializers.IntegerField(read_only=True)
+    free_child_quantity = serializers.IntegerField(read_only=True)
+    payment_channel = serializers.CharField(read_only=True)
+    stripe_payment_id = serializers.CharField(read_only=True)
     customer_pickup_address = serializers.CharField(read_only=True)
     unit_price = serializers.SerializerMethodField()
     child_price = serializers.SerializerMethodField()
@@ -819,12 +891,18 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'service_start_at',
             'dispute_deadline_at',
             'move_in_date',
+            'check_out_date',
+            'rental_days',
+            'rental_mode',
             'lease_duration_months',
             'unit_price',
             'child_price',
             'quantity',
             'adult_quantity',
             'child_quantity',
+            'free_child_quantity',
+            'payment_channel',
+            'stripe_payment_id',
             'customer_pickup_address',
             'tour_category',
             'duration_display',
