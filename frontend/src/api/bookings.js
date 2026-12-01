@@ -211,6 +211,22 @@ export async function createSimPurchaseWithWallet(data) {
 }
 
 /**
+ * API Tạo đơn đặt dịch vụ và thanh toán tức thì bằng Thẻ quốc tế Mastercard / Visa (Stripe)
+ */
+export async function createBookingWithStripe(data) {
+  const res = await apiClient.post('/api/bookings/create-with-stripe/', data);
+  return res.data;
+}
+
+/**
+ * API Thanh toán đơn đặt dịch vụ đã tạo sẵn bằng Thẻ quốc tế Mastercard / Visa (Stripe)
+ */
+export async function payBookingWithStripe(bookingId, cardData) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/pay-with-stripe/`, cardData);
+  return res.data;
+}
+
+/**
  * API Lấy danh sách thông báo trên Chuông thông báo (Notification Bell)
  */
 export async function getMyNotifications(params = {}) {

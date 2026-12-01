@@ -81,6 +81,10 @@ class TourDetailSerializer(serializers.ModelSerializer):
         input_formats=['%H:%M', '%H:%M:%S', 'iso-8601']
     )
     booking_cutoff_hours = serializers.IntegerField(read_only=True)
+    has_child_pricing = serializers.BooleanField(required=False, default=False)
+    child_free_under_age = serializers.IntegerField(required=False, default=5, min_value=0, max_value=17)
+    child_min_age = serializers.IntegerField(required=False, default=5, min_value=0, max_value=17)
+    child_max_age = serializers.IntegerField(required=False, default=11, min_value=1, max_value=17)
     child_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
     pickup_type = serializers.ChoiceField(
         choices=['meeting_point', 'customer_location'],
@@ -104,6 +108,7 @@ class TourDetailSerializer(serializers.ModelSerializer):
         fields = [
             'tour_category', 'duration_days', 'duration_nights', 'duration_display',
             'default_departure_time', 'booking_cutoff_hours',
+            'has_child_pricing', 'child_free_under_age', 'child_min_age', 'child_max_age',
             'child_price', 'pickup_type', 'meeting_point_address',
             'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
             'itinerary', 'max_seats_per_departure', 'departures'
@@ -118,22 +123,75 @@ class TourDetailSerializer(serializers.ModelSerializer):
             m_addr = self.instance.meeting_point_address
 
         if p_type == 'meeting_point' and m_addr is not None and not str(m_addr).strip():
-            # Cho phép trống khi lưu nháp cũ nhưng chuẩn hóa chuỗi sạch
             attrs['meeting_point_address'] = ''
         elif m_addr is not None:
             attrs['meeting_point_address'] = str(m_addr).strip()
+
+        has_child = attrs.get('has_child_pricing')
+        if has_child is None and self.instance:
+            has_child = self.instance.has_child_pricing
+        free_under = attrs.get('child_free_under_age')
+        if free_under is None and self.instance:
+            free_under = self.instance.child_free_under_age
+        min_age = attrs.get('child_min_age')
+        if min_age is None and self.instance:
+            min_age = self.instance.child_min_age
+        max_age = attrs.get('child_max_age')
+        if max_age is None and self.instance:
+            max_age = self.instance.child_max_age
+        c_price = attrs.get('child_price')
+        if c_price is None and self.instance:
+            c_price = self.instance.child_price
+
+        if has_child:
+            if min_age is not None and max_age is not None and min_age > max_age:
+                raise serializers.ValidationError({
+                    'child_max_age': 'Tuổi tối đa của trẻ em phải lớn hơn hoặc bằng tuổi bắt đầu tính vé trẻ em.'
+                })
+            if free_under is not None and min_age is not None and free_under > min_age:
+                raise serializers.ValidationError({
+                    'child_free_under_age': 'Độ tuổi miễn phí (dưới X tuổi) không được vượt quá tuổi bắt đầu tính vé trẻ em.'
+                })
+            if c_price is not None and float(c_price) < 0:
+                raise serializers.ValidationError({
+                    'child_price': 'Giá vé trẻ em không được nhỏ hơn 0.'
+                })
+        else:
+            if 'child_price' not in attrs and not self.instance:
+                attrs['child_price'] = 0
+
         return attrs
 
 
 class ListingDetailSerializer(serializers.ModelSerializer):
     area_sqm = serializers.DecimalField(max_digits=8, decimal_places=2, required=False, allow_null=True)
     min_lease_months = serializers.IntegerField(required=False, allow_null=True, default=1)
+    allows_short_term = serializers.BooleanField(required=False, default=False)
+    daily_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    min_lease_days = serializers.IntegerField(required=False, default=1, min_value=1)
     deposit_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     extra_attributes = serializers.JSONField(required=False, default=dict)
 
     class Meta:
         model = ListingDetail
-        fields = ['area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes']
+        fields = [
+            'area_sqm', 'min_lease_months',
+            'allows_short_term', 'daily_price', 'min_lease_days',
+            'deposit_amount', 'extra_attributes'
+        ]
+
+    def validate(self, attrs):
+        allows_st = attrs.get('allows_short_term')
+        if allows_st is None and self.instance:
+            allows_st = self.instance.allows_short_term
+        d_price = attrs.get('daily_price')
+        if d_price is None and self.instance:
+            d_price = self.instance.daily_price
+        if allows_st and (d_price is None or float(d_price) <= 0):
+            raise serializers.ValidationError({
+                'daily_price': 'Vui lòng nhập đơn giá thuê theo ngày lớn hơn 0 khi bật cho phép thuê ngắn ngày.'
+            })
+        return attrs
 
 
 class ServiceSerializer(serializers.ModelSerializer):
@@ -317,6 +375,9 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     seats_available = serializers.SerializerMethodField()
     area_sqm = serializers.SerializerMethodField()
     min_lease_months = serializers.SerializerMethodField()
+    allows_short_term = serializers.SerializerMethodField()
+    daily_price = serializers.SerializerMethodField()
+    min_lease_days = serializers.SerializerMethodField()
     deposit_amount = serializers.SerializerMethodField()
     extra_attributes = serializers.SerializerMethodField()
     # Các trường mở rộng cho Tour chuyên nghiệp & Đánh giá sao
@@ -324,6 +385,10 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     duration_display = serializers.SerializerMethodField()
     duration_days = serializers.SerializerMethodField()
     duration_nights = serializers.SerializerMethodField()
+    has_child_pricing = serializers.SerializerMethodField()
+    child_free_under_age = serializers.SerializerMethodField()
+    child_min_age = serializers.SerializerMethodField()
+    child_max_age = serializers.SerializerMethodField()
     child_price = serializers.SerializerMethodField()
     pickup_type = serializers.SerializerMethodField()
     meeting_point_address = serializers.SerializerMethodField()
@@ -344,8 +409,10 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             'category', 'category_name',
             'provider', 'provider_business_name',
             'next_departure', 'seats_available',
-            'area_sqm', 'min_lease_months', 'deposit_amount', 'extra_attributes',
+            'area_sqm', 'min_lease_months', 'allows_short_term', 'daily_price', 'min_lease_days',
+            'deposit_amount', 'extra_attributes',
             'tour_category', 'duration_display', 'duration_days', 'duration_nights',
+            'has_child_pricing', 'child_free_under_age', 'child_min_age', 'child_max_age',
             'child_price', 'pickup_type', 'meeting_point_address',
             'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
             'default_departure_time', 'booking_cutoff_hours', 'handover_time',
@@ -413,6 +480,21 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             return obj.listing_detail.min_lease_months
         return None
 
+    def get_allows_short_term(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return bool(getattr(obj.listing_detail, 'allows_short_term', False))
+        return False
+
+    def get_daily_price(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.daily_price
+        return None
+
+    def get_min_lease_days(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return getattr(obj.listing_detail, 'min_lease_days', 1) or 1
+        return 1
+
     def get_deposit_amount(self, obj):
         if hasattr(obj, 'listing_detail') and obj.listing_detail:
             if obj.listing_detail.deposit_amount is not None:
@@ -445,6 +527,29 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
             return getattr(obj.tour_detail, 'duration_nights', 0)
         return None
+
+    def get_has_child_pricing(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            td = obj.tour_detail
+            if getattr(td, 'has_child_pricing', False):
+                return True
+            return float(getattr(td, 'child_price', 0) or 0) > 0
+        return False
+
+    def get_child_free_under_age(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'child_free_under_age', 5)
+        return 5
+
+    def get_child_min_age(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'child_min_age', 5)
+        return 5
+
+    def get_child_max_age(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return getattr(obj.tour_detail, 'child_max_age', 11)
+        return 11
 
     def get_child_price(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:

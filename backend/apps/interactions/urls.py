@@ -22,6 +22,8 @@ from apps.interactions.views import (
     AdminDepositRejectView,
     BookingCreateWithWalletView,
     BookingPayWithWalletView,
+    BookingCreateWithStripeView,
+    BookingPayWithStripeView,
     AdminPayoutToWalletView,
     ProviderWithdrawalCreateView,
     WithdrawalRequestListView,
@@ -99,9 +101,11 @@ urlpatterns = [
     path('admin/wallet/deposits/<int:pk>/approve/', AdminDepositApproveView.as_view(), name='admin_wallet_deposit_approve'),
     path('admin/wallet/deposits/<int:pk>/reject/', AdminDepositRejectView.as_view(), name='admin_wallet_deposit_reject'),
 
-    # Thanh toán tour 1-click bằng Ví điện tử
+    # Thanh toán 1-click bằng Ví điện tử hoặc Thẻ quốc tế Visa/Mastercard (Stripe)
     path('bookings/create-with-wallet/', BookingCreateWithWalletView.as_view(), name='booking_create_with_wallet'),
     path('bookings/<int:pk>/pay-with-wallet/', BookingPayWithWalletView.as_view(), name='booking_pay_with_wallet'),
+    path('bookings/create-with-stripe/', BookingCreateWithStripeView.as_view(), name='booking_create_with_stripe'),
+    path('bookings/<int:pk>/pay-with-stripe/', BookingPayWithStripeView.as_view(), name='booking_pay_with_stripe'),
     path('admin/bookings/<int:booking_id>/payout-to-wallet/', AdminPayoutToWalletView.as_view(), name='admin_payout_to_wallet'),
 
     # Provider Rút tiền về Ngân hàng & Admin duyệt chuyển khoản

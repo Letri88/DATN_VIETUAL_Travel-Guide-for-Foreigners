@@ -306,6 +306,36 @@ class PublicServiceListView(APIView):
             except Exception:
                 pass
 
+        # Bộ lọc theo loại hình Tour du lịch (Miệt vườn, Văn hóa, Biển đảo, Ẩm thực, Mạo hiểm, City Tour...)
+        tour_category = request.query_params.get('tour_category')
+        if tour_category:
+            tc_raw = str(tour_category).strip()
+            tc_low = tc_raw.lower()
+            keyword_map = {
+                'cultural': ['văn hóa', 'lịch sử', 'cultural', 'di sản'],
+                'eco_garden': ['miệt vườn', 'sinh thái', 'eco', 'garden', 'nông trại'],
+                'beach_resort': ['biển đảo', 'nghỉ dưỡng', 'beach', 'island', 'resort'],
+                'food_street': ['ẩm thực', 'phố cổ', 'food', 'cuisine', 'street'],
+                'adventure': ['mạo hiểm', 'khám phá', 'adventure', 'trekking'],
+                'city_experience': ['city tour', 'địa phương', 'thành phố', 'local'],
+            }
+            matched_keywords = None
+            for code, kws in keyword_map.items():
+                if tc_low == code or any(k in tc_low for k in kws):
+                    matched_keywords = kws
+                    break
+            if matched_keywords:
+                q_tc = Q(tour_detail__tour_category__icontains=tc_raw)
+                for kw in matched_keywords:
+                    q_tc |= Q(tour_detail__tour_category__icontains=kw) | Q(title__icontains=kw)
+                queryset = queryset.filter(q_tc)
+            else:
+                queryset = queryset.filter(tour_detail__tour_category__icontains=tc_raw)
+
+        allows_short_term = request.query_params.get('allows_short_term')
+        if str(allows_short_term).strip().lower() in ['true', '1']:
+            queryset = queryset.filter(listing_detail__allows_short_term=True)
+
         # Bo loc chuyen sau cho Nha & Can ho (Chuc nang #10)
         min_area = request.query_params.get('min_area')
         if min_area:

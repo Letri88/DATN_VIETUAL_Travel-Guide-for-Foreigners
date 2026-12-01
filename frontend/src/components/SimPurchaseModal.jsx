@@ -538,7 +538,7 @@ export default function SimPurchaseModal({
                 </div>
               </div>
 
-              {/* Option 2: VietQR Ngân hàng */}
+              {/* Option 2: Thẻ quốc tế Visa / Mastercard */}
               <div 
                 onClick={() => setPaymentMethod('vietqr')}
                 className={`cursor-pointer p-4 rounded-xl border transition-all ${
@@ -550,11 +550,11 @@ export default function SimPurchaseModal({
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2 font-semibold text-sm text-gray-900">
                     <CreditCard className="w-4 h-4 text-blue-600" />
-                    <span>Mã VietQR Ngân hàng</span>
+                    <span>Thẻ quốc tế Visa / Mastercard</span>
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Quét QR chuyển khoản từ mọi App Ngân hàng Việt Nam (MB, VCB, Techcombank...).
+                  Thanh toán trực tuyến an toàn qua cổng Stripe, xác nhận mở khóa mã eSIM tức thì.
                 </p>
               </div>
             </div>
@@ -638,7 +638,7 @@ export default function SimPurchaseModal({
                 </>
               ) : (
                 <>
-                  <CreditCard className="w-4 h-4" /> Tiếp tục quét mã VietQR ({totalAmount.toLocaleString('vi-VN')} ₫)
+                  <CreditCard className="w-4 h-4" /> Thanh toán Thẻ Visa/Mastercard ({totalAmount.toLocaleString('vi-VN')} ₫)
                 </>
               )}
             </button>

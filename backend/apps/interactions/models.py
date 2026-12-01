@@ -66,6 +66,7 @@ class Booking(models.Model):
     quantity = models.PositiveIntegerField(default=1, verbose_name="Số lượng vé / người / đơn vị")
     adult_quantity = models.PositiveIntegerField(default=1, verbose_name="Số vé người lớn (áp dụng Tour)")
     child_quantity = models.PositiveIntegerField(default=0, verbose_name="Số vé trẻ em (áp dụng Tour)")
+    free_child_quantity = models.PositiveIntegerField(default=0, verbose_name="Số trẻ em miễn phí đi kèm (dưới tuổi tính phí)")
     customer_pickup_address = models.CharField(
         max_length=500,
         blank=True,
@@ -77,10 +78,38 @@ class Booking(models.Model):
         blank=True,
         verbose_name="Ngày nhận bàn giao nhà (Áp dụng cho Nhà/Căn hộ)"
     )
+    check_out_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Ngày trả nhà / kết thúc thuê (Áp dụng cho thuê ngắn ngày & dài hạn)"
+    )
+    rental_days = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Tổng số ngày thuê nhà theo lịch"
+    )
+    rental_mode = models.CharField(
+        max_length=20,
+        blank=True,
+        default='monthly',
+        verbose_name="Hình thức tính tiền thuê nhà (daily / monthly)"
+    )
     lease_duration_months = models.PositiveIntegerField(
         null=True,
         blank=True,
         verbose_name="Thời hạn thuê (tháng) (Áp dụng cho Nhà/Căn hộ)"
+    )
+    payment_channel = models.CharField(
+        max_length=25,
+        blank=True,
+        default='stripe_card',
+        verbose_name="Phương thức thanh toán (stripe_card / wallet / vietqr_legacy)"
+    )
+    stripe_payment_id = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name="Mã giao dịch thẻ quốc tế Visa/Mastercard (Stripe)"
     )
     status = models.CharField(
         max_length=20,

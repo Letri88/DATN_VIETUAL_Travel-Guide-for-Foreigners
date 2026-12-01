@@ -103,6 +103,15 @@ class TourCancellationPolicyTier(models.TextChoices):
     STRICT = 'strict', 'Nghiêm ngặt (Trước >= 14 ngày hoàn 100%, 7-13 ngày hoàn 50%)'
 
 
+class TourCategoryChoices(models.TextChoices):
+    CULTURAL = 'Du lịch văn hóa & Lịch sử', 'Du lịch văn hóa & Lịch sử'
+    ECO_GARDEN = 'Du lịch miệt vườn & Sinh thái', 'Du lịch miệt vườn & Sinh thái'
+    BEACH_RESORT = 'Du lịch biển đảo & Nghỉ dưỡng', 'Du lịch biển đảo & Nghỉ dưỡng'
+    FOOD_STREET = 'Du lịch ẩm thực & Phố cổ', 'Du lịch ẩm thực & Phố cổ'
+    ADVENTURE = 'Du lịch mạo hiểm & Khám phá', 'Du lịch mạo hiểm & Khám phá'
+    CITY_EXPERIENCE = 'City Tour & Trải nghiệm địa phương', 'City Tour & Trải nghiệm địa phương'
+
+
 class TourDetail(models.Model):
     """
     Chi tiết dành riêng cho dịch vụ Tour (chỉ khi service_type=tour).
@@ -117,11 +126,27 @@ class TourDetail(models.Model):
     tour_category = models.CharField(
         max_length=100,
         blank=True,
-        default='Văn hóa & Khám phá',
-        verbose_name="Loại tour (Nghỉ dưỡng, Mạo hiểm, Văn hóa, Sinh thái...)"
+        default=TourCategoryChoices.CULTURAL,
+        verbose_name="Loại hình tour du lịch"
     )
     duration_days = models.PositiveIntegerField(default=1, verbose_name="Thời lượng: Số ngày")
     duration_nights = models.PositiveIntegerField(default=0, verbose_name="Thời lượng: Số đêm")
+    has_child_pricing = models.BooleanField(
+        default=False,
+        verbose_name="Áp dụng tính tiền vé trẻ em riêng"
+    )
+    child_free_under_age = models.PositiveSmallIntegerField(
+        default=5,
+        verbose_name="Độ tuổi được miễn phí (dưới X tuổi)"
+    )
+    child_min_age = models.PositiveSmallIntegerField(
+        default=5,
+        verbose_name="Độ tuổi bắt đầu tính giá trẻ em (từ X tuổi)"
+    )
+    child_max_age = models.PositiveSmallIntegerField(
+        default=11,
+        verbose_name="Độ tuổi tối đa tính giá trẻ em (đến Y tuổi)"
+    )
     child_price = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -274,7 +299,22 @@ class ListingDetail(models.Model):
     min_lease_months = models.PositiveIntegerField(
         blank=True,
         null=True,
-        verbose_name="Thời hạn thuê tối thiểu (tháng) - Chỉ áp dụng cho House"
+        verbose_name="Thời hạn thuê tối thiểu theo tháng - Chỉ áp dụng cho House"
+    )
+    allows_short_term = models.BooleanField(
+        default=False,
+        verbose_name="Cho phép thuê ngắn ngày (theo ngày)"
+    )
+    daily_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        verbose_name="Đơn giá thuê theo ngày (VND/ngày)"
+    )
+    min_lease_days = models.PositiveIntegerField(
+        default=1,
+        verbose_name="Số ngày thuê tối thiểu khi thuê ngắn ngày"
     )
     deposit_amount = models.DecimalField(
         max_digits=12,

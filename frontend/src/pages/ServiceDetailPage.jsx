@@ -67,6 +67,7 @@ export default function ServiceDetailPage() {
   const [ticketQuantity, setTicketQuantity] = useState(1);
   const [adultQuantity, setAdultQuantity] = useState(1);
   const [childQuantity, setChildQuantity] = useState(0);
+  const [freeChildQuantity, setFreeChildQuantity] = useState(0);
   const [customerPickupAddress, setCustomerPickupAddress] = useState('');
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [isHouseContactOpen, setIsHouseContactOpen] = useState(false);
@@ -209,9 +210,10 @@ export default function ServiceDetailPage() {
       notify.warning('Chưa chọn ngày khởi hành', 'Vui lòng chọn một ngày khởi hành trong mục Lịch khởi hành.');
       return;
     }
-    const totalSeats = adultQuantity + childQuantity;
+    const effectiveChildQty = service?.has_child_pricing ? childQuantity : 0;
+    const totalSeats = adultQuantity + effectiveChildQty;
     if (totalSeats < 1) {
-      notify.warning('Chưa chọn số lượng vé', 'Tổng số lượng vé đặt (người lớn + trẻ em) phải từ 1 trở lên.');
+      notify.warning('Chưa chọn số lượng vé', 'Tổng số lượng vé tính phí phải từ 1 trở lên.');
       return;
     }
     if (selectedDeparture.seats_available < totalSeats) {
@@ -231,21 +233,19 @@ export default function ServiceDetailPage() {
 
     setBookingSubmitting(true);
     try {
-      // 1. Tạo đơn đặt chỗ và trừ tồn kho trực tiếp trong transaction
       const res = await createBooking({
         tour_departure_id: selectedDeparture.id,
         quantity: totalSeats,
         adult_quantity: adultQuantity,
-        child_quantity: childQuantity,
+        child_quantity: effectiveChildQty,
+        free_child_quantity: freeChildQuantity,
         customer_pickup_address: service.pickup_type === 'customer_location' ? customerPickupAddress.trim() : ''
       });
       const newBooking = res.data;
 
-      // 2. Lấy mã QR thanh toán VietQR Escrow
-      const qrRes = await getBookingPaymentQR(newBooking.id);
-      setPaymentData(qrRes.data);
+      setPaymentData(newBooking);
       setIsPaymentModalOpen(true);
-      toast.success('Đã giữ chỗ thành công! Vui lòng quét mã VietQR để hoàn tất.');
+      toast.success('Đã giữ chỗ thành công! Vui lòng thanh toán qua Thẻ Visa / Mastercard hoặc Ví Vietual.');
 
       // 3. Cập nhật số chỗ còn lại trên giao diện tức thì
       if (service && service.departures) {
@@ -1432,25 +1432,47 @@ export default function ServiceDetailPage() {
                     marginBottom: '16px'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>Vé Người lớn:</span>
+                      <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>
+                        Vé Người lớn ({service.has_child_pricing ? `từ ${(service.child_max_age ?? 11) + 1} tuổi` : `từ ${service.child_free_under_age ?? 5} tuổi`}):
+                      </span>
                       <strong style={{ fontSize: '14px', color: '#0284c7' }}>
                         {Number(service.price).toLocaleString('vi-VN')} đ / vé
                       </strong>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>Vé Trẻ em (4 - 11T):</span>
-                      <strong style={{ fontSize: '14px', color: '#059669' }}>
-                        {Number(service.child_price || 0) > 0 ? `${Number(service.child_price).toLocaleString('vi-VN')} đ / vé` : 'Miễn phí'}
-                      </strong>
+                    {service.has_child_pricing ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>
+                          Vé Trẻ em ({service.child_min_age ?? 5} – {service.child_max_age ?? 11} tuổi):
+                        </span>
+                        <strong style={{ fontSize: '14px', color: '#d97706' }}>
+                          {Number(service.child_price || 0).toLocaleString('vi-VN')} đ / vé
+                        </strong>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ fontSize: '12.5px', color: '#64748b' }}>Chính sách trẻ em:</span>
+                        <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>Không tách giá riêng trẻ em</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '5px', borderTop: '1px dashed #bae6fd' }}>
+                      <span style={{ fontSize: '12.5px', color: '#15803d', fontWeight: '700' }}>
+                        👶 Mức tuổi miễn phí (Dưới {service.child_free_under_age ?? 5} tuổi):
+                      </span>
+                      <strong style={{ fontSize: '13px', color: '#059669' }}>Miễn phí (0 đ)</strong>
                     </div>
                   </div>
 
-                  {/* BỘ CHỌN SỐ LƯỢNG VÉ NGƯỜI LỚN & TRẺ EM */}
+                  {/* BỘ CHỌN SỐ LƯỢNG VÉ NGƯỜI LỚN, TRẺ EM & EM BÉ MIỄN PHÍ */}
                   <div style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
-                        Người lớn:
-                      </label>
+                      <div>
+                        <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
+                          Người lớn:
+                        </label>
+                        <span style={{ fontSize: '11px', color: '#64748b' }}>
+                          {service.has_child_pricing ? `Từ ${(service.child_max_age ?? 11) + 1} tuổi trở lên` : `Từ ${service.child_free_under_age ?? 5} tuổi trở lên`}
+                        </span>
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <button
                           type="button"
@@ -1472,27 +1494,61 @@ export default function ServiceDetailPage() {
                       </div>
                     </div>
 
+                    {service.has_child_pricing && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
+                            Trẻ em (Tính vé trẻ em):
+                          </label>
+                          <span style={{ fontSize: '11px', color: '#d97706', fontWeight: 600 }}>
+                            Từ {service.child_min_age ?? 5} đến {service.child_max_age ?? 11} tuổi
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setChildQuantity(prev => Math.max(0, prev - 1))}
+                            style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                          >
+                            -
+                          </button>
+                          <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: '700', fontSize: '15px' }}>
+                            {childQuantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setChildQuantity(prev => Math.min(30, prev + 1))}
+                            style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
-                        <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
-                          Trẻ em:
+                        <label style={{ fontSize: '13px', fontWeight: '700', color: '#15803d', display: 'block' }}>
+                          Trẻ nhỏ đi kèm (Miễn phí):
                         </label>
-                        <span style={{ fontSize: '11px', color: '#64748b' }}>Từ 4 đến 11 tuổi</span>
+                        <span style={{ fontSize: '11px', color: '#059669' }}>
+                          Dưới {service.child_free_under_age ?? 5} tuổi • 0 đ
+                        </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <button
                           type="button"
-                          onClick={() => setChildQuantity(prev => Math.max(0, prev - 1))}
+                          onClick={() => setFreeChildQuantity(prev => Math.max(0, prev - 1))}
                           style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
                         >
                           -
                         </button>
-                        <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: '700', fontSize: '15px' }}>
-                          {childQuantity}
+                        <span style={{ minWidth: '24px', textAlign: 'center', fontWeight: '700', fontSize: '15px', color: '#059669' }}>
+                          {freeChildQuantity}
                         </span>
                         <button
                           type="button"
-                          onClick={() => setChildQuantity(prev => Math.min(30, prev + 1))}
+                          onClick={() => setFreeChildQuantity(prev => Math.min(10, prev + 1))}
                           style={{ width: '32px', height: '32px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '16px', fontWeight: '700', cursor: 'pointer' }}
                         >
                           +
@@ -1513,10 +1569,10 @@ export default function ServiceDetailPage() {
                     alignItems: 'center'
                   }}>
                     <span style={{ fontSize: '13px', color: '#475569', fontWeight: '600' }}>
-                      Tổng tiền ({adultQuantity + childQuantity} vé):
+                      Tổng tiền ({adultQuantity + (service.has_child_pricing ? childQuantity : 0)} vé tính phí{freeChildQuantity > 0 ? ` + ${freeChildQuantity} bé miễn phí` : ''}):
                     </span>
                     <strong style={{ fontSize: '18px', color: '#0284c7', fontWeight: '800' }}>
-                      {((adultQuantity * (Number(service.price) || 0)) + (childQuantity * (Number(service.child_price) || 0))).toLocaleString('vi-VN')} đ
+                      {((adultQuantity * (Number(service.price) || 0)) + ((service.has_child_pricing ? childQuantity : 0) * (Number(service.child_price) || 0))).toLocaleString('vi-VN')} đ
                     </strong>
                   </div>
 
@@ -1657,7 +1713,7 @@ export default function ServiceDetailPage() {
                       </>
                     ) : (
                       <>
-                        <CreditCard size={18} /> Đặt Tour ngay (VietQR)
+                        <CreditCard size={18} /> Đặt Tour ngay (Thẻ Visa / Mastercard • Ví)
                       </>
                     )}
                   </button>
@@ -1689,7 +1745,22 @@ export default function ServiceDetailPage() {
                 </div>
               ) : service.service_type === 'house' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Nút 1: Đặt cọc giữ chỗ Escrow */}
+                  {service.allows_short_term && Number(service.daily_price) > 0 && (
+                    <div style={{
+                      padding: '10px 12px', borderRadius: '10px',
+                      backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0',
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                    }}>
+                      <div>
+                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#166534' }}>⚡ HỖ TRỢ THUÊ NGẮN NGÀY</div>
+                        <div style={{ fontSize: '11px', color: '#15803d' }}>Từ {service.min_lease_days || 1} ngày (chọn lịch nhận – trả)</div>
+                      </div>
+                      <strong style={{ fontSize: '15px', color: '#15803d', fontWeight: 800 }}>
+                        {Number(service.daily_price).toLocaleString('vi-VN')} đ/ngày
+                      </strong>
+                    </div>
+                  )}
+                  {/* Nút 1: Đặt thuê nhà ngắn ngày / dài hạn Escrow */}
                   <button
                     type="button"
                     onClick={() => setIsHouseDepositOpen(true)}
@@ -1711,7 +1782,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <ShieldCheck size={18} /> Đặt cọc giữ chỗ căn hộ (Escrow)
+                    <ShieldCheck size={18} /> {service.allows_short_term ? 'Đặt thuê nhà (Ngắn ngày / Theo tháng)' : 'Đặt thuê / Giữ chỗ căn hộ (Escrow)'}
                   </button>
 
                   {/* Nút 2: Hỏi Chủ nhà / Kiểm tra phòng trống trên Sàn */}
@@ -1975,7 +2046,7 @@ export default function ServiceDetailPage() {
                   <ShieldCheck size={14} color="#059669" /> Đảm bảo nội dung đã kiểm duyệt chính xác
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CreditCard size={14} color="#0284c7" /> Thanh toán liên ngân hàng chuẩn VietQR
+                  <CreditCard size={14} color="#0284c7" /> Thanh toán Thẻ quốc tế Mastercard / Visa (Stripe) & Ví nội bộ
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={14} color="#64748b" /> Phản hồi yêu cầu trong vòng 24 giờ
@@ -2327,64 +2398,36 @@ export default function ServiceDetailPage() {
           }}
         />
 
-        {/* MODAL ĐẶT CỌC GIỮ CHỖ CĂN HỘ ESCROW (CHỨC NĂNG #10) */}
+        {/* MODAL ĐẶT THUÊ NHÀ / CĂN HỘ ESCROW */}
         <HouseDepositModal
           isOpen={isHouseDepositOpen}
           onClose={() => setIsHouseDepositOpen(false)}
           service={service}
-          onOpenVietQRModal={async (bData) => {
-            try {
-              const qrRes = await getBookingPaymentQR(bData.id);
-              setPaymentData(qrRes.data);
-            } catch (err) {
-              console.error('Lỗi lấy mã VietQR cho đơn đặt cọc căn hộ:', err);
-              setPaymentData(bData);
-            }
-            setIsPaymentModalOpen(true);
-          }}
-          onSuccess={() => {
-            // Callback khi thanh toan vi thanh cong
-          }}
+          onSuccess={() => {}}
         />
 
-        {/* MODAL ĐẶT THUÊ XE ESCROW (CHỨC NĂNG #12) */}
+        {/* MODAL ĐẶT THUÊ XE ESCROW */}
         <VehicleRentalModal
           isOpen={isVehicleRentalOpen}
           onClose={() => setIsVehicleRentalOpen(false)}
           service={service}
-          onOpenVietQRModal={async (bData) => {
-            try {
-              const qrRes = await getBookingPaymentQR(bData.id);
-              setPaymentData(qrRes.data);
-            } catch (err) {
-              console.error('Lỗi lấy mã VietQR cho đơn thuê xe:', err);
-              setPaymentData(bData);
-            }
+          onOpenVietQRModal={(bData) => {
+            setPaymentData(bData);
             setIsPaymentModalOpen(true);
           }}
-          onSuccess={() => {
-            // Callback khi thanh toan vi thanh cong
-          }}
+          onSuccess={() => {}}
         />
 
-        {/* MODAL ĐẶT MUA SIM & ESIM DU LỊCH ESCROW (CHỨC NĂNG #12) */}
+        {/* MODAL ĐẶT MUA SIM & ESIM DU LỊCH ESCROW */}
         <SimPurchaseModal
           isOpen={isSimPurchaseOpen}
           onClose={() => setIsSimPurchaseOpen(false)}
           service={service}
-          onOpenVietQRModal={async (bData) => {
-            try {
-              const qrRes = await getBookingPaymentQR(bData.id);
-              setPaymentData(qrRes.data);
-            } catch (err) {
-              console.error('Lỗi lấy mã VietQR cho đơn mua SIM:', err);
-              setPaymentData(bData);
-            }
+          onOpenVietQRModal={(bData) => {
+            setPaymentData(bData);
             setIsPaymentModalOpen(true);
           }}
-          onSuccess={() => {
-            // Callback khi thanh toan vi thanh cong
-          }}
+          onSuccess={() => {}}
         />
 
         {/* MODAL ỨNG TUYỂN VIỆC LÀM & TẢI CV TRỰC TIẾP (JOB APPLICATION) */}
