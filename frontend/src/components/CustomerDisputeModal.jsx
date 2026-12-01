@@ -177,7 +177,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
                     Hồ sơ đang chờ Quản trị viên Sàn thẩm định
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#c2410c', marginTop: '4px', lineHeight: 1.5 }}>
-                    Sàn đang đối chiếu dẫn chứng với Nhà cung cấp và sẽ giải quyết hoàn tiền trực tiếp vào Ví của bạn. Dòng tiền giải ngân đang được tạm đóng băng để bảo vệ bạn.
+                    Sàn đang đối chiếu dẫn chứng với Nhà cung cấp và sẽ hoàn tiền trực tiếp về thẻ thanh toán Visa/Mastercard của bạn nếu khiếu nại hợp lệ. Dòng tiền giải ngân đang được tạm đóng băng để bảo vệ bạn.
                   </div>
                 </div>
               </div>

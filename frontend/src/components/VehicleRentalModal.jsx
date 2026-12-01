@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
-  X, ShieldCheck, CreditCard, Wallet, 
-  AlertCircle, RefreshCw, Lock, Car, MapPin, Check, Calendar, Info
+  X, ShieldCheck, CreditCard, 
+  RefreshCw, Lock, Car, MapPin, Check, Calendar, Info
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createBooking, createVehicleRentalWithWallet } from '../api/bookings';
-import { getMyWalletBalance } from '../api/wallet';
+import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 
 export default function VehicleRentalModal({ 
@@ -15,8 +15,7 @@ export default function VehicleRentalModal({
   initialPickupDate = '',
   initialRentalDays = null,
   contactRequestId = null,
-  onOpenVietQRModal, 
-  onOpenWalletDepositModal, 
+  onOpenPaymentModal,
   onSuccess 
 }) {
   const { isAuthenticated } = useAuth();
@@ -30,12 +29,7 @@ export default function VehicleRentalModal({
   const [vehicleQuantity, setVehicleQuantity] = useState(1);
   const [deliveryOption, setDeliveryOption] = useState('store'); // 'store' | 'hotel'
   const [deliveryAddressNote, setDeliveryAddressNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('wallet'); // 'wallet' | 'vietqr'
   const [submitting, setSubmitting] = useState(false);
-
-  // Ví cá nhân
-  const [walletBalance, setWalletBalance] = useState(0);
-  const [loadingBalance, setLoadingBalance] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -47,24 +41,6 @@ export default function VehicleRentalModal({
       setDeliveryAddressNote('');
     }
   }, [isOpen, initialPickupDate, initialRentalDays, minRentalDays]);
-
-  useEffect(() => {
-    if (isOpen && isAuthenticated) {
-      async function loadBal() {
-        setLoadingBalance(true);
-        try {
-          const res = await getMyWalletBalance();
-          const bal = res?.data?.wallet_balance ?? res?.wallet_balance ?? res?.balance ?? 0;
-          setWalletBalance(Number(bal));
-        } catch (err) {
-          console.error('Lỗi lấy số dư ví:', err);
-        } finally {
-          setLoadingBalance(false);
-        }
-      }
-      loadBal();
-    }
-  }, [isOpen, isAuthenticated]);
 
   if (!isOpen || !service) return null;
 
@@ -86,7 +62,6 @@ export default function VehicleRentalModal({
   const safeDays = Math.max(minRentalDays, parseInt(rentalDays, 10) || minRentalDays);
   const safeQty = Math.max(1, parseInt(vehicleQuantity, 10) || 1);
   const totalAmount = unitPrice * safeDays * safeQty;
-  const isWalletSufficient = walletBalance >= totalAmount;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -112,42 +87,23 @@ export default function VehicleRentalModal({
         : 'Nhận xe trực tiếp tại cửa hàng';
 
       const payload = {
+        booking_type: 'vehicle_rental',
         service_id: service.id,
         move_in_date: pickupDate,
         lease_duration_months: safeDays,
         quantity: safeQty,
-        note: fullNote,
+        special_requests: fullNote,
         ...(contactRequestId ? { contact_request_id: contactRequestId } : {})
       };
 
-      if (paymentMethod === 'wallet') {
-        if (!isWalletSufficient) {
-          toast.error('Số dư ví không đủ. Vui lòng nạp thêm tiền hoặc chọn Quét mã VietQR.');
-          if (onOpenWalletDepositModal) {
-            onClose();
-            onOpenWalletDepositModal(totalAmount - walletBalance);
-          }
-          return;
-        }
-
-        const res = await createVehicleRentalWithWallet(payload);
-        toast.success('Đặt thuê xe giữ chỗ thành công! Đã mở khóa địa chỉ cửa hàng và số điện thoại chủ xe.');
-        if (onSuccess) onSuccess(res.data);
-        onClose();
-      } else {
-        // VietQR
-        const res = await createBooking({
-          booking_type: 'vehicle_rental',
-          ...payload
-        });
-
-        toast.success('Đã tạo đơn giữ xe! Vui lòng quét mã VietQR để hoàn tất.');
-        onClose();
-        if (onOpenVietQRModal) {
-          onOpenVietQRModal(res.data);
-        } else if (onSuccess) {
-          onSuccess(res.data);
-        }
+      const res = await createBooking(payload);
+      const createdBooking = res?.data || res;
+      toast.success('Đã giữ xe trong 15 phút! Vui lòng thanh toán qua Thẻ Visa / Mastercard.');
+      onClose();
+      if (onOpenPaymentModal) {
+        onOpenPaymentModal(createdBooking);
+      } else if (onSuccess) {
+        onSuccess(createdBooking);
       }
     } catch (err) {
       console.error('Lỗi đặt thuê xe:', err);
@@ -158,7 +114,7 @@ export default function VehicleRentalModal({
     }
   };
 
-  return (
+  return createPortal(
     <div style={{
       position: 'fixed',
       top: 0,
@@ -418,62 +374,14 @@ export default function VehicleRentalModal({
             </div>
           )}
 
-          {/* Chọn Phương thức thanh toán */}
-          <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>
-              Phương thức thanh toán:
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              {/* Option Ví điện tử */}
-              <div
-                onClick={() => setPaymentMethod('wallet')}
-                style={{
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: paymentMethod === 'wallet' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: paymentMethod === 'wallet' ? '#f0f9ff' : '#ffffff',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <Wallet size={18} color={paymentMethod === 'wallet' ? '#0284c7' : '#64748b'} />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Ví Vietual (1-Click)</div>
-                  <div style={{ fontSize: '11px', color: isWalletSufficient ? '#166534' : '#dc2626', fontWeight: '600' }}>
-                    {loadingBalance ? 'Đang tải...' : `Số dư: ${walletBalance.toLocaleString('vi-VN')} đ`}
-                  </div>
-                </div>
-              </div>
-
-              {/* Option Thẻ quốc tế Visa / Mastercard */}
-              <div
-                onClick={() => setPaymentMethod('vietqr')}
-                style={{
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: paymentMethod === 'vietqr' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                  backgroundColor: paymentMethod === 'vietqr' ? '#f0f9ff' : '#ffffff',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <CreditCard size={18} color={paymentMethod === 'vietqr' ? '#0284c7' : '#64748b'} />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Thẻ Visa / Mastercard</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Xác nhận tức thì qua Stripe</div>
-                </div>
-              </div>
-            </div>
-
-            {paymentMethod === 'wallet' && !isWalletSufficient && (
-              <div style={{ marginTop: '8px', fontSize: '12px', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <AlertCircle size={13} /> Số dư ví không đủ. Cần nạp thêm {(totalAmount - walletBalance).toLocaleString('vi-VN')} đ hoặc chọn Thẻ Visa / Mastercard.
-              </div>
-            )}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            padding: '10px 12px', borderRadius: '10px',
+            backgroundColor: '#eff6ff', border: '1px solid #bfdbfe',
+            fontSize: '12.5px', color: '#1e40af', marginBottom: '16px'
+          }}>
+            <CreditCard size={16} style={{ flexShrink: 0 }} />
+            <span>Bước tiếp theo sẽ mở cổng thanh toán <strong>Thẻ Visa / Mastercard (Stripe)</strong> — giữ xe trong <strong>15 phút</strong>.</span>
           </div>
 
           {/* Action buttons */}
@@ -501,7 +409,7 @@ export default function VehicleRentalModal({
               disabled={submitting}
               style={{
                 padding: '11px 24px',
-                backgroundColor: submitting ? '#94a3b8' : '#ea580c',
+                backgroundColor: submitting ? '#94a3b8' : '#2563eb',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '8px',
@@ -511,23 +419,24 @@ export default function VehicleRentalModal({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                boxShadow: '0 4px 14px rgba(234, 88, 12, 0.35)'
+                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)'
               }}
             >
               {submitting ? (
                 <>
-                  <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> Đang xử lý...
+                  <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> Đang tạo đơn...
                 </>
               ) : (
                 <>
-                  <Car size={16} /> Đặt thuê xe ({totalAmount.toLocaleString('vi-VN')} đ)
+                  <CreditCard size={16} /> Tiếp tục thanh toán ({totalAmount.toLocaleString('vi-VN')} đ)
                 </>
               )}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

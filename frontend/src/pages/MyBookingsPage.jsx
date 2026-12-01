@@ -135,7 +135,7 @@ export default function MyBookingsPage() {
     const tierNote = preview?.tier_label ? `\n• Chính sách áp dụng: ${preview.tier_label}` : '';
 
     const confirmMsg = isPaid
-      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?${tierNote}\n• Mức hoàn tiền hiện tại: ${rate}% (${formatVND(expectedRefund)}) sẽ được cộng ngay vào Ví Vietual của bạn.`
+      ? `Bạn có chắc chắn muốn hủy đơn #${booking.id} (${booking.tour_title})?${tierNote}\n• Mức hoàn tiền hiện tại: ${rate}% (${formatVND(expectedRefund)}) sẽ được hoàn trực tiếp về thẻ thanh toán Visa/Mastercard của bạn qua cổng Stripe.`
       : `Bạn có chắc chắn muốn hủy đơn giữ chỗ #${booking.id}?`;
 
     const confirmed = await dialog.confirm({
@@ -811,6 +811,22 @@ export default function MyBookingsPage() {
 
                             {isAwaiting && (
                               <>
+                                {booking.payment_expires_at && (
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '5px 10px',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#fff7ed',
+                                    border: '1px solid #fed7aa',
+                                    color: '#c2410c',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 700
+                                  }}>
+                                    <Clock size={13} /> Giữ chỗ tới {new Date(booking.payment_expires_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                )}
                                 <button
                                   onClick={() => handleOpenPaymentQR(booking)}
                                   style={{
@@ -1397,9 +1413,8 @@ export default function MyBookingsPage() {
         onClose={() => setDepositTargetInquiry(null)}
         service={depositTargetInquiry?.service}
         initialMoveInDate={depositTargetInquiry?.moveInDate}
-        initialLeaseMonths={depositTargetInquiry?.leaseMonths}
         contactRequestId={depositTargetInquiry?.reqId}
-        onOpenVietQRModal={(newBooking) => {
+        onOpenPaymentModal={(newBooking) => {
           setDepositTargetInquiry(null);
           fetchBookings();
           fetchInquiries();
