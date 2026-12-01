@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, Briefcase, FileText, Send, CheckCircle2, 
-  MapPin, DollarSign, Calendar, ShieldCheck, Info, RefreshCw, User, Phone, Mail, Link as LinkIcon,
-  UploadCloud, Trash2, FileCheck, Paperclip, ExternalLink
+import { createPortal } from 'react-dom';
+import {
+  X, Briefcase, FileText, Send,
+  MapPin, ShieldCheck, Info, RefreshCw,
+  UploadCloud, Trash2, FileCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createContactRequest, uploadCandidateCV } from '../api/bookings';
@@ -27,7 +28,7 @@ export default function JobApplicationModal({
   const [phone, setPhone] = useState('');
   const [visaStatus, setVisaStatus] = useState('e_visa');
   const [cvUrl, setCvUrl] = useState('');
-  const [uploadedFile, setUploadedFile] = useState(null); // { file_url, file_name, file_size }
+  const [uploadedFile, setUploadedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [expectedSalary, setExpectedSalary] = useState('');
@@ -46,8 +47,7 @@ export default function JobApplicationModal({
       setUploadedFile(null);
       setUploading(false);
       setExpectedSalary('');
-      const today = new Date().toISOString().split('T')[0];
-      setAvailableDate(today);
+      setAvailableDate(new Date().toISOString().split('T')[0]);
       setCoverLetter('');
     }
   }, [isOpen, user]);
@@ -65,20 +65,15 @@ export default function JobApplicationModal({
 
   const handleFileProcess = async (file) => {
     if (!file) return;
-
-    // Validate size (max 10MB)
     if (file.size > 10 * 1024 * 1024) {
       toast.error('Dung lượng tệp vượt quá 10MB. Vui lòng chọn tệp nhỏ hơn.');
       return;
     }
-
-    // Validate extension
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['pdf', 'docx', 'doc'].includes(ext)) {
       toast.error('Chỉ chấp nhận tệp định dạng PDF (.pdf) hoặc Word (.docx, .doc).');
       return;
     }
-
     setUploading(true);
     try {
       const res = await uploadCandidateCV(file);
@@ -88,8 +83,7 @@ export default function JobApplicationModal({
         toast.success(`Đã tải lên tệp CV thành công: ${file.name}`);
       }
     } catch (err) {
-      const errMsg = err?.response?.data?.message || err?.message || 'Không thể tải lên tệp CV. Vui lòng thử lại.';
-      toast.error(errMsg);
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể tải lên tệp CV.');
     } finally {
       setUploading(false);
     }
@@ -98,11 +92,7 @@ export default function JobApplicationModal({
   const handleDrag = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setDragActive(false);
-    }
+    setDragActive(e.type === 'dragenter' || e.type === 'dragover');
   };
 
   const handleDrop = (e) => {
@@ -117,16 +107,12 @@ export default function JobApplicationModal({
   const handleRemoveFile = () => {
     setUploadedFile(null);
     setCvUrl('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const formatFileSize = (bytes) => {
     if (!bytes) return '0 KB';
-    if (bytes < 1024 * 1024) {
-      return (bytes / 1024).toFixed(1) + ' KB';
-    }
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   };
 
@@ -136,12 +122,10 @@ export default function JobApplicationModal({
       toast.error('Vui lòng đăng nhập để nộp hồ sơ ứng tuyển.');
       return;
     }
-
     if (!uploadedFile && !cvUrl.trim()) {
       toast.error('Vui lòng tải lên tệp CV (PDF/Word) hoặc dán liên kết hồ sơ của bạn.');
       return;
     }
-
     if (!availableDate) {
       toast.error('Vui lòng chọn ngày sớm nhất bạn có thể bắt đầu làm việc.');
       return;
@@ -149,9 +133,8 @@ export default function JobApplicationModal({
 
     setSubmitting(true);
     try {
-      const matchedVisa = VISA_OPTIONS.find(v => v.value === visaStatus);
+      const matchedVisa = VISA_OPTIONS.find((v) => v.value === visaStatus);
       const visaLabel = matchedVisa ? matchedVisa.label : visaStatus;
-
       const fullCvPath = uploadedFile?.file_url
         ? (uploadedFile.file_url.startsWith('http') ? uploadedFile.file_url : `${window.location.origin}${uploadedFile.file_url}`)
         : cvUrl.trim();
@@ -160,7 +143,7 @@ export default function JobApplicationModal({
         `[HỒ SƠ ỨNG TUYỂN VIỆC LÀM / JOB APPLICATION]`,
         `• Vị trí ứng tuyển: ${jobPosition}`,
         `• Ứng viên: ${fullName.trim()} (${email.trim()})`,
-        `• SĐT / WhatsApp: ${phone.trim() || 'Chưa cung cấp'}`,
+        `• SĐT: ${phone.trim() || 'Chưa cung cấp'}`,
         `• Tình trạng Visa / Giấy phép: ${visaLabel}`,
         `• Mức lương kỳ vọng: ${expectedSalary.trim() || 'Theo thỏa thuận'}`,
         `• Ngày có thể nhận việc: ${availableDate}`,
@@ -170,343 +153,233 @@ export default function JobApplicationModal({
         coverLetter.trim() || 'Ứng viên chưa đính kèm thư giới thiệu.'
       ].filter(Boolean).join('\n');
 
-      const payload = {
+      const res = await createContactRequest({
         service_id: service.id,
         request_type: 'job_application',
         phone: phone.trim(),
         email: email.trim(),
         move_in_date: availableDate,
         message: structuredMessage
-      };
-
-      const res = await createContactRequest(payload);
-      toast.success(res?.message || 'Nộp hồ sơ ứng tuyển thành công! Nhà tuyển dụng sẽ sớm liên hệ phỏng vấn.');
+      });
+      toast.success(res?.message || 'Nộp hồ sơ ứng tuyển thành công! Nhà tuyển dụng sẽ sớm liên hệ.');
       onClose();
       if (onSuccess) onSuccess(res?.data || res);
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Không thể gửi hồ sơ ứng tuyển. Vui lòng thử lại.';
-      toast.error(msg);
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể gửi hồ sơ ứng tuyển.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        {/* Header Modal */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-amber-50 via-orange-50 to-yellow-50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-600 text-white rounded-xl shadow-md">
-              <Briefcase className="w-6 h-6" />
+  return createPortal(
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 9999,
+      backgroundColor: 'rgba(15, 23, 42, 0.7)', backdropFilter: 'blur(5px)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+    }} onClick={onClose}>
+      <div style={{
+        backgroundColor: '#fff', borderRadius: '20px', width: '100%', maxWidth: '620px',
+        maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)'
+      }} onClick={(e) => e.stopPropagation()}>
+        {/* Header */}
+        <div style={{
+          padding: '16px 24px', borderBottom: '1px solid #f1f5f9',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          background: 'linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{
+              width: '40px', height: '40px', borderRadius: '10px',
+              background: '#d97706', color: '#fff',
+              display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+              <Briefcase size={22} />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
                 Nộp Hồ Sơ Ứng Tuyển Expat
-                <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                  {jobType}
-                </span>
               </h3>
-              <p className="text-xs text-gray-500 line-clamp-1">Vị trí: {jobPosition}</p>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>
+                {jobPosition} • {jobType}
+              </p>
             </div>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors"
+            style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '50%', width: '34px', height: '34px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}
           >
-            <X className="w-5 h-5" />
+            <X size={18} />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-4 flex-1">
-          {/* Tóm tắt vị trí tuyển dụng */}
-          <div className="p-4 bg-gradient-to-br from-gray-50 to-amber-50/40 rounded-xl border border-gray-200/80">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Nhà tuyển dụng</span>
-                <h4 className="font-bold text-gray-900 text-base mt-0.5">{service.provider_business_name}</h4>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-xs font-medium text-gray-700 rounded-lg shadow-sm">
-                    <MapPin className="w-3.5 h-3.5 text-amber-600" /> {extra.working_location || service.region_name || 'Việt Nam'}
+        <form onSubmit={handleSubmit} style={{ overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* Tóm tắt công việc */}
+          <div style={{
+            padding: '12px 14px', borderRadius: '12px', background: '#fffbeb',
+            border: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+          }}>
+            <div>
+              <div style={{ fontSize: '0.74rem', color: '#92400e', fontWeight: 700 }}>{service.provider_business_name}</div>
+              <div style={{ fontSize: '0.82rem', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                <MapPin size={14} color="#d97706" /> {extra.working_location || service.region_name || 'Việt Nam'}
+                {extra.work_permit_sponsorship && (
+                  <span style={{ color: '#059669', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px', marginLeft: '6px' }}>
+                    <ShieldCheck size={14} /> Hỗ trợ Work Permit
                   </span>
-                  {extra.work_permit_sponsorship && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 rounded-lg shadow-sm">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Hỗ trợ Work Permit & TRC
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="text-xs text-gray-400 block">Mức thu nhập</span>
-                <span className="text-base font-extrabold text-amber-600 block">{salaryDisplay}</span>
+                )}
               </div>
             </div>
+            <strong style={{ fontSize: '1rem', color: '#d97706', fontWeight: 800 }}>{salaryDisplay}</strong>
           </div>
 
-          {/* Thông tin ứng viên */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-amber-600" /> Họ và tên ứng viên *
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Họ và tên ứng viên *
               </label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="vd: David Smith"
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-              />
+              <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }} />
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <Mail className="w-3.5 h-3.5 text-amber-600" /> Email liên hệ *
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Email liên hệ *
               </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="expat.dev@gmail.com"
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-              />
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }} />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <Phone className="w-3.5 h-3.5 text-amber-600" /> SĐT / WhatsApp *
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Số điện thoại
               </label>
-              <input
-                type="text"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+84 901 234 567"
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-              />
+              <input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+84..." style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }} />
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-amber-600" /> Ngày sớm nhất có thể đi làm *
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Ngày có thể nhận việc *
               </label>
-              <input
-                type="date"
-                required
-                value={availableDate}
-                onChange={(e) => setAvailableDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-              />
+              <input type="date" required value={availableDate} onChange={(e) => setAvailableDate(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }} />
             </div>
           </div>
 
-          {/* Tình trạng Visa & Mức lương mong muốn */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: '10px' }}>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-600" /> Tình trạng Visa tại VN *
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Tình trạng Visa / Giấy phép lao động
               </label>
-              <select
-                value={visaStatus}
-                onChange={(e) => setVisaStatus(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-amber-500"
-              >
-                {VISA_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
+              <select value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', background: '#fff' }}>
+                {VISA_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
               </select>
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <DollarSign className="w-3.5 h-3.5 text-emerald-600" /> Mức lương mong muốn
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Mức lương kỳ vọng
               </label>
-              <input
-                type="text"
-                value={expectedSalary}
-                onChange={(e) => setExpectedSalary(e.target.value)}
-                placeholder="vd: 45.000.000 ₫ hoặc $2,000/tháng"
-                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-              />
+              <input type="text" value={expectedSalary} onChange={(e) => setExpectedSalary(e.target.value)} placeholder="VD: 25tr / $1000" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.88rem' }} />
             </div>
           </div>
 
-          {/* TẢI LÊN TỆP CV TRỰC TIẾP (PDF, DOCX, DOC) */}
+          {/* Upload CV */}
           <div>
-            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-amber-600" /> Tệp CV đính kèm (PDF / Word) *
-              </span>
-              <span className="text-[11px] font-normal text-gray-500">Tối đa 10MB</span>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+              Tải lên Tệp CV (.PDF, .DOCX, .DOC — Tối đa 10MB) *
             </label>
-
-            {/* Hidden native file input */}
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files[0]) {
-                  handleFileProcess(e.target.files[0]);
-                }
-              }}
+              accept=".pdf,.doc,.docx"
+              onChange={(e) => e.target.files?.[0] && handleFileProcess(e.target.files[0])}
+              style={{ display: 'none' }}
             />
-
             {uploadedFile ? (
-              /* Thẻ tệp đã upload thành công */
-              <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <FileCheck className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-bold text-gray-900 truncate max-w-[280px]">
-                        {uploadedFile.file_name}
-                      </p>
-                      <span className="px-1.5 py-0.2 text-[10px] font-bold rounded bg-emerald-200 text-emerald-800">
-                        {uploadedFile.file_ext ? uploadedFile.file_ext.toUpperCase() : 'CV'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {formatFileSize(uploadedFile.file_size)} • Đã tải lên máy chủ
-                    </p>
-                  </div>
+              <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '10px 14px', borderRadius: '10px', background: '#ecfdf5', border: '1px solid #a7f3d0'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#065f46', fontSize: '0.85rem', fontWeight: 700 }}>
+                  <FileCheck size={18} /> {uploadedFile.file_name} ({formatFileSize(uploadedFile.file_size)})
                 </div>
-
-                <div className="flex items-center gap-1">
-                  {uploadedFile.file_url && (
-                    <a
-                      href={uploadedFile.file_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 text-gray-500 hover:text-emerald-700 hover:bg-emerald-100 rounded-lg transition-colors"
-                      title="Mở xem thử tệp CV"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleRemoveFile}
-                    className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                    title="Xóa tệp và chọn tệp khác"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                <button type="button" onClick={handleRemoveFile} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626' }}>
+                  <Trash2 size={16} />
+                </button>
               </div>
             ) : (
-              /* Drag & Drop Upload Zone */
               <div
+                onClick={() => fileInputRef.current?.click()}
                 onDragEnter={handleDrag}
-                onDragLeave={handleDrag}
                 onDragOver={handleDrag}
+                onDragLeave={handleDrag}
                 onDrop={handleDrop}
-                onClick={() => !uploading && fileInputRef.current?.click()}
-                className={`relative border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all ${
-                  dragActive
-                    ? 'border-amber-500 bg-amber-50/70 scale-[0.99]'
-                    : uploading
-                    ? 'border-gray-300 bg-gray-50 cursor-wait'
-                    : 'border-gray-300 hover:border-amber-400 bg-gray-50/50 hover:bg-amber-50/30'
-                }`}
+                style={{
+                  padding: '16px', borderRadius: '12px', textAlign: 'center', cursor: 'pointer',
+                  border: dragActive ? '2px dashed #d97706' : '2px dashed #cbd5e1',
+                  background: dragActive ? '#fffbeb' : '#f8fafc'
+                }}
               >
                 {uploading ? (
-                  <div className="flex flex-col items-center justify-center py-2">
-                    <RefreshCw className="w-7 h-7 text-amber-600 animate-spin mb-2" />
-                    <p className="text-sm font-semibold text-gray-700">Đang tải tệp CV lên máy chủ...</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Hệ thống đang kiểm tra định dạng và lưu trữ</p>
+                  <div style={{ fontSize: '0.85rem', color: '#d97706', fontWeight: 700 }}>
+                    Đang tải tệp CV lên máy chủ...
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center">
-                    <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-2.5 shadow-sm">
-                      <UploadCloud className="w-6 h-6" />
-                    </div>
-                    <p className="text-sm font-bold text-gray-800">
-                      Nhấp để chọn tệp CV hoặc kéo thả tệp vào đây
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Hỗ trợ tệp <strong>.PDF, .DOCX, .DOC</strong> (Dung lượng tối đa 10 MB)
-                    </p>
+                  <div>
+                    <UploadCloud size={26} color="#d97706" style={{ margin: '0 auto 6px', display: 'block' }} />
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1e293b' }}>Nhấp chọn tệp CV hoặc kéo thả vào đây</div>
+                    <div style={{ fontSize: '0.74rem', color: '#64748b' }}>Hỗ trợ .PDF, .DOCX, .DOC</div>
                   </div>
                 )}
               </div>
             )}
-
-            {/* Hoặc liên kết CV / Portfolio trực tuyến */}
-            <div className="mt-3">
-              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <LinkIcon className="w-3 h-3 text-gray-400" /> Hoặc dán link CV / LinkedIn / Portfolio (Tùy chọn)
-              </label>
-              <input
-                type="url"
-                value={cvUrl}
-                onChange={(e) => setCvUrl(e.target.value)}
-                placeholder="https://drive.google.com/... hoặc https://linkedin.com/in/..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
-              />
-            </div>
+            <input
+              type="url"
+              value={cvUrl}
+              onChange={(e) => setCvUrl(e.target.value)}
+              placeholder="Hoặc dán link CV / LinkedIn / Google Drive..."
+              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', marginTop: '8px' }}
+            />
           </div>
 
-          {/* Thư giới thiệu / Cover letter */}
           <div>
-            <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <FileText className="w-3.5 h-3.5 text-amber-600" /> Thư tự giới thiệu (Cover Letter)
+            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              <FileText size={14} color="#d97706" /> Thư tự giới thiệu (Cover Letter)
             </label>
             <textarea
               rows={3}
               value={coverLetter}
               onChange={(e) => setCoverLetter(e.target.value)}
-              placeholder="Tóm tắt ngắn gọn số năm kinh nghiệm, bằng cấp giảng dạy hoặc kỹ năng nổi bật..."
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+              placeholder="Tóm tắt kinh nghiệm, chứng chỉ..."
+              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
             />
           </div>
 
-          {/* Cam kết bảo mật hồ sơ */}
-          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-900 leading-relaxed">
-              Hồ sơ ứng tuyển của bạn sẽ được gửi trực tiếp đến phòng nhân sự (HR) của <strong>{service.provider_business_name}</strong>. Nhà tuyển dụng sẽ nhận thông báo tức thì và liên hệ lại với bạn qua Email hoặc WhatsApp.
-            </p>
+          <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '0.76rem', color: '#92400e', display: 'flex', gap: '8px' }}>
+            <Info size={16} style={{ flexShrink: 0, marginTop: '1px' }} />
+            <span>Hồ sơ ứng tuyển sẽ được gửi trực tiếp tới nhà tuyển dụng <strong>{service.provider_business_name}</strong>.</span>
           </div>
 
-          {/* Submit Action Buttons */}
-          <div className="pt-2 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="px-5 py-2.5 text-sm font-semibold text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-xl transition-colors"
-            >
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <button type="button" onClick={onClose} disabled={submitting} style={{ padding: '10px 18px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 700, cursor: 'pointer', color: '#475569' }}>
               Hủy bỏ
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 bg-amber-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-amber-600/30 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all"
+              style={{
+                flex: 1, padding: '11px 20px', borderRadius: '10px', border: 'none',
+                background: submitting ? '#94a3b8' : 'linear-gradient(135deg, #d97706, #b45309)',
+                color: '#fff', fontWeight: 800, fontSize: '0.92rem', cursor: submitting ? 'not-allowed' : 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+              }}
             >
-              {submitting ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  Đang nộp hồ sơ...
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  Nộp hồ sơ ứng tuyển ngay
-                </>
-              )}
+              {submitting ? <RefreshCw size={16} className="animate-spin" /> : <Send size={16} />}
+              {submitting ? 'Đang nộp hồ sơ...' : 'Nộp hồ sơ ứng tuyển ngay'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
-
