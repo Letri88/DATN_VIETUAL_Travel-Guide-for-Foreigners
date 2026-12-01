@@ -2,7 +2,9 @@
 Mô hình quản lý dịch vụ đa hình (Class Table Inheritance).
 Bao gồm: Bảng cha Service, TourDetail, TourDeparture, ListingDetail, ServiceMedia.
 """
+import datetime
 from django.db import models
+from django.utils import timezone
 from apps.users.models import ProviderProfile
 from apps.common.models import Category, Region
 
@@ -155,6 +157,10 @@ class TourDetail(models.Model):
     )
     itinerary = models.JSONField(default=list, verbose_name="Lịch trình chi tiết (JSON)")
     max_seats_per_departure = models.PositiveIntegerField(verbose_name="Số chỗ tối đa mỗi chuyến")
+    default_departure_time = models.TimeField(
+        default=datetime.time(8, 0),
+        verbose_name="Giờ khởi hành tiêu chuẩn"
+    )
 
     class Meta:
         verbose_name = "Chi tiết Tour"
@@ -169,6 +175,20 @@ class TourDetail(models.Model):
             return "1 Ngày (Đi về trong ngày)"
         return f"{self.duration_days} Ngày {self.duration_nights} Đêm"
 
+    @property
+    def booking_cutoff_hours(self):
+        """
+        Giờ khóa đặt chỗ do Hệ thống tự quy định theo chuẩn các sàn OTA lớn (Klook / GetYourGuide / Viator):
+        - Tour dài ngày (>= 2 ngày, có lưu trú): Khóa trước 12 giờ.
+        - Tour trong ngày đón tận nơi (customer_location): Khóa trước 6 giờ.
+        - Tour trong ngày tập trung tại điểm hẹn (meeting_point): Khóa trước 4 giờ.
+        """
+        if (self.duration_days or 1) >= 2:
+            return 12
+        if self.pickup_type == TourPickupType.CUSTOMER_LOCATION:
+            return 6
+        return 4
+
 
 class TourDeparture(models.Model):
     """
@@ -181,6 +201,10 @@ class TourDeparture(models.Model):
         verbose_name="Thông tin Tour"
     )
     departure_date = models.DateField(verbose_name="Ngày khởi hành")
+    departure_time = models.TimeField(
+        default=datetime.time(8, 0),
+        verbose_name="Giờ khởi hành chuyến"
+    )
     seats_available = models.IntegerField(verbose_name="Số chỗ còn trống")
 
     class Meta:
@@ -196,7 +220,32 @@ class TourDeparture(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.tour_detail.service.title} - Khởi hành {self.departure_date} (Còn {self.seats_available} chỗ)"
+        return f"{self.tour_detail.service.title} - Khởi hành {self.departure_date} {self.departure_time} (Còn {self.seats_available} chỗ)"
+
+    def get_effective_departure_time(self):
+        if self.departure_time:
+            return self.departure_time
+        if self.tour_detail_id and getattr(self, 'tour_detail', None):
+            return self.tour_detail.default_departure_time or datetime.time(8, 0)
+        return datetime.time(8, 0)
+
+    def get_departure_datetime(self):
+        dep_time = self.get_effective_departure_time()
+        naive_dt = datetime.datetime.combine(self.departure_date, dep_time)
+        return timezone.make_aware(naive_dt, timezone.get_current_timezone())
+
+    def get_cutoff_hours(self):
+        if self.tour_detail_id and getattr(self, 'tour_detail', None):
+            return self.tour_detail.booking_cutoff_hours
+        return 4
+
+    def get_cutoff_datetime(self):
+        return self.get_departure_datetime() - datetime.timedelta(hours=self.get_cutoff_hours())
+
+    def is_past_cutoff(self, now=None):
+        if now is None:
+            now = timezone.now()
+        return now >= self.get_cutoff_datetime()
 
 
 class ListingDetail(models.Model):
@@ -246,6 +295,49 @@ class ListingDetail(models.Model):
 
     def __str__(self):
         return f"Chi tiết tin đăng: {self.service.title}"
+
+    def get_handover_time(self):
+        extra = self.extra_attributes or {}
+        raw = str(extra.get('handover_time') or '').strip()
+        if raw:
+            try:
+                parts = [int(p) for p in raw.split(':')[:2]]
+                return datetime.time(parts[0], parts[1] if len(parts) > 1 else 0)
+            except Exception:
+                pass
+        svc_type = getattr(self.service, 'service_type', '') if self.service_id else ''
+        if svc_type == ServiceType.HOUSE:
+            return datetime.time(14, 0)
+        return datetime.time(8, 0)
+
+    @property
+    def booking_cutoff_hours(self):
+        """
+        Quy định giờ khóa đặt nhận trong ngày của Sàn:
+        - Nhà ở / Căn hộ: Khóa trước 4 giờ so với giờ bàn giao.
+        - Thuê phương tiện: Khóa trước 2 giờ so với giờ nhận xe.
+        - SIM / Việc làm: 0 giờ.
+        """
+        svc_type = getattr(self.service, 'service_type', '') if self.service_id else ''
+        if svc_type == ServiceType.HOUSE:
+            return 4
+        if svc_type == ServiceType.VEHICLE:
+            return 2
+        return 0
+
+    def get_handover_datetime(self, target_date):
+        naive_dt = datetime.datetime.combine(target_date, self.get_handover_time())
+        return timezone.make_aware(naive_dt, timezone.get_current_timezone())
+
+    def get_cutoff_datetime(self, target_date):
+        return self.get_handover_datetime(target_date) - datetime.timedelta(hours=self.booking_cutoff_hours)
+
+    def is_past_cutoff(self, target_date, now=None):
+        if now is None:
+            now = timezone.now()
+        if self.booking_cutoff_hours <= 0:
+            return False
+        return now >= self.get_cutoff_datetime(target_date)
 
 
 class MediaTypeEnum(models.TextChoices):
