@@ -3,15 +3,20 @@ import { createPortal } from 'react-dom';
 import { 
   Users, Calendar, CreditCard, DollarSign, Wallet, ShieldCheck, 
   CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
-  AlertCircle, ChevronRight, User, MapPin, ArrowDownToLine, X, Check
+  AlertCircle, AlertTriangle, ChevronRight, User, MapPin, ArrowDownToLine, X, Check,
+  ShieldAlert, Image as ImageIcon, MessageSquare
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getProviderBookings } from '../api/bookings';
+import { getProviderBookings, providerCompleteService } from '../api/bookings';
 import { getMyWalletBalance, createWithdrawal, getWithdrawalRequests } from '../api/wallet';
+import { useDialog } from '../context/DialogContext';
 import BookingBillModal from './BookingBillModal';
 
 export default function ProviderBookingManagement({ providerProfile, hasTour = false, hasHouse = false, hasVehicle = false, hasSim = false }) {
+  const dialog = useDialog();
   const [bookings, setBookings] = useState([]);
+  const [completingServiceId, setCompletingServiceId] = useState(null);
+  const [viewingDisputeBooking, setViewingDisputeBooking] = useState(null);
   const isVehicleOnly = hasVehicle && !hasTour && !hasHouse && !hasSim;
   const isHouseOnly = hasHouse && !hasTour && !hasVehicle && !hasSim;
   const isSimOnly = hasSim && !hasTour && !hasHouse && !hasVehicle;
@@ -112,6 +117,28 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
 
   const formatVND = (val) => {
     return Number(val || 0).toLocaleString('vi-VN') + ' ₫';
+  };
+
+  const handleProviderCompleteService = async (booking) => {
+    const confirmed = await dialog.confirm({
+      title: 'Xác nhận hoàn thành dịch vụ',
+      message: `Bạn có chắc chắn xác nhận đã phục vụ hoàn tất cho đơn đặt chỗ #${booking.id} (${booking.tour_title || 'Dịch vụ'})?\n\nSau khi bạn xác nhận, khách hàng sẽ có 02 ngày (48 giờ) để bấm "Hoàn thành chuyến đi" hoặc báo cáo khiếu nại nếu dịch vụ có vấn đề. Qua 02 ngày không có khiếu nại, hệ thống sẽ tự động hoàn thành bên khách hàng để Quản trị viên giải ngân doanh thu cho bạn.`,
+      confirmText: 'Xác nhận hoàn thành',
+      cancelText: 'Đóng',
+      variant: 'success'
+    });
+    if (!confirmed) return;
+
+    try {
+      setCompletingServiceId(booking.id);
+      const res = await providerCompleteService(booking.id);
+      toast.success(res.message || 'Đã xác nhận hoàn thành dịch vụ thành công!');
+      await fetchBookings();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không thể xác nhận hoàn thành dịch vụ.');
+    } finally {
+      setCompletingServiceId(null);
+    }
   };
 
   const filteredBookings = bookings.filter(b => {
@@ -585,6 +612,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         ) : (
                           <div style={{ fontSize: '0.76rem', color: '#2563eb', fontWeight: 600, marginTop: '2px' }}>
                             📅 Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                            {booking.departure_time ? ` • ⏰ ${booking.departure_time}` : ''}
                           </div>
                         )}
                       </td>
@@ -641,10 +669,46 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
 
                       {/* Payout Status */}
                       <td style={{ padding: '14px 16px' }}>
-                        {booking.payout_status === 'paid' ? (
+                        {booking.is_disputed ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                            <button
+                              onClick={() => setViewingDisputeBooking(booking)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '3px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: '#fef2f2',
+                                border: '1px solid #fecaca',
+                                color: '#dc2626',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                              title="Bấm để xem phản ánh khiếu nại của du khách"
+                            >
+                              <AlertTriangle size={12} /> Đang bị khiếu nại
+                            </button>
+                            <span style={{ color: '#991b1b', fontSize: '0.72rem' }}>
+                              Tạm khóa giải ngân (Sàn đang thẩm định)
+                            </span>
+                          </div>
+                        ) : booking.payout_status === 'paid' ? (
                           <span style={{ color: '#16a34a', fontWeight: 700, fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <CheckCircle2 size={13} /> Đã nhận tiền ({new Date(booking.payout_at).toLocaleDateString('vi-VN')})
                           </span>
+                        ) : booking.provider_completed ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            <span style={{ color: '#16a34a', fontWeight: 700, fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <CheckCircle2 size={13} /> Đã hoàn thành dịch vụ
+                            </span>
+                            <span style={{ color: booking.status === 'completed' ? '#2563eb' : '#d97706', fontSize: '0.73rem', fontWeight: 600 }}>
+                              {booking.status === 'completed'
+                                ? '✓ Khách đã hoàn tất • Chờ Admin giải ngân'
+                                : (booking.admin_payout_lock_reason || '⏳ Chờ hạn khiếu nại 2 ngày của khách')}
+                            </span>
+                          </div>
                         ) : booking.payout_status === 'eligible' ? (
                           <span style={{ color: '#2563eb', fontWeight: 600, fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <Clock size={13} /> Sàn giữ (Chờ giải ngân)
@@ -683,6 +747,72 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         >
                           <Eye size={13} /> Chi tiết Bill
                         </button>
+
+                        {/* Nút xác nhận hoàn thành dịch vụ (Bắt buộc > ngày tour) */}
+                        {(isConfirmed || isCompleted) && (
+                          booking.provider_completed ? (
+                            <span
+                              style={{
+                                marginLeft: '6px',
+                                padding: '6px 10px',
+                                borderRadius: '6px',
+                                backgroundColor: '#ecfdf5',
+                                border: '1px solid #a7f3d0',
+                                color: '#059669',
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                              title={`Đã bấm xác nhận hoàn thành vào ${booking.provider_completed_at ? new Date(booking.provider_completed_at).toLocaleDateString('vi-VN') : ''}`}
+                            >
+                              <CheckCircle2 size={13} /> Đã hoàn thành
+                            </span>
+                          ) : booking.can_provider_complete ? (
+                            <button
+                              onClick={() => handleProviderCompleteService(booking)}
+                              disabled={completingServiceId === booking.id}
+                              style={{
+                                marginLeft: '6px',
+                                padding: '6px 12px',
+                                borderRadius: '6px',
+                                border: '1px solid #86efac',
+                                backgroundColor: '#16a34a',
+                                color: '#fff',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700
+                              }}
+                              title="Bấm để xác nhận hoàn tất dịch vụ sau khi tour kết thúc. Hệ thống sẽ mở nút Hoàn thành cho Khách và nút Giải ngân cho Admin."
+                            >
+                              <CheckCircle2 size={13} /> {completingServiceId === booking.id ? 'Đang lưu...' : 'Xác nhận hoàn thành'}
+                            </button>
+                          ) : (
+                            <span
+                              style={{
+                                marginLeft: '6px',
+                                padding: '6px 9px',
+                                borderRadius: '6px',
+                                backgroundColor: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                color: '#94a3b8',
+                                fontSize: '0.74rem',
+                                fontWeight: 600,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                cursor: 'not-allowed'
+                              }}
+                              title="Chưa hết lịch tour: Bạn chỉ có thể xác nhận sau ngày diễn ra tour."
+                            >
+                              <Clock size={12} /> Chưa hết lịch tour
+                            </span>
+                          )
+                        )}
 
                         {/* Nút chỉ đường đón khách / điểm tập kết / giao xe tận nơi cho Nhà cung cấp */}
                         {(isConfirmed || isCompleted) && (
@@ -1066,6 +1196,126 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* MODAL XEM CHI TIẾT KHIẾU NẠI CHO PROVIDER */}
+      {viewingDisputeBooking && createPortal(
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.6)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: '20px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            width: '100%',
+            maxWidth: '560px',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
+            border: '1px solid #fee2e2',
+            overflow: 'hidden'
+          }}>
+            <div style={{
+              padding: '18px 24px',
+              borderBottom: '1px solid #fecaca',
+              backgroundColor: '#fef2f2',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <AlertTriangle size={20} color="#dc2626" />
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#991b1b' }}>
+                  Thông tin Khiếu nại Đơn #{viewingDisputeBooking.id}
+                </h3>
+              </div>
+              <button
+                onClick={() => setViewingDisputeBooking(null)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '75vh', overflowY: 'auto' }}>
+              <div style={{ padding: '12px 14px', borderRadius: '8px', backgroundColor: '#fff7ed', border: '1px solid #fed7aa', fontSize: '0.82rem', color: '#9a3412', lineHeight: 1.5 }}>
+                Đơn hàng đang trong trạng thái khiếu nại. Quản trị viên Sàn đang đối soát và thẩm định hồ sơ. Luồng giải ngân sẽ tạm đóng băng cho đến khi có phán quyết cuối cùng.
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Khách hàng gửi phản ánh</label>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                  {viewingDisputeBooking.user_name} ({viewingDisputeBooking.user_email})
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Phân loại vấn đề</label>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#dc2626', marginTop: '2px' }}>
+                  {viewingDisputeBooking.latest_dispute?.reason_category_display || 'Dịch vụ không đúng mô tả'}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Nội dung mô tả của du khách</label>
+                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.88rem', color: '#334155', lineHeight: 1.6, marginTop: '4px', whiteSpace: 'pre-wrap' }}>
+                  {viewingDisputeBooking.latest_dispute?.description || 'Chưa có mô tả chi tiết.'}
+                </div>
+              </div>
+
+              {viewingDisputeBooking.latest_dispute?.evidence_images?.length > 0 && (
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '8px', display: 'block' }}>
+                    Dẫn chứng hình ảnh ({viewingDisputeBooking.latest_dispute.evidence_images.length})
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: '8px' }}>
+                    {viewingDisputeBooking.latest_dispute.evidence_images.map((imgUrl, idx) => (
+                      <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'block', borderRadius: '6px', overflow: 'hidden', border: '1px solid #cbd5e1', height: '80px' }}>
+                        <img src={imgUrl} alt="Evidence" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {viewingDisputeBooking.latest_dispute?.requested_refund_amount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Yêu cầu bồi hoàn của khách:</span>
+                  <strong style={{ fontSize: '0.95rem', color: '#dc2626' }}>
+                    {formatVND(viewingDisputeBooking.latest_dispute.requested_refund_amount)}
+                  </strong>
+                </div>
+              )}
+            </div>
+
+            <div style={{ padding: '14px 24px', backgroundColor: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setViewingDisputeBooking(null)}
+                style={{
+                  padding: '9px 20px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#fff',
+                  color: '#334155',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>,
         document.body

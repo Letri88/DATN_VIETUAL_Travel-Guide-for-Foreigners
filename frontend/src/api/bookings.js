@@ -250,3 +250,61 @@ export async function markNotificationsRead(notificationId = null) {
   return res.data;
 }
 
+/**
+ * API Nhà cung cấp bấm xác nhận hoàn thành dịch vụ (sau khi tour kết thúc)
+ * @param {number|string} bookingId
+ */
+export async function providerCompleteService(bookingId) {
+  const res = await apiClient.post(`/api/provider/bookings/${bookingId}/complete-service/`);
+  return res.data;
+}
+
+/**
+ * API Khách hàng bấm xác nhận hoàn thành chuyến đi (sau khi NCC đã hoàn thành)
+ * @param {number|string} bookingId
+ */
+export async function customerConfirmBookingComplete(bookingId) {
+  const res = await apiClient.post(`/api/bookings/${bookingId}/confirm-completed/`);
+  return res.data;
+}
+
+/**
+ * API Khách hàng gửi hồ sơ khiếu nại / báo cáo dịch vụ kèm dẫn chứng
+ * @param {number|string} bookingId
+ * @param {FormData|Object} payload
+ */
+export async function createBookingDispute(bookingId, payload) {
+  const isFormData = payload instanceof FormData;
+  const config = isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+  const res = await apiClient.post(`/api/bookings/${bookingId}/disputes/`, payload, config);
+  return res.data;
+}
+
+/**
+ * API Tra cứu danh sách khiếu nại của 1 đơn đặt chỗ
+ * @param {number|string} bookingId
+ */
+export async function getBookingDisputes(bookingId) {
+  const res = await apiClient.get(`/api/bookings/${bookingId}/disputes/`);
+  return res.data;
+}
+
+/**
+ * API Quản trị viên lấy danh sách toàn bộ khiếu nại trên sàn
+ * @param {Object} params { status, search }
+ */
+export async function getAdminDisputes(params = {}) {
+  const res = await apiClient.get('/api/admin/disputes/', { params });
+  return res.data;
+}
+
+/**
+ * API Quản trị viên duyệt hoàn tiền hoặc bác bỏ khiếu nại
+ * @param {number|string} disputeId
+ * @param {Object} data { action: 'approve'|'reject', refund_amount, admin_resolution_note }
+ */
+export async function resolveAdminDispute(disputeId, data) {
+  const res = await apiClient.post(`/api/admin/disputes/${disputeId}/resolve/`, data);
+  return res.data;
+}
+

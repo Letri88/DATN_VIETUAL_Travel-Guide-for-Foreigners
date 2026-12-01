@@ -152,11 +152,13 @@ export default function ProviderDashboard() {
       { day: 1, title: '', description: '', location_name: '', lat: null, lng: null }
     ],
     max_seats_per_departure: 20,
+    default_departure_time: '08:00',
     departures: [
-      { departure_date: '', seats_available: 20 }
+      { departure_date: '', departure_time: '08:00', seats_available: 20 }
     ],
     // Listing general
     detailed_address: '',
+    handover_time: '08:00',
     // House specific
     area_sqm: '',
     min_lease_months: 1,
@@ -429,11 +431,16 @@ export default function ProviderDashboard() {
         ? service.tour_detail.itinerary
         : [{ day: 1, title: '', description: '', location_name: '', lat: null, lng: null }],
       max_seats_per_departure: service.tour_detail?.max_seats_per_departure || 20,
+      default_departure_time: service.tour_detail?.default_departure_time || '08:00',
       departures: service.tour_detail?.departures?.length > 0
-        ? service.tour_detail.departures
-        : [{ departure_date: '', seats_available: 20 }],
+        ? service.tour_detail.departures.map((d) => ({
+            ...d,
+            departure_time: d.departure_time ? String(d.departure_time).slice(0, 5) : (service.tour_detail?.default_departure_time || '08:00'),
+          }))
+        : [{ departure_date: '', departure_time: service.tour_detail?.default_departure_time || '08:00', seats_available: 20 }],
       // Listing general
       detailed_address: service.listing_detail?.extra_attributes?.detailed_address || '',
+      handover_time: service.listing_detail?.extra_attributes?.handover_time || (service.service_type === 'house' ? '14:00' : '08:00'),
       // House
       area_sqm: service.listing_detail?.area_sqm || '',
       min_lease_months: service.listing_detail?.min_lease_months || 1,
@@ -578,7 +585,14 @@ export default function ProviderDashboard() {
           is_active_visibility: formData.status !== 'hidden',
           itinerary: formData.itinerary.filter(it => it.title || it.description),
           max_seats_per_departure: parseInt(formData.max_seats_per_departure) || 20,
-          departures: formData.departures.filter(d => d.departure_date)
+          default_departure_time: formData.default_departure_time || '08:00',
+          departures: formData.departures
+            .filter(d => d.departure_date)
+            .map(d => ({
+              departure_date: d.departure_date,
+              departure_time: d.departure_time || formData.default_departure_time || '08:00',
+              seats_available: parseInt(d.seats_available) || 20,
+            }))
         };
         if (formData.status) {
           payload.status = formData.status;
@@ -591,6 +605,7 @@ export default function ProviderDashboard() {
           extra_attributes: {
             ...(formData.extra_attributes || {}),
             detailed_address: (formData.detailed_address || '').trim(),
+            handover_time: formData.handover_time || '08:00',
             min_rental_days: parseInt(formData.min_rental_days) || 1,
             rental_unit: 'day',
             vehicle_type: formData.vehicle_type || 'Xe máy tay ga (Scooter)',
@@ -613,6 +628,7 @@ export default function ProviderDashboard() {
           extra_attributes: {
             ...(formData.extra_attributes || {}),
             detailed_address: (formData.detailed_address || '').trim(),
+            handover_time: formData.handover_time || '14:00',
             property_type: formData.property_type || 'Căn hộ chung cư',
             bedrooms: formData.bedrooms || '1 phòng ngủ',
             furnishing: formData.furnishing || 'Đầy đủ nội thất',
@@ -2584,29 +2600,98 @@ export default function ProviderDashboard() {
                     />
                   </div>
                   
-                  {/* Số chỗ tối đa */}
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
-                      Số chỗ tối đa mỗi chuyến <span style={{ color: '#ef4444' }}>*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={formData.max_seats_per_departure}
-                      onChange={(e) => setFormData({ ...formData, max_seats_per_departure: e.target.value })}
-                      style={{ width: '100%', maxWidth: '240px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
-                    />
+                  {/* Số chỗ tối đa & Giờ khởi hành tiêu chuẩn + Quy định giờ khóa sổ tự động của Hệ thống */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', alignItems: 'start' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+                        Số chỗ tối đa mỗi chuyến <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={formData.max_seats_per_departure}
+                        onChange={(e) => setFormData({ ...formData, max_seats_per_departure: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#1e3a8a', marginBottom: '4px' }}>
+                        ⏰ Giờ khởi hành tiêu chuẩn <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={formData.default_departure_time || '08:00'}
+                        onChange={(e) => {
+                          const newTime = e.target.value || '08:00';
+                          const updatedDeps = (formData.departures || []).map(d => ({
+                            ...d,
+                            departure_time: (!d.departure_time || d.departure_time === formData.default_departure_time) ? newTime : d.departure_time
+                          }));
+                          setFormData({
+                            ...formData,
+                            default_departure_time: newTime,
+                            departures: updatedDeps
+                          });
+                        }}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '13px', fontWeight: '700', backgroundColor: '#fff', color: '#0f172a' }}
+                      />
+                    </div>
                   </div>
 
-                  {/* 1. LỊCH KHỞI HÀNH (DEPARTURES - NGÀY ĐI CỤ THỂ) */}
+                  {/* KHUNG QUY ĐỊNH GIỜ KHÓA ĐẶT CHỖ TỰ ĐỘNG CỦA HỆ THỐNG (OTA BENCHMARK) */}
+                  {(() => {
+                    const durDays = parseInt(formData.duration_days, 10) || 1;
+                    const sysCutoffHours = durDays >= 2 ? 12 : (formData.pickup_type === 'customer_location' ? 6 : 4);
+                    const policyReason = durDays >= 2
+                      ? 'Tour dài ngày (≥ 2 ngày, có lưu trú) — Cần thời gian chốt phòng khách sạn & bảo hiểm lữ hành'
+                      : formData.pickup_type === 'customer_location'
+                        ? 'Tour trong ngày có xe đón tận nơi — Cần thời gian điều phối lộ trình xe trung chuyển'
+                        : 'Tour trong ngày tập trung tại điểm hẹn — Chốt danh sách vé tham quan & điểm danh đoàn';
+                    return (
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: '10px',
+                        backgroundColor: '#fffbeb',
+                        border: '1px solid #fde68a',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                          <span style={{ fontSize: '12.5px', fontWeight: '800', color: '#92400e' }}>
+                            🔒 Giờ khóa đặt chỗ (Hệ thống tự động quy định theo chuẩn Klook / GetYourGuide):
+                          </span>
+                          <span style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            backgroundColor: '#fef3c7',
+                            border: '1px solid #f59e0b',
+                            color: '#b45309',
+                            fontSize: '12px',
+                            fontWeight: '800'
+                          }}>
+                            Tự động khóa trước {sysCutoffHours} giờ so với giờ khởi hành
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '11.5px', color: '#78350f', lineHeight: 1.45 }}>
+                          • Phân loại áp dụng: <strong>{policyReason}</strong>.<br />
+                          • Sau mốc {sysCutoffHours} giờ trước giờ khởi hành, trang dịch vụ sẽ tự động đóng nút đặt chỗ cho chuyến đó. Sau giờ khởi hành, khách hàng mới được mở quyền báo cáo sự cố / khiếu nại.
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* 1. LỊCH KHỞI HÀNH (DEPARTURES - NGÀY ĐI & GIỜ KHỞI HÀNH CỤ THỂ) */}
                   <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                       <div>
                         <span style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a' }}>
-                          📅 Lịch khởi hành cụ thể (Ngày đi & Số chỗ mở bán)
+                          📅 Lịch khởi hành cụ thể (Ngày đi, Giờ khởi hành & Số chỗ mở bán)
                         </span>
                         <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0' }}>
-                          Khách du lịch sẽ chọn ngày khởi hành từ danh sách này khi bấm đặt tour.
+                          Khách du lịch sẽ chọn chuyến từ danh sách này. Hệ thống tự động khóa đặt chỗ khi đến hạn trước giờ khởi hành.
                         </p>
                       </div>
 
@@ -2614,7 +2699,14 @@ export default function ProviderDashboard() {
                         type="button"
                         onClick={() => setFormData({
                           ...formData,
-                          departures: [...formData.departures, { departure_date: '', seats_available: formData.max_seats_per_departure || 20 }]
+                          departures: [
+                            ...formData.departures,
+                            {
+                              departure_date: '',
+                              departure_time: formData.default_departure_time || '08:00',
+                              seats_available: formData.max_seats_per_departure || 20
+                            }
+                          ]
                         })}
                         style={{ fontSize: '12px', color: '#2563eb', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontWeight: '600' }}
                       >
@@ -2623,7 +2715,7 @@ export default function ProviderDashboard() {
                     </div>
 
                     {formData.departures.map((dep, idx) => (
-                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569', minWidth: '70px' }}>
                           Chuyến {idx + 1}:
                         </span>
@@ -2637,6 +2729,19 @@ export default function ProviderDashboard() {
                           }}
                           style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
                         />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>Giờ đi:</span>
+                          <input
+                            type="time"
+                            value={dep.departure_time || formData.default_departure_time || '08:00'}
+                            onChange={(e) => {
+                              const newDeps = [...formData.departures];
+                              newDeps[idx].departure_time = e.target.value || '08:00';
+                              setFormData({ ...formData, departures: newDeps });
+                            }}
+                            style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '13px', fontWeight: '600' }}
+                          />
+                        </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontSize: '12px', color: '#64748b' }}>Chỗ mở bán:</span>
                           <input
@@ -2900,19 +3005,35 @@ export default function ProviderDashboard() {
                     </div>
                   </div>
 
-                  {/* Hàng 3: Thời gian thuê tối thiểu */}
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                      Thời gian thuê tối thiểu (ngày) <span style={{ color: '#ef4444' }}>*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      value={formData.min_rental_days}
-                      onChange={(e) => setFormData({ ...formData, min_rental_days: e.target.value })}
-                      style={{ width: '100%', maxWidth: '240px', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
-                    />
+                  {/* Hàng 3: Thời gian thuê tối thiểu & Giờ nhận xe tiêu chuẩn */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', alignItems: 'end' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Thời gian thuê tối thiểu (ngày) <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={formData.min_rental_days}
+                        onChange={(e) => setFormData({ ...formData, min_rental_days: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#9a3412', marginBottom: '4px' }}>
+                        ⏰ Giờ bàn giao / nhận xe tiêu chuẩn
+                      </label>
+                      <input
+                        type="time"
+                        value={formData.handover_time || '08:00'}
+                        onChange={(e) => setFormData({ ...formData, handover_time: e.target.value || '08:00' })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #fdba74', fontSize: '13px', fontWeight: '700', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#9a3412', backgroundColor: '#ffedd5', padding: '8px 12px', borderRadius: '8px', border: '1px solid #fed7aa' }}>
+                    🔒 <strong>Giờ khóa đặt chỗ hệ thống quy định:</strong> Với khách đặt nhận xe ngay trong ngày, hệ thống tự động khóa đặt trước <strong>2 giờ</strong> so với giờ bàn giao xe.
                   </div>
 
                   {/* Hàng 4: Tiện ích trang bị đi kèm */}
@@ -3049,19 +3170,35 @@ export default function ProviderDashboard() {
                     </div>
                   </div>
 
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                      Tiền đặt cọc giữ chỗ qua Sàn Escrow (VND) — <span style={{ fontWeight: '500', color: '#64748b' }}>Để trống sẽ lấy mặc định bằng 1 tháng tiền thuê</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="50000"
-                      placeholder="VD: 5000000 (5.000.000 đ)"
-                      value={formData.deposit_amount}
-                      onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
-                      style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
-                    />
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', alignItems: 'end' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                        Tiền đặt cọc giữ chỗ qua Sàn Escrow (VND) — <span style={{ fontWeight: '500', color: '#64748b' }}>Mặc định = 1 tháng thuê</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="50000"
+                        placeholder="VD: 5000000 (5.000.000 đ)"
+                        value={formData.deposit_amount}
+                        onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#166534', marginBottom: '4px' }}>
+                        ⏰ Giờ bàn giao nhận nhà tiêu chuẩn
+                      </label>
+                      <input
+                        type="time"
+                        value={formData.handover_time || '14:00'}
+                        onChange={(e) => setFormData({ ...formData, handover_time: e.target.value || '14:00' })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #86efac', fontSize: '13px', fontWeight: '700', backgroundColor: '#fff' }}
+                      />
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#166534', backgroundColor: '#dcfce7', padding: '8px 12px', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
+                    🔒 <strong>Giờ khóa đặt chỗ hệ thống quy định:</strong> Với khách đặt cọc dọn vào nhận nhà ngay trong ngày, hệ thống tự động khóa đặt trước <strong>4 giờ</strong> so với giờ bàn giao nhà.
                   </div>
 
                   {/* Hàng 4: Tiện ích & Quy định chuẩn Expat (Thú cưng, Khai báo tạm trú, Điện nước giá nhà nước) */}
