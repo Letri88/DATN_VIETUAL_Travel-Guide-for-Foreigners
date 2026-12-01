@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Wallet, Plus, ChevronDown, ArrowUpRight, ArrowDownLeft, RefreshCw, DollarSign } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Wallet, ChevronDown, ArrowUpRight, ArrowDownLeft, RefreshCw, Building2 } from 'lucide-react';
 import { getMyWalletBalance } from '../api/wallet';
-import WalletDepositModal from './WalletDepositModal';
 
 export default function WalletWidget({ user }) {
   const [walletData, setWalletData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const dropdownRef = useRef(null);
 
+  const isProvider = user?.role === 'provider';
+
   const fetchBalance = async () => {
+    if (!isProvider) return;
     try {
       setLoading(true);
       const res = await getMyWalletBalance();
@@ -18,17 +20,18 @@ export default function WalletWidget({ user }) {
         setWalletData(res.data);
       }
     } catch (err) {
-      console.warn('Không thể tải số dư ví:', err);
+      console.warn('Không thể tải số dư ví đối tác:', err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBalance();
-  }, []);
+    if (isProvider) {
+      fetchBalance();
+    }
+  }, [isProvider]);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -39,13 +42,15 @@ export default function WalletWidget({ user }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  if (!isProvider) return null;
+
   const balanceVND = walletData ? Number(walletData.wallet_balance) : 0;
   const balanceUSD = walletData ? Number(walletData.wallet_balance_usd) : 0;
   const liveRate = walletData ? Number(walletData.live_usd_vnd_rate) : 25450;
 
   return (
     <div style={{ position: 'relative' }} ref={dropdownRef}>
-      {/* Wallet Badge Trigger Button */}
+      {/* Provider Revenue Wallet Badge */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -63,7 +68,7 @@ export default function WalletWidget({ user }) {
           fontWeight: 700,
           transition: 'all 0.2s ease',
         }}
-        title="Ví điện tử Vietual"
+        title="Ví Doanh Thu Đối Tác"
       >
         <div
           style={{
@@ -116,7 +121,7 @@ export default function WalletWidget({ user }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
               <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Số dư Ví Vietual
+                Ví Doanh Thu Đối Tác
               </span>
               <button
                 type="button"
@@ -138,13 +143,9 @@ export default function WalletWidget({ user }) {
               </span>
             </div>
 
-            {/* Quick Top-up Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                setIsDepositModalOpen(true);
-              }}
+            <Link
+              to="/provider/dashboard"
+              onClick={() => setIsOpen(false)}
               style={{
                 marginTop: '0.75rem',
                 width: '100%',
@@ -160,18 +161,19 @@ export default function WalletWidget({ user }) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '0.4rem',
+                textDecoration: 'none',
                 boxShadow: '0 2px 4px rgba(37, 99, 235, 0.25)',
               }}
             >
-              <Plus size={16} />
-              <span>Nạp tiền vào Ví</span>
-            </button>
+              <Building2 size={16} />
+              <span>Quyết toán & Rút tiền ngân hàng</span>
+            </Link>
           </div>
 
           {/* Recent Transactions List */}
           <div style={{ padding: '0.75rem 1rem' }}>
             <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.5rem', textTransform: 'uppercase' }}>
-              Biến động gần đây
+              Biến động doanh thu gần đây
             </div>
             {walletData?.recent_transactions && walletData.recent_transactions.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
@@ -228,22 +230,12 @@ export default function WalletWidget({ user }) {
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '0.75rem 0', color: '#94a3b8', fontSize: '0.78rem' }}>
-                Chưa có giao dịch ví nào
+                Chưa có giao dịch quyết toán nào
               </div>
             )}
           </div>
         </div>
       )}
-
-      {/* Deposit Modal */}
-      <WalletDepositModal
-        isOpen={isDepositModalOpen}
-        onClose={() => setIsDepositModalOpen(false)}
-        liveRate={liveRate}
-        onSuccess={() => {
-          fetchBalance();
-        }}
-      />
     </div>
   );
 }

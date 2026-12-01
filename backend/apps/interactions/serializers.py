@@ -100,7 +100,7 @@ def calculate_cancellation_refund(booking, today=None):
             'tier': 'moderate',
             'tier_label': CANCELLATION_TIER_LABELS['moderate'],
             'days_until_event': days_left,
-            'reason': f"Còn {days_left} ngày trước ngày {label}: Hoàn {rate}% về Ví Vietual.",
+            'reason': f"Còn {days_left} ngày trước ngày {label}: Hoàn {rate}% trực tiếp về thẻ Visa/Mastercard.",
         }
 
     # Đơn Tour du lịch: áp dụng theo gói của TourDetail (flexible / moderate / strict)
@@ -157,7 +157,7 @@ def calculate_cancellation_refund(booking, today=None):
         'tier': tier,
         'tier_label': tier_label,
         'days_until_event': days_left,
-        'reason': f"Còn {days_left} ngày trước khởi hành ({tier_label}): Hoàn {rate}% vào Ví Vietual.",
+        'reason': f"Còn {days_left} ngày trước khởi hành ({tier_label}): Hoàn {rate}% trực tiếp về thẻ Visa/Mastercard.",
     }
 
 
@@ -509,6 +509,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     departure_time = serializers.SerializerMethodField()
     service_start_at = serializers.SerializerMethodField()
     dispute_deadline_at = serializers.SerializerMethodField()
+    payment_expires_at = serializers.SerializerMethodField()
     move_in_date = serializers.DateField(read_only=True)
     check_out_date = serializers.DateField(read_only=True)
     rental_days = serializers.IntegerField(read_only=True)
@@ -616,6 +617,16 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     def get_dispute_deadline_at(self, obj):
         dl = obj.get_dispute_deadline()
         return timezone.localtime(dl).isoformat() if dl else None
+
+    def get_payment_expires_at(self, obj):
+        if obj.status not in [BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT] or not obj.booked_at:
+            return None
+        expires_at = obj.booked_at + timezone.timedelta(minutes=15)
+        if obj.tour_departure:
+            cutoff_dt = obj.tour_departure.get_cutoff_datetime()
+            if cutoff_dt and cutoff_dt < expires_at:
+                expires_at = cutoff_dt
+        return timezone.localtime(expires_at).isoformat()
 
     def get_unit_price(self, obj):
         s = self._get_service(obj)
@@ -944,6 +955,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'unlocked_sim_data',
             'customer_transferred_at',
             'booked_at',
+            'payment_expires_at',
             'paid_at',
             'payout_at',
             'refunded_at',

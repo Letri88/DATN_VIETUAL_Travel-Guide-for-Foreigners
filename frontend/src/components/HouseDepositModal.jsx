@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  X, ShieldCheck, CreditCard, Wallet,
+  X, ShieldCheck, CreditCard,
   Calendar, Lock, Info
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createHouseDepositWithWallet, createBookingWithStripe } from '../api/bookings';
-import { getMyWalletBalance } from '../api/wallet';
+import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 
 export default function HouseDepositModal({
@@ -14,7 +13,7 @@ export default function HouseDepositModal({
   service,
   initialMoveInDate = '',
   contactRequestId = null,
-  onOpenWalletDepositModal,
+  onOpenPaymentModal,
   onSuccess
 }) {
   const { isAuthenticated } = useAuth();
@@ -50,17 +49,8 @@ export default function HouseDepositModal({
 
   const [moveInDate, setMoveInDate] = useState(initialMoveInDate || minMoveInDateStr);
   const [checkOutDate, setCheckOutDate] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('stripe_card'); // 'stripe_card' | 'wallet'
   const [submitting, setSubmitting] = useState(false);
-
-  // Thẻ quốc tế Mastercard / Visa (Stripe)
-  const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
-  const [cardExp, setCardExp] = useState('12/28');
-  const [cardCvc, setCardCvc] = useState('123');
-
-  // Ví cá nhân
-  const [walletBalance, setWalletBalance] = useState(0);
-  const [liveRate, setLiveRate] = useState(25450);
+  const [liveRate] = useState(25450);
 
   useEffect(() => {
     if (isOpen && service) {
@@ -70,20 +60,6 @@ export default function HouseDepositModal({
       setCheckOutDate(addDaysStr(start, defaultSpanDays));
     }
   }, [isOpen, service?.id]);
-
-  useEffect(() => {
-    if (isOpen && isAuthenticated) {
-      getMyWalletBalance()
-        .then((res) => {
-          const bal = res?.data?.wallet_balance ?? res?.wallet_balance ?? 0;
-          setWalletBalance(Number(bal));
-          if (res?.data?.live_usd_vnd_rate) {
-            setLiveRate(Number(res.data.live_usd_vnd_rate));
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isOpen, isAuthenticated]);
 
   const pricing = useMemo(() => {
     if (!moveInDate || !checkOutDate) {
@@ -156,12 +132,6 @@ export default function HouseDepositModal({
 
   const totalAmount = pricing.total || 0;
   const totalUSD = (totalAmount / (liveRate || 25450)).toFixed(2);
-  const isWalletSufficient = walletBalance >= totalAmount;
-
-  const formatCardInput = (val) => {
-    const digits = val.replace(/\D/g, '').slice(0, 16);
-    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-  };
 
   const applyQuickDuration = (daysCount) => {
     const base = moveInDate || minMoveInDateStr;
@@ -190,31 +160,14 @@ export default function HouseDepositModal({
         contact_request_id: contactRequestId
       };
 
-      if (paymentMethod === 'wallet') {
-        if (!isWalletSufficient) {
-          toast.error('Số dư Ví không đủ. Vui lòng nạp thêm hoặc chọn Thẻ Visa / Mastercard.');
-          setSubmitting(false);
-          return;
-        }
-        const res = await createHouseDepositWithWallet(payload);
-        toast.success(res.message || 'Đặt thuê nhà thành công qua Ví Vietual!');
-        onClose();
-        if (onSuccess) onSuccess(res.data || res);
-      } else {
-        if (cardNumber.replace(/\s+/g, '').length < 12) {
-          toast.error('Vui lòng nhập số thẻ Mastercard / Visa hợp lệ.');
-          setSubmitting(false);
-          return;
-        }
-        const res = await createBookingWithStripe({
-          ...payload,
-          card_number: cardNumber,
-          card_exp: cardExp,
-          card_cvc: cardCvc
-        });
-        toast.success(res.message || 'Thanh toán thuê nhà qua Thẻ quốc tế thành công!');
-        onClose();
-        if (onSuccess) onSuccess(res.data || res);
+      const res = await createBooking(payload);
+      const createdBooking = res?.data || res;
+      toast.success('Đã giữ chỗ căn hộ trong 15 phút! Vui lòng thanh toán qua Thẻ Visa / Mastercard.');
+      onClose();
+      if (onOpenPaymentModal) {
+        onOpenPaymentModal(createdBooking);
+      } else if (onSuccess) {
+        onSuccess(createdBooking);
       }
     } catch (err) {
       const errMsg = err?.response?.data?.message ||
@@ -412,106 +365,29 @@ export default function HouseDepositModal({
             )}
           </div>
 
-          {/* Chọn phương thức thanh toán: Thẻ quốc tế Visa/Mastercard vs Ví Vietual */}
-          <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, color: '#1e293b', marginBottom: '8px' }}>
-            Phương thức thanh toán bảo lãnh (Không dùng VietQR để xác nhận tức thì)
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('stripe_card')}
-              style={{
-                padding: '11px', borderRadius: '10px', cursor: 'pointer',
-                border: paymentMethod === 'stripe_card' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                background: paymentMethod === 'stripe_card' ? '#eff6ff' : '#fff',
-                color: paymentMethod === 'stripe_card' ? '#1d4ed8' : '#475569',
-                fontWeight: 700, fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-              }}
-            >
-              <CreditCard size={17} /> Thẻ Visa / Mastercard
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('wallet')}
-              style={{
-                padding: '11px', borderRadius: '10px', cursor: 'pointer',
-                border: paymentMethod === 'wallet' ? '2px solid #059669' : '1px solid #cbd5e1',
-                background: paymentMethod === 'wallet' ? '#ecfdf5' : '#fff',
-                color: paymentMethod === 'wallet' ? '#047857' : '#475569',
-                fontWeight: 700, fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-              }}
-            >
-              <Wallet size={17} /> Ví Vietual ({walletBalance.toLocaleString('vi-VN')} ₫)
-            </button>
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            padding: '10px 12px', borderRadius: '10px',
+            background: '#eff6ff', border: '1px solid #bfdbfe',
+            fontSize: '0.8rem', color: '#1e40af', marginBottom: '14px'
+          }}>
+            <CreditCard size={16} style={{ flexShrink: 0 }} />
+            <span>Bước tiếp theo sẽ mở cổng thanh toán <strong>Thẻ Visa / Mastercard (Stripe)</strong> — giữ chỗ trong <strong>15 phút</strong>.</span>
           </div>
-
-          {paymentMethod === 'stripe_card' ? (
-            <div style={{
-              padding: '12px 14px', borderRadius: '12px',
-              background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '16px'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>Nhập thẻ Mastercard / Visa</span>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button type="button" onClick={() => setCardNumber('4242 4242 4242 4242')} style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '5px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: 700 }}>Visa</button>
-                  <button type="button" onClick={() => setCardNumber('5555 5555 5555 4444')} style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '5px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 700 }}>Mastercard</button>
-                </div>
-              </div>
-              <input
-                type="text"
-                value={cardNumber}
-                onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
-                placeholder="4242 4242 4242 4242"
-                required
-                style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontWeight: 700, marginBottom: '8px' }}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <input
-                  type="text"
-                  value={cardExp}
-                  onChange={(e) => setCardExp(e.target.value)}
-                  placeholder="MM/YY"
-                  required
-                  style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace' }}
-                />
-                <input
-                  type="password"
-                  value={cardCvc}
-                  onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="CVC"
-                  required
-                  style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace' }}
-                />
-              </div>
-            </div>
-          ) : !isWalletSufficient && pricing.valid ? (
-            <div style={{ marginBottom: '14px', fontSize: '0.82rem', color: '#dc2626' }}>
-              Số dư Ví không đủ.{' '}
-              {onOpenWalletDepositModal && (
-                <button
-                  type="button"
-                  onClick={onOpenWalletDepositModal}
-                  style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  Nạp thêm bằng Thẻ quốc tế
-                </button>
-              )}
-            </div>
-          ) : null}
 
           <button
             type="submit"
             disabled={submitting || !pricing.valid}
             style={{
               width: '100%', padding: '13px', borderRadius: '12px', border: 'none',
-              background: !pricing.valid ? '#94a3b8' : 'linear-gradient(135deg, #059669, #047857)',
+              background: !pricing.valid ? '#94a3b8' : 'linear-gradient(135deg, #2563eb, #1d4ed8)',
               color: '#fff', fontWeight: 800, fontSize: '0.95rem',
               cursor: submitting || !pricing.valid ? 'not-allowed' : 'pointer',
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
             }}
           >
             <Lock size={17} />
-            {submitting ? 'Đang xử lý thanh toán...' : `Xác nhận đặt nhà (${totalAmount.toLocaleString('vi-VN')} ₫)`}
+            {submitting ? 'Đang tạo đơn giữ chỗ...' : `Tiếp tục thanh toán (${totalAmount.toLocaleString('vi-VN')} ₫)`}
           </button>
         </form>
       </div>

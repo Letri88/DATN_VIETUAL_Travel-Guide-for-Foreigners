@@ -245,7 +245,7 @@ export default function ServiceDetailPage() {
 
       setPaymentData(newBooking);
       setIsPaymentModalOpen(true);
-      toast.success('Đã giữ chỗ thành công! Vui lòng thanh toán qua Thẻ Visa / Mastercard hoặc Ví Vietual.');
+      toast.success('Đã giữ chỗ thành công (15 phút)! Vui lòng thanh toán qua Thẻ Visa / Mastercard.');
 
       // 3. Cập nhật số chỗ còn lại trên giao diện tức thì
       if (service && service.departures) {
@@ -2046,7 +2046,7 @@ export default function ServiceDetailPage() {
                   <ShieldCheck size={14} color="#059669" /> Đảm bảo nội dung đã kiểm duyệt chính xác
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CreditCard size={14} color="#0284c7" /> Thanh toán Thẻ quốc tế Mastercard / Visa (Stripe) & Ví nội bộ
+                  <CreditCard size={14} color="#0284c7" /> Thanh toán trực tiếp Thẻ quốc tế Mastercard / Visa (Stripe)
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={14} color="#64748b" /> Phản hồi yêu cầu trong vòng 24 giờ
@@ -2403,6 +2403,10 @@ export default function ServiceDetailPage() {
           isOpen={isHouseDepositOpen}
           onClose={() => setIsHouseDepositOpen(false)}
           service={service}
+          onOpenPaymentModal={(newBooking) => {
+            setPaymentData(newBooking);
+            setIsPaymentModalOpen(true);
+          }}
           onSuccess={() => {}}
         />
 
@@ -2411,8 +2415,8 @@ export default function ServiceDetailPage() {
           isOpen={isVehicleRentalOpen}
           onClose={() => setIsVehicleRentalOpen(false)}
           service={service}
-          onOpenVietQRModal={(bData) => {
-            setPaymentData(bData);
+          onOpenPaymentModal={(newBooking) => {
+            setPaymentData(newBooking);
             setIsPaymentModalOpen(true);
           }}
           onSuccess={() => {}}
@@ -2423,8 +2427,8 @@ export default function ServiceDetailPage() {
           isOpen={isSimPurchaseOpen}
           onClose={() => setIsSimPurchaseOpen(false)}
           service={service}
-          onOpenVietQRModal={(bData) => {
-            setPaymentData(bData);
+          onOpenPaymentModal={(newBooking) => {
+            setPaymentData(newBooking);
             setIsPaymentModalOpen(true);
           }}
           onSuccess={() => {}}

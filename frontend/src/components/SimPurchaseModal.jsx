@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, ShieldCheck, CreditCard, Wallet,
-  AlertCircle, RefreshCw, Smartphone, Wifi, Calendar, Lock
+  X, ShieldCheck, CreditCard,
+  RefreshCw, Smartphone, Wifi, Calendar, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createSimPurchaseWithWallet, createBookingWithStripe } from '../api/bookings';
-import { getMyWalletBalance } from '../api/wallet';
+import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 
 const DURATION_OPTIONS = [
@@ -32,7 +31,7 @@ export default function SimPurchaseModal({
   service,
   initialDate = '',
   contactRequestId = null,
-  onOpenWalletDepositModal,
+  onOpenPaymentModal,
   onSuccess
 }) {
   const { user, isAuthenticated } = useAuth();
@@ -54,16 +53,7 @@ export default function SimPurchaseModal({
   const [deliveryMethod, setDeliveryMethod] = useState(isEsim ? 'email_qr' : 'airport_pickup');
   const [selectedAirportCounter, setSelectedAirportCounter] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('stripe_card'); // 'stripe_card' | 'wallet'
   const [submitting, setSubmitting] = useState(false);
-
-  // Thẻ quốc tế Mastercard / Visa (Stripe)
-  const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
-  const [cardExp, setCardExp] = useState('12/28');
-  const [cardCvc, setCardCvc] = useState('123');
-
-  const [walletBalance, setWalletBalance] = useState(0);
-  const [loadingBalance, setLoadingBalance] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -91,19 +81,6 @@ export default function SimPurchaseModal({
     }
   }, [isOpen, initialDate, isEsim, user, defaultDays]);
 
-  useEffect(() => {
-    if (isOpen && isAuthenticated) {
-      setLoadingBalance(true);
-      getMyWalletBalance()
-        .then((res) => {
-          const bal = res?.data?.wallet_balance ?? res?.wallet_balance ?? res?.balance ?? 0;
-          setWalletBalance(Number(bal));
-        })
-        .catch(() => {})
-        .finally(() => setLoadingBalance(false));
-    }
-  }, [isOpen, isAuthenticated]);
-
   if (!isOpen || !service) return null;
 
   const currentPlan = DATA_PLAN_OPTIONS.find((p) => p.id === selectedDataPlan) || DATA_PLAN_OPTIONS[1];
@@ -112,7 +89,6 @@ export default function SimPurchaseModal({
   const discountFactor = safeDays >= 30 ? 0.75 : safeDays >= 15 ? 0.82 : safeDays >= 10 ? 0.88 : safeDays >= 7 ? 0.92 : 1.0;
   const singleSimPrice = Math.round((currentPlan.pricePerDay * safeDays * discountFactor) / 1000) * 1000;
   const totalAmount = singleSimPrice * safeQty;
-  const isWalletSufficient = walletBalance >= totalAmount;
   const todayStr = new Date().toISOString().split('T')[0];
 
   const formatCardInput = (val) => {
@@ -169,31 +145,14 @@ export default function SimPurchaseModal({
         special_requests: packageDetail
       };
 
-      if (paymentMethod === 'wallet') {
-        if (!isWalletSufficient) {
-          toast.error('Số dư Ví sàn không đủ để thanh toán. Vui lòng nạp thêm hoặc chọn Thẻ Visa / Mastercard.');
-          setSubmitting(false);
-          return;
-        }
-        const res = await createSimPurchaseWithWallet(payload);
-        toast.success(res?.message || 'Thanh toán mua SIM thành công qua Ví sàn!');
-        onClose();
-        if (onSuccess) onSuccess(res?.data);
-      } else {
-        if (cardNumber.replace(/\s+/g, '').length < 12) {
-          toast.error('Vui lòng nhập số thẻ Mastercard / Visa hợp lệ (12-16 chữ số).');
-          setSubmitting(false);
-          return;
-        }
-        const res = await createBookingWithStripe({
-          ...payload,
-          card_number: cardNumber,
-          card_exp: cardExp,
-          card_cvc: cardCvc
-        });
-        toast.success(res?.message || 'Thanh toán mua SIM/eSIM qua Thẻ quốc tế thành công!');
-        onClose();
-        if (onSuccess) onSuccess(res?.data);
+      const res = await createBooking(payload);
+      const createdBooking = res?.data || res;
+      toast.success('Đã tạo đơn mua SIM (giữ chỗ 15 phút)! Vui lòng thanh toán qua Thẻ Visa / Mastercard.');
+      onClose();
+      if (onOpenPaymentModal) {
+        onOpenPaymentModal(createdBooking);
+      } else if (onSuccess) {
+        onSuccess(createdBooking);
       }
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể tạo đơn mua SIM. Vui lòng thử lại.';
@@ -364,81 +323,12 @@ export default function SimPurchaseModal({
             </div>
           </div>
 
-          {/* 4. Phương thức thanh toán */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800, color: '#1e293b', marginBottom: '8px' }}>
-              Phương thức thanh toán bảo lãnh (Escrow)
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('stripe_card')}
-                style={{
-                  padding: '11px', borderRadius: '10px', cursor: 'pointer',
-                  border: paymentMethod === 'stripe_card' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                  background: paymentMethod === 'stripe_card' ? '#eff6ff' : '#fff',
-                  color: paymentMethod === 'stripe_card' ? '#1d4ed8' : '#475569',
-                  fontWeight: 700, fontSize: '0.84rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-                }}
-              >
-                <CreditCard size={17} /> Thẻ Visa / Mastercard
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('wallet')}
-                style={{
-                  padding: '11px', borderRadius: '10px', cursor: 'pointer',
-                  border: paymentMethod === 'wallet' ? '2px solid #059669' : '1px solid #cbd5e1',
-                  background: paymentMethod === 'wallet' ? '#ecfdf5' : '#fff',
-                  color: paymentMethod === 'wallet' ? '#047857' : '#475569',
-                  fontWeight: 700, fontSize: '0.84rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-                }}
-              >
-                <Wallet size={17} /> Ví ({loadingBalance ? '...' : `${walletBalance.toLocaleString('vi-VN')}₫`})
-              </button>
-            </div>
-
-            {paymentMethod === 'stripe_card' ? (
-              <div style={{ padding: '12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155' }}>Thông tin thẻ Mastercard / Visa (Stripe)</span>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <button type="button" onClick={() => setCardNumber('4242 4242 4242 4242')} style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '5px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: 700 }}>Visa</button>
-                    <button type="button" onClick={() => setCardNumber('5555 5555 5555 4444')} style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '5px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 700 }}>Mastercard</button>
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
-                  required
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontWeight: 700, marginBottom: '8px' }}
-                />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <input type="text" value={cardExp} onChange={(e) => setCardExp(e.target.value)} placeholder="MM/YY" required style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace' }} />
-                  <input type="password" value={cardCvc} onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="CVC" required style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontFamily: 'monospace' }} />
-                </div>
-              </div>
-            ) : !isWalletSufficient && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: '8px', background: '#fef2f2', color: '#dc2626', fontSize: '0.8rem' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <AlertCircle size={15} /> Thiếu {(totalAmount - walletBalance).toLocaleString('vi-VN')} ₫
-                </span>
-                {onOpenWalletDepositModal && (
-                  <button type="button" onClick={onOpenWalletDepositModal} style={{ padding: '4px 10px', borderRadius: '6px', background: '#dc2626', color: '#fff', border: 'none', fontWeight: 700, cursor: 'pointer' }}>
-                    Nạp Ví ngay
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
           {/* Tóm tắt */}
           <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#f8fafc', border: '1px dashed #cbd5e1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Gói {safeDays} ngày • {currentPlan.label} (x{safeQty} SIM)</div>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                <ShieldCheck size={14} color="#059669" /> Bảo lãnh hoàn tiền Escrow
+                <ShieldCheck size={14} color="#059669" /> Bảo lãnh hoàn tiền Escrow • Thanh toán Visa/Mastercard (15 phút)
               </div>
             </div>
             <strong style={{ fontSize: '1.25rem', color: '#059669', fontWeight: 800 }}>
@@ -453,16 +343,16 @@ export default function SimPurchaseModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || (paymentMethod === 'wallet' && !isWalletSufficient)}
+              disabled={submitting}
               style={{
                 flex: 1, padding: '12px 20px', borderRadius: '10px', border: 'none',
-                background: submitting ? '#94a3b8' : 'linear-gradient(135deg, #059669, #047857)',
+                background: submitting ? '#94a3b8' : 'linear-gradient(135deg, #2563eb, #1d4ed8)',
                 color: '#fff', fontWeight: 800, fontSize: '0.95rem', cursor: submitting ? 'not-allowed' : 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
               }}
             >
-              {submitting ? <RefreshCw size={17} className="animate-spin" /> : <Lock size={17} />}
-              {submitting ? 'Đang xử lý...' : `Thanh toán ngay (${totalAmount.toLocaleString('vi-VN')} ₫)`}
+              {submitting ? <RefreshCw size={17} className="animate-spin" /> : <CreditCard size={17} />}
+              {submitting ? 'Đang tạo đơn...' : `Tiếp tục thanh toán (${totalAmount.toLocaleString('vi-VN')} ₫)`}
             </button>
           </div>
         </form>

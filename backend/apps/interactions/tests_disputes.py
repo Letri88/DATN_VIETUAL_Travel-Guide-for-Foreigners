@@ -387,19 +387,17 @@ class BookingDisputeAndThreePartySettlementTests(APITestCase):
         res = self.client.post(url, payload, format='json')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 
-        # Kiểm tra Ví khách đã được cộng đủ 3,000,000 VND
+        # Phương án 2: Hoàn tiền trực tiếp về thẻ Visa/Mastercard (Stripe), không cộng vào Ví khách hàng
         self.guest.refresh_from_db()
-        self.assertEqual(self.guest.wallet_balance, Decimal('3000000.00'))
-
-        # Kiểm tra bản ghi WalletTransaction
+        self.assertEqual(self.guest.wallet_balance, Decimal('0.00'))
         tx = WalletTransaction.objects.filter(user=self.guest, tx_type=WalletTransactionType.TOUR_REFUND).first()
-        self.assertIsNotNone(tx)
-        self.assertEqual(tx.amount, Decimal('3000000.00'))
+        self.assertIsNone(tx)
 
         # Kiểm tra trạng thái Booking & Dispute
         self.past_booking.refresh_from_db()
         self.assertEqual(self.past_booking.status, BookingStatus.REFUNDED)
         self.assertEqual(self.past_booking.payout_status, PayoutStatus.REFUNDED)
+        self.assertEqual(self.past_booking.refund_amount, Decimal('3000000.00'))
         self.assertFalse(self.past_booking.is_disputed)
         self.assertEqual(self.past_booking.dispute_status, DisputeStatus.RESOLVED_REFUNDED)
 

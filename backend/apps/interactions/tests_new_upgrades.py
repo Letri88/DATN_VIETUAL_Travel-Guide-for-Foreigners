@@ -204,11 +204,12 @@ class NewUpgradesTests(TestCase):
         start = timezone.localdate() + datetime.timedelta(days=10)
         end_32 = start + datetime.timedelta(days=32)
 
-        res = self.client.post('/api/bookings/create-with-wallet/', {
+        res = self.client.post('/api/bookings/create-with-stripe/', {
             'booking_type': 'house_deposit',
             'service_id': self.short_house.id,
             'move_in_date': start.isoformat(),
             'check_out_date': end_32.isoformat(),
+            'card_number': '4242424242424242',
         }, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         # 1 tháng (10,000,000) + 2 ngày lẻ * 500,000 = 11,000,000

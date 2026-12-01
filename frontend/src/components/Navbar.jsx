@@ -100,7 +100,7 @@ export default function Navbar({ onOpenEmergency }) {
 
           {isAuthenticated ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <WalletWidget user={user} />
+              {user?.role === 'provider' && <WalletWidget user={user} />}
 
               {/* Chuông thông báo & Lịch nhắc nhở tự động (Chức năng #14) */}
               <NotificationBell />

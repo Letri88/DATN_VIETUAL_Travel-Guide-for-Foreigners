@@ -1,7 +1,7 @@
 import client from './client';
 
 /**
- * Tra cứu số dư ví điện tử của tài khoản hiện tại, tỷ giá live USD-VND
+ * Tra cứu số dư ví doanh thu của tài khoản Đối tác (Provider), tỷ giá live USD-VND
  */
 export const getMyWalletBalance = async () => {
   const response = await client.get('/api/wallet/my-balance/');
@@ -9,7 +9,7 @@ export const getMyWalletBalance = async () => {
 };
 
 /**
- * Lấy lịch sử biến động số dư ví
+ * Lấy lịch sử biến động số dư ví doanh thu Đối tác
  */
 export const getWalletTransactions = async () => {
   const response = await client.get('/api/wallet/transactions/');
@@ -17,58 +17,7 @@ export const getWalletTransactions = async () => {
 };
 
 /**
- * Tạo yêu cầu nạp tiền vào ví (Stripe Thẻ quốc tế hoặc VietQR)
- * @param {Object} data - { amount, channel, card_number, card_exp, card_cvc }
- */
-export const depositToWallet = async (data) => {
-  const response = await client.post('/api/wallet/deposit/', data);
-  return response.data;
-};
-
-/**
- * Danh sách yêu cầu nạp tiền (Khách xem của mình, Admin xem tất cả)
- */
-export const getDepositRequests = async (params = {}) => {
-  const response = await client.get('/api/wallet/deposits/', { params });
-  return response.data;
-};
-
-/**
- * Admin duyệt nạp tiền VietQR
- */
-export const adminApproveDeposit = async (id, data = {}) => {
-  const response = await client.post(`/api/admin/wallet/deposits/${id}/approve/`, data);
-  return response.data;
-};
-
-/**
- * Admin từ chối nạp tiền VietQR
- */
-export const adminRejectDeposit = async (id, data = {}) => {
-  const response = await client.post(`/api/admin/wallet/deposits/${id}/reject/`, data);
-  return response.data;
-};
-
-/**
- * Đặt tour 1-click và thanh toán trực tiếp bằng số dư Ví
- * @param {Object} data - { tour_departure_id, quantity }
- */
-export const bookTourWithWallet = async (data) => {
-  const response = await client.post('/api/bookings/create-with-wallet/', data);
-  return response.data;
-};
-
-/**
- * Thanh toán đơn tour đã tạo bằng số dư Ví
- * @param {number|string} bookingId
- */
-export const payBookingWithWallet = async (bookingId) => {
-  const response = await client.post(`/api/bookings/${bookingId}/pay-with-wallet/`);
-  return response.data;
-};
-
-/**
- * Admin giải ngân tiền tour vào Ví của Provider
+ * Admin giải ngân tiền dịch vụ từ quỹ Escrow vào Ví của Provider
  */
 export const adminPayoutToWallet = async (bookingId) => {
   const response = await client.post(`/api/admin/bookings/${bookingId}/payout-to-wallet/`);
@@ -76,7 +25,7 @@ export const adminPayoutToWallet = async (bookingId) => {
 };
 
 /**
- * Provider tạo yêu cầu rút tiền từ Ví về Ngân hàng
+ * Provider tạo yêu cầu rút tiền doanh thu từ Ví về Ngân hàng
  * @param {Object} data - { amount, bank_code, bank_account_no, bank_account_holder }
  */
 export const createWithdrawal = async (data) => {
@@ -85,7 +34,7 @@ export const createWithdrawal = async (data) => {
 };
 
 /**
- * Danh sách yêu cầu rút tiền
+ * Danh sách yêu cầu rút tiền của Provider
  */
 export const getWithdrawalRequests = async (params = {}) => {
   const response = await client.get('/api/wallet/withdrawals/', { params });

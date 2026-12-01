@@ -178,39 +178,6 @@ export async function updateProviderContactRequest(id, data) {
 }
 
 /**
- * API Đặt cọc giữ chỗ căn hộ 1-click qua Ví sàn
- */
-export async function createHouseDepositWithWallet(data) {
-  const res = await apiClient.post('/api/bookings/create-with-wallet/', {
-    booking_type: 'house_deposit',
-    ...data
-  });
-  return res.data;
-}
-
-/**
- * API Đặt thuê xe 1-click qua Ví sàn (Vehicle Rental Escrow)
- */
-export async function createVehicleRentalWithWallet(data) {
-  const res = await apiClient.post('/api/bookings/create-with-wallet/', {
-    booking_type: 'vehicle_rental',
-    ...data
-  });
-  return res.data;
-}
-
-/**
- * API Đặt mua SIM & eSIM Du lịch 1-click qua Ví sàn (SIM Purchase Escrow)
- */
-export async function createSimPurchaseWithWallet(data) {
-  const res = await apiClient.post('/api/bookings/create-with-wallet/', {
-    booking_type: 'sim_purchase',
-    ...data
-  });
-  return res.data;
-}
-
-/**
  * API Tạo đơn đặt dịch vụ và thanh toán tức thì bằng Thẻ quốc tế Mastercard / Visa (Stripe)
  */
 export async function createBookingWithStripe(data) {
