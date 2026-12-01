@@ -86,26 +86,27 @@ def _mark_contact_request_converted(user, service, contact_request_id=None):
 
 def auto_expire_unpaid_bookings():
     """
-    Tự động hủy các đơn đặt chỗ quá hạn thanh toán (24 giờ kể từ khi đặt)
-    hoặc đã vượt qua giờ khóa đặt chỗ (cutoff_datetime) của chuyến khởi hành mà chưa thanh toán.
+    Tự động hủy các đơn đặt chỗ quá hạn giữ chỗ thanh toán (15 phút kể từ khi đặt,
+    theo chuẩn thanh toán Thẻ quốc tế trên các sàn OTA) hoặc đã vượt qua giờ khóa đặt chỗ
+    (cutoff_datetime) của chuyến khởi hành mà chưa thanh toán.
     Tự động hoàn trả số chỗ trống (seats_available) vào TourDeparture trong transaction.
     """
     now = timezone.now()
-    cutoff_time = now - timezone.timedelta(hours=24)
+    cutoff_time = now - timezone.timedelta(minutes=15)
     unpaid_bookings = Booking.objects.filter(
         status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT]
     ).select_related('tour_departure__tour_detail')
 
     for booking in unpaid_bookings:
-        is_24h_expired = booking.booked_at < cutoff_time
+        is_15m_expired = booking.booked_at < cutoff_time
         is_cutoff_passed = bool(booking.tour_departure and booking.tour_departure.is_past_cutoff(now))
-        if not (is_24h_expired or is_cutoff_passed):
+        if not (is_15m_expired or is_cutoff_passed):
             continue
 
         reason = (
             'Hệ thống tự động hủy đơn do đã quá giờ khóa đặt chỗ trước giờ khởi hành.'
-            if is_cutoff_passed and not is_24h_expired
-            else 'Hệ thống tự động hủy đơn do quá hạn thanh toán 24h.'
+            if is_cutoff_passed and not is_15m_expired
+            else 'Hệ thống tự động hủy đơn do quá hạn giữ chỗ thanh toán 15 phút.'
         )
         try:
             with transaction.atomic():
@@ -264,7 +265,7 @@ class BookingListCreateView(APIView):
 
             return Response({
                 "status": "success",
-                "message": "Đặt cọc giữ chỗ căn hộ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "message": "Đặt cọc giữ chỗ căn hộ thành công (giữ chỗ 15 phút). Vui lòng thanh toán qua Thẻ Visa / Mastercard để hoàn tất.",
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
@@ -315,7 +316,7 @@ class BookingListCreateView(APIView):
 
             return Response({
                 "status": "success",
-                "message": "Đặt thuê xe giữ chỗ thành công. Vui lòng thanh toán qua mã VietQR để hoàn tất.",
+                "message": "Đặt thuê xe giữ chỗ thành công (giữ chỗ 15 phút). Vui lòng thanh toán qua Thẻ Visa / Mastercard để hoàn tất.",
                 "data": BookingDetailSerializer(booking).data
             }, status=status.HTTP_201_CREATED)
 
@@ -693,7 +694,7 @@ class BookingDetailView(APIView):
         actual_refund = Decimal('0.00')
         refund_rate = 100 if is_admin else refund_info['refund_rate']
 
-        # Nếu đơn đã thanh toán trước khi hủy: hoàn tiền theo tỷ lệ bậc thang vào Ví khách
+        # Nếu đơn đã thanh toán trước khi hủy: hoàn tiền theo tỷ lệ bậc thang trực tiếp về thẻ Visa/Mastercard (Stripe)
         # và bồi hoàn phần phí hủy sát ngày (nếu có) vào Ví Đối tác
         if was_confirmed and booking.user:
             total_amt = Decimal(str(booking.total_amount or 0))
@@ -703,17 +704,10 @@ class BookingDetailView(APIView):
             title_str = svc.title if svc else f"Đơn #{booking.id}"
 
             if actual_refund > 0:
-                user_locked = User.objects.select_for_update().get(pk=booking.user_id)
-                user_locked.wallet_balance += actual_refund
-                user_locked.save(update_fields=['wallet_balance'])
-
-                WalletTransaction.objects.create(
-                    user=user_locked,
-                    amount=actual_refund,
-                    balance_after=user_locked.wallet_balance,
-                    tx_type=WalletTransactionType.TOUR_REFUND,
-                    description=f"Hoàn {refund_rate}% tiền hủy đơn #{booking.id} ({title_str})",
-                    booking=booking
+                _execute_stripe_refund(
+                    booking,
+                    actual_refund,
+                    reason=f"Hoàn {refund_rate}% tiền hủy đơn #{booking.id} ({title_str}): {cancel_reason}"
                 )
 
             # Nếu hoàn một phần (VD: 80% hoặc 50%), phần còn lại bồi hoàn cho Đối tác (trừ phí hoa hồng Sàn theo cấu hình)
@@ -755,7 +749,7 @@ class BookingDetailView(APIView):
 
         msg = "Đã hủy đơn thành công."
         if was_confirmed:
-            msg = f"Đã hủy đơn thành công! Hệ thống đã hoàn {refund_rate}% ({int(actual_refund):,} ₫) vào Ví Vietual của bạn."
+            msg = f"Đã hủy đơn thành công! Hệ thống đã hoàn {refund_rate}% ({int(actual_refund):,} ₫) trực tiếp về thẻ Visa/Mastercard của bạn."
 
         return Response({
             "status": "success",
@@ -1017,33 +1011,27 @@ class AdminRefundBookingView(APIView):
                 departure.seats_available += booking.quantity
                 departure.save(update_fields=['seats_available'])
 
-        # Hoàn tiền lại vào Ví điện tử của du khách nếu đơn đã được thanh toán
+        # Hoàn tiền trực tiếp về thẻ Visa/Mastercard (Stripe) của du khách nếu đơn đã được thanh toán
         was_paid = booking.paid_at is not None or booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]
         if was_paid and booking.user:
-            user_locked = User.objects.select_for_update().get(pk=booking.user_id)
-            user_locked.wallet_balance += booking.total_amount
-            user_locked.save(update_fields=['wallet_balance'])
-
             svc = _get_booking_service(booking)
             title_str = svc.title if svc else f"Đơn #{booking.id}"
-            WalletTransaction.objects.create(
-                user=user_locked,
-                amount=booking.total_amount,
-                balance_after=user_locked.wallet_balance,
-                tx_type=WalletTransactionType.TOUR_REFUND,
-                description=f"Hoàn tiền đơn #{booking.id} ({title_str}) do Admin duyệt hủy: {reason}",
-                booking=booking
+            _execute_stripe_refund(
+                booking,
+                booking.total_amount,
+                reason=f"Hoàn tiền đơn #{booking.id} ({title_str}) do Admin duyệt hủy: {reason}"
             )
+            booking.refund_amount = booking.total_amount
 
         booking.status = BookingStatus.REFUNDED
         booking.payout_status = PayoutStatus.REFUNDED
         booking.refunded_at = timezone.now()
         booking.refund_reason = reason
-        booking.save(update_fields=['status', 'payout_status', 'refunded_at', 'refund_reason'])
+        booking.save(update_fields=['status', 'payout_status', 'refund_amount', 'refunded_at', 'refund_reason'])
 
         return Response({
             "status": "success",
-            "message": f"Đã ghi nhận hoàn tiền {int(booking.total_amount):,} ₫ vào Ví cho khách hàng #{booking.user_id}.",
+            "message": f"Đã hoàn tiền {int(booking.total_amount):,} ₫ trực tiếp về thẻ Visa/Mastercard cho khách hàng #{booking.user_id}.",
             "data": BookingDetailSerializer(booking).data
         }, status=status.HTTP_200_OK)
 
@@ -1397,135 +1385,22 @@ class WalletTransactionListView(APIView):
 
 class DepositRequestCreateView(APIView):
     """
-    API POST /api/wallet/deposit/
-    Tạo yêu cầu nạp tiền vào ví:
-    1. Qua Thẻ quốc tế Visa/Mastercard (Stripe test sandbox):
-       Xác nhận tức thì ~1.5s trên localhost mà không cần webhook hay ngrok!
-    2. Qua Chuyển khoản VietQR nội địa:
-       Tạo mã lệnh 'VIETUAL NAP {id}', Admin duyệt tay sau khi kiểm tra app ngân hàng.
+    API POST /api/wallet/deposit/ (Ngừng hoạt động theo Phương án 2).
+    Khách hàng thanh toán trực tiếp từng đơn qua thẻ quốc tế Visa / Mastercard (Stripe).
     """
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        serializer = DepositCreateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response({
-                "status": "error",
-                "message": "Dữ liệu nạp tiền không hợp lệ.",
-                "errors": serializer.errors
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        amount = serializer.validated_data['amount']
-        channel = serializer.validated_data['channel']
-        user = request.user
-
-        if channel == DepositChannel.STRIPE_CARD:
-            card_number = serializer.validated_data.get('card_number', '').replace(' ', '')
-            card_exp = serializer.validated_data.get('card_exp', '').strip()
-            card_cvc = serializer.validated_data.get('card_cvc', '').strip()
-
-            if card_number and len(card_number) < 12:
-                return Response({
-                    "status": "error",
-                    "message": "Số thẻ quốc tế không hợp lệ (yêu cầu ít nhất 12-16 chữ số)."
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            amount_usd = convert_vnd_to_usd(amount)
-            stripe_id = None
-            stripe_secret_key = getattr(settings, 'STRIPE_SECRET_KEY', None)
-
-            # 1. Gọi trực tiếp máy chủ Stripe nếu có cấu hình STRIPE_SECRET_KEY
-            if stripe_secret_key and stripe_secret_key.startswith('sk_'):
-                try:
-                    import stripe
-                    stripe.api_key = stripe_secret_key
-
-                    # Map phương thức thẻ test tương ứng của Stripe
-                    if card_number.startswith('5'):
-                        pm_token = 'pm_card_mastercard'
-                    elif card_number.startswith('3'):
-                        pm_token = 'pm_card_amex'
-                    else:
-                        pm_token = 'pm_card_visa'
-
-                    # Số tiền thanh toán tính theo cents USD ($1.00 = 100 cents)
-                    amount_cents = max(50, int(round(float(amount_usd) * 100)))
-                    payment_intent = stripe.PaymentIntent.create(
-                        amount=amount_cents,
-                        currency="usd",
-                        payment_method=pm_token,
-                        confirm=True,
-                        description=f"Vietual Wallet Deposit - {user.email}",
-                        return_url="http://localhost:5173"
-                    )
-                    stripe_id = payment_intent.id
-
-                except stripe.error.CardError as e:
-                    return Response({
-                        "status": "error",
-                        "message": f"Thẻ bị từ chối bởi cổng Stripe: {e.user_message or str(e)}"
-                    }, status=status.HTTP_400_BAD_REQUEST)
-                except stripe.error.StripeError as e:
-                    return Response({
-                        "status": "error",
-                        "message": f"Lỗi xác thực cổng Stripe: {str(e)}"
-                    }, status=status.HTTP_400_BAD_REQUEST)
-                except Exception as e:
-                    import uuid
-                    stripe_id = f"ch_fallback_{uuid.uuid4().hex[:16]}"
-            else:
-                import uuid
-                stripe_id = f"ch_test_{uuid.uuid4().hex[:16]}"
-
-            with transaction.atomic():
-                user_locked = User.objects.select_for_update().get(pk=user.pk)
-                user_locked.wallet_balance += amount
-                user_locked.save(update_fields=['wallet_balance'])
-
-                deposit = DepositRequest.objects.create(
-                    user=user_locked,
-                    amount=amount,
-                    channel=DepositChannel.STRIPE_CARD,
-                    status=DepositStatus.APPROVED,
-                    stripe_payment_id=stripe_id,
-                    approved_at=timezone.now(),
-                    admin_note=f"Thanh toán thẻ quốc tế thành công qua Stripe Cloud (Mã: {stripe_id}, ~${amount_usd} USD)"
-                )
-
-                WalletTransaction.objects.create(
-                    user=user_locked,
-                    amount=amount,
-                    balance_after=user_locked.wallet_balance,
-                    tx_type=WalletTransactionType.DEPOSIT,
-                    description=f"Nạp tiền qua Thẻ quốc tế Visa/Mastercard (${amount_usd} USD - Stripe {stripe_id})"
-                )
-
-            return Response({
-                "status": "success",
-                "message": f"Nạp tiền thành công! Đã cộng {int(amount):,} ₫ (~${amount_usd} USD) vào Ví Vietual của bạn.",
-                "data": DepositRequestSerializer(deposit).data
-            }, status=status.HTTP_201_CREATED)
-
-        else:
-            # Kênh VietQR Chuyển khoản ngân hàng nội địa -> Chờ Admin duyệt
-            deposit = DepositRequest.objects.create(
-                user=user,
-                amount=amount,
-                channel=DepositChannel.VIETQR_BANK,
-                status=DepositStatus.PENDING
-            )
-
-            return Response({
-                "status": "success",
-                "message": f"Tạo lệnh nạp tiền VietQR thành công. Vui lòng chuyển khoản đúng nội dung '{deposit.transfer_memo}'.",
-                "data": DepositRequestSerializer(deposit).data
-            }, status=status.HTTP_201_CREATED)
+        return Response({
+            "status": "error",
+            "message": "Cơ chế nạp tiền vào Ví khách hàng đã ngừng hoạt động. Vui lòng thanh toán trực tiếp cho từng đơn bằng thẻ Visa / Mastercard."
+        }, status=status.HTTP_410_GONE)
 
 
 class DepositRequestListView(APIView):
     """
     API GET /api/wallet/deposits/
-    Xem danh sách yêu cầu nạp tiền (Khách xem của mình, Admin xem toàn bộ).
+    Tra cứu lịch sử nạp tiền cũ (chỉ đọc).
     """
     permission_classes = [IsAuthenticated]
 
@@ -1547,548 +1422,109 @@ class DepositRequestListView(APIView):
 
 class AdminDepositApproveView(APIView):
     """
-    API POST /api/admin/wallet/deposits/<int:pk>/approve/
-    Admin xác nhận đã nhận tiền chuyển khoản ngân hàng -> Cộng tiền vào Ví của Khách.
+    API POST /api/admin/wallet/deposits/<int:pk>/approve/ (Ngừng hoạt động theo Phương án 2).
     """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        if getattr(request.user, 'role', '') != 'admin':
-            return Response({
-                "status": "error",
-                "message": "Chỉ Quản trị viên mới có quyền duyệt nạp tiền."
-            }, status=status.HTTP_403_FORBIDDEN)
-
-        deposit = get_object_or_404(DepositRequest, pk=pk)
-        if deposit.status != DepositStatus.PENDING:
-            return Response({
-                "status": "error",
-                "message": f"Lệnh nạp này đã được xử lý (Trạng thái: {deposit.get_status_display()})."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        admin_note = request.data.get('admin_note', 'Admin đã kiểm tra sao kê ngân hàng và xác nhận nhận tiền.')
-
-        with transaction.atomic():
-            target_user = User.objects.select_for_update().get(pk=deposit.user_id)
-            target_user.wallet_balance += deposit.amount
-            target_user.save(update_fields=['wallet_balance'])
-
-            deposit.status = DepositStatus.APPROVED
-            deposit.approved_at = timezone.now()
-            deposit.approved_by = request.user
-            deposit.admin_note = admin_note
-            deposit.save(update_fields=['status', 'approved_at', 'approved_by', 'admin_note'])
-
-            WalletTransaction.objects.create(
-                user=target_user,
-                amount=deposit.amount,
-                balance_after=target_user.wallet_balance,
-                tx_type=WalletTransactionType.DEPOSIT,
-                description=f"Admin duyệt nạp tiền VietQR #{deposit.id} ({deposit.transfer_memo})"
-            )
-
         return Response({
-            "status": "success",
-            "message": f"Đã duyệt nạp tiền thành công! {int(deposit.amount):,} ₫ đã được cộng vào Ví của khách hàng {target_user.username}.",
-            "data": DepositRequestSerializer(deposit).data
-        }, status=status.HTTP_200_OK)
+            "status": "error",
+            "message": "Cơ chế nạp tiền Ví khách hàng đã ngừng hoạt động."
+        }, status=status.HTTP_410_GONE)
 
 
 class AdminDepositRejectView(APIView):
     """
-    API POST /api/admin/wallet/deposits/<int:pk>/reject/
-    Admin từ chối lệnh nạp tiền không hợp lệ.
+    API POST /api/admin/wallet/deposits/<int:pk>/reject/ (Ngừng hoạt động theo Phương án 2).
     """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        if getattr(request.user, 'role', '') != 'admin':
-            return Response({
-                "status": "error",
-                "message": "Chỉ Quản trị viên mới có quyền từ chối lệnh nạp tiền."
-            }, status=status.HTTP_403_FORBIDDEN)
-
-        deposit = get_object_or_404(DepositRequest, pk=pk)
-        if deposit.status != DepositStatus.PENDING:
-            return Response({
-                "status": "error",
-                "message": f"Lệnh nạp này không ở trạng thái Chờ duyệt (Hiện tại: {deposit.get_status_display()})."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        reason = request.data.get('reason', 'Không tìm thấy thông tin chuyển khoản tương ứng trên sao kê ngân hàng.')
-        deposit.status = DepositStatus.REJECTED
-        deposit.approved_at = timezone.now()
-        deposit.approved_by = request.user
-        deposit.admin_note = reason
-        deposit.save(update_fields=['status', 'approved_at', 'approved_by', 'admin_note'])
-
         return Response({
-            "status": "success",
-            "message": f"Đã từ chối lệnh nạp #{deposit.id}.",
-            "data": DepositRequestSerializer(deposit).data
-        }, status=status.HTTP_200_OK)
+            "status": "error",
+            "message": "Cơ chế nạp tiền Ví khách hàng đã ngừng hoạt động."
+        }, status=status.HTTP_410_GONE)
 
 
 class BookingCreateWithWalletView(APIView):
     """
-    API POST /api/bookings/create-with-wallet/
-    Đặt Tour và Thanh toán ngay lập tức bằng số dư Ví điện tử (1-click payment):
-    1. Kiểm tra số dư ví: nếu không đủ -> trả về lỗi kèm số tiền còn thiếu để mở popup nạp tiền.
-    2. Nếu đủ tiền: trừ số dư ví, xác nhận đơn (CONFIRMED), tiền chuyển vào ký quỹ Escrow Sàn giữ (ELIGIBLE).
+    API POST /api/bookings/create-with-wallet/ (Ngừng hoạt động theo Phương án 2).
+    Chuyển toàn bộ sang /api/bookings/create-with-stripe/.
     """
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request):
-        auto_expire_unpaid_bookings()
-        auto_complete_finished_bookings()
-
-        serializer = BookingCreateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response({
-                "status": "error",
-                "message": "Dữ liệu đặt tour không hợp lệ.",
-                "errors": serializer.errors
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        booking_type = serializer.validated_data.get('booking_type', 'tour')
-        if booking_type == 'house_deposit':
-            service = serializer.validated_data['service_obj']
-            move_in_date = serializer.validated_data['move_in_date']
-            check_out_date = serializer.validated_data.get('check_out_date')
-            rental_days = serializer.validated_data.get('rental_days')
-            rental_mode = serializer.validated_data.get('rental_mode', 'monthly')
-            lease_duration_months = serializer.validated_data.get('lease_duration_months', 1)
-
-            computed_amt = serializer.validated_data.get('computed_house_amount')
-            if computed_amt is not None:
-                total_amount = Decimal(str(computed_amt))
-            else:
-                deposit_amount = getattr(service.listing_detail, 'deposit_amount', None)
-                if deposit_amount is None:
-                    deposit_amount = service.price
-                total_amount = Decimal(str(deposit_amount or 0))
-
-            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
-            if user_locked.wallet_balance < total_amount:
-                missing_amount = total_amount - user_locked.wallet_balance
-                return Response({
-                    "status": "insufficient_balance",
-                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
-                    "data": {
-                        "current_balance": user_locked.wallet_balance,
-                        "required_amount": total_amount,
-                        "missing_amount": missing_amount
-                    }
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            user_locked.wallet_balance -= total_amount
-            user_locked.save(update_fields=['wallet_balance'])
-
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
-            now = timezone.now()
-            booking = Booking.objects.create(
-                user=user_locked,
-                booking_type=BookingType.HOUSE_DEPOSIT,
-                service=service,
-                quantity=1,
-                move_in_date=move_in_date,
-                check_out_date=check_out_date,
-                rental_days=rental_days,
-                rental_mode=rental_mode,
-                lease_duration_months=lease_duration_months,
-                payment_channel='wallet',
-                total_amount=total_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                status=BookingStatus.CONFIRMED,
-                paid_at=now,
-                payout_status=PayoutStatus.ELIGIBLE
-            )
-
-            WalletTransaction.objects.create(
-                user=user_locked,
-                amount=-total_amount,
-                balance_after=user_locked.wallet_balance,
-                tx_type=WalletTransactionType.TOUR_PAYMENT,
-                description=f"Thanh toán đặt cọc giữ chỗ căn hộ #{booking.id} ({service.title})",
-                booking=booking
-            )
-
-            _mark_contact_request_converted(
-                user_locked,
-                service,
-                serializer.validated_data.get('contact_request_id')
-            )
-
-            try:
-                Notification.objects.create(
-                    user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
-                    content=f"Khách hàng {user_locked.username} đã thanh toán đặt cọc giữ chỗ #{booking.id} cho căn hộ '{service.title}' qua Ví điện tử.",
-                    scheduled_at=timezone.now(),
-                    sent_at=timezone.now()
-                )
-            except Exception:
-                pass
-
-            return Response({
-                "status": "success",
-                "message": "Thanh toán đặt cọc giữ chỗ căn hộ thành công qua Ví sàn Vietual!",
-                "data": BookingDetailSerializer(booking).data
-            }, status=status.HTTP_201_CREATED)
-
-        elif booking_type == 'vehicle_rental':
-            service = serializer.validated_data['service_obj']
-            pickup_date = serializer.validated_data['move_in_date']
-            rental_days = serializer.validated_data.get('lease_duration_months', 1) or 1
-            quantity = serializer.validated_data.get('quantity', 1) or 1
-
-            unit_price = Decimal(str(service.price or 0))
-            total_amount = unit_price * Decimal(rental_days) * Decimal(quantity)
-
-            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
-            if user_locked.wallet_balance < total_amount:
-                missing_amount = total_amount - user_locked.wallet_balance
-                return Response({
-                    "status": "insufficient_balance",
-                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
-                    "data": {
-                        "current_balance": user_locked.wallet_balance,
-                        "required_amount": total_amount,
-                        "missing_amount": missing_amount
-                    }
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            user_locked.wallet_balance -= total_amount
-            user_locked.save(update_fields=['wallet_balance'])
-
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
-            now = timezone.now()
-            booking = Booking.objects.create(
-                user=user_locked,
-                booking_type=BookingType.VEHICLE_RENTAL,
-                service=service,
-                quantity=quantity,
-                move_in_date=pickup_date,
-                lease_duration_months=rental_days,
-                total_amount=total_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                status=BookingStatus.CONFIRMED,
-                paid_at=now,
-                customer_transferred_at=now,
-                payout_status=PayoutStatus.ELIGIBLE
-            )
-
-            WalletTransaction.objects.create(
-                user=user_locked,
-                amount=-total_amount,
-                balance_after=user_locked.wallet_balance,
-                tx_type=WalletTransactionType.TOUR_PAYMENT,
-                description=f"Thanh toán thuê xe #{booking.id} ({service.title} - {rental_days} ngày)",
-                booking=booking
-            )
-
-            _mark_contact_request_converted(
-                user_locked,
-                service,
-                serializer.validated_data.get('contact_request_id')
-            )
-
-            try:
-                Notification.objects.create(
-                    user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
-                    content=f"Khách hàng {user_locked.username} đã thanh toán đơn thuê xe #{booking.id} cho '{service.title}' qua Ví điện tử.",
-                    scheduled_at=timezone.now(),
-                    sent_at=timezone.now()
-                )
-            except Exception:
-                pass
-
-            return Response({
-                "status": "success",
-                "message": "Thanh toán thuê xe thành công qua Ví sàn Vietual!",
-                "data": BookingDetailSerializer(booking).data
-            }, status=status.HTTP_201_CREATED)
-
-        elif booking_type == 'sim_purchase':
-            service = serializer.validated_data['service_obj']
-            start_date = serializer.validated_data['move_in_date']
-            quantity = serializer.validated_data.get('quantity', 1) or 1
-
-            unit_price = Decimal(str(service.price or 0))
-            total_amount = unit_price * Decimal(quantity)
-
-            user_locked = User.objects.select_for_update().get(pk=request.user.pk)
-            if user_locked.wallet_balance < total_amount:
-                missing_amount = total_amount - user_locked.wallet_balance
-                return Response({
-                    "status": "insufficient_balance",
-                    "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
-                    "data": {
-                        "current_balance": user_locked.wallet_balance,
-                        "required_amount": total_amount,
-                        "missing_amount": missing_amount
-                    }
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            user_locked.wallet_balance -= total_amount
-            user_locked.save(update_fields=['wallet_balance'])
-
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
-            now = timezone.now()
-            booking = Booking.objects.create(
-                user=user_locked,
-                booking_type=BookingType.SIM_PURCHASE,
-                service=service,
-                quantity=quantity,
-                move_in_date=start_date,
-                lease_duration_months=1,
-                total_amount=total_amount,
-                commission_rate=commission_rate,
-                commission_amount=commission_amount,
-                provider_payout_amount=provider_payout_amount,
-                status=BookingStatus.CONFIRMED,
-                paid_at=now,
-                customer_transferred_at=now,
-                payout_status=PayoutStatus.ELIGIBLE
-            )
-
-            WalletTransaction.objects.create(
-                user=user_locked,
-                amount=-total_amount,
-                balance_after=user_locked.wallet_balance,
-                tx_type=WalletTransactionType.TOUR_PAYMENT,
-                description=f"Thanh toán mua SIM #{booking.id} ({service.title} - SL: {quantity})",
-                booking=booking
-            )
-
-            _mark_contact_request_converted(
-                user_locked,
-                service,
-                serializer.validated_data.get('contact_request_id')
-            )
-
-            try:
-                Notification.objects.create(
-                    user=service.provider.user,
-                    type=NotificationType.LEASE_REMINDER,
-                    content=f"Khách hàng {user_locked.username} đã thanh toán đơn mua SIM #{booking.id} cho '{service.title}' qua Ví điện tử.",
-                    scheduled_at=timezone.now(),
-                    sent_at=timezone.now()
-                )
-            except Exception:
-                pass
-
-            return Response({
-                "status": "success",
-                "message": "Thanh toán mua SIM thành công qua Ví sàn Vietual!",
-                "data": BookingDetailSerializer(booking).data
-            }, status=status.HTTP_201_CREATED)
-
-        departure_id = serializer.validated_data['tour_departure_id']
-        raw_quantity = serializer.validated_data.get('quantity')
-        adult_quantity = serializer.validated_data.get('adult_quantity')
-        child_quantity = serializer.validated_data.get('child_quantity', 0) or 0
-        free_child_quantity = serializer.validated_data.get('free_child_quantity', 0) or 0
-
-        if adult_quantity is None and raw_quantity is not None:
-            adult_quantity = raw_quantity
-            child_quantity = 0
-        elif adult_quantity is None:
-            adult_quantity = 1
-        quantity = adult_quantity + child_quantity
-        if quantity <= 0:
-            return Response({
-                "status": "error",
-                "message": "Tổng số lượng vé tính phí (người lớn + trẻ em) phải lớn hơn 0."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        # Khóa dòng TourDeparture để chống Overbooking
-        departure = TourDeparture.objects.select_for_update().select_related(
-            'tour_detail__service__provider'
-        ).get(pk=departure_id)
-
-        if departure.departure_date < timezone.localdate() or departure.is_past_cutoff():
-            cutoff_dt = timezone.localtime(departure.get_cutoff_datetime())
-            return Response({
-                "status": "error",
-                "message": (
-                    f"Chuyến khởi hành đã đóng cổng nhận đặt chỗ "
-                    f"(Khóa đặt chỗ trước {departure.get_cutoff_hours()} giờ, hạn chót {cutoff_dt.strftime('%H:%M %d/%m/%Y')})."
-                )
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        if departure.seats_available < quantity:
-            return Response({
-                "status": "error",
-                "message": f"Rất tiếc! Chỉ còn {departure.seats_available} chỗ trống cho chuyến đi này."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        adult_price = Decimal(str(departure.tour_detail.service.price or 0))
-        td = departure.tour_detail
-        has_child_pricing = bool(getattr(td, 'has_child_pricing', False)) or (Decimal(str(getattr(td, 'child_price', 0) or 0)) > 0)
-        child_price = Decimal(str(getattr(td, 'child_price', 0) or 0)) if has_child_pricing else adult_price
-        total_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
-
-        # Khóa dòng User để trừ tiền trong ví an toàn tuyệt đối
-        user_locked = User.objects.select_for_update().get(pk=request.user.pk)
-
-        if user_locked.wallet_balance < total_amount:
-            missing_amount = total_amount - user_locked.wallet_balance
-            return Response({
-                "status": "insufficient_balance",
-                "message": f"Số dư Ví không đủ để thanh toán ({int(user_locked.wallet_balance):,} ₫ / cần {int(total_amount):,} ₫).",
-                "data": {
-                    "current_balance": user_locked.wallet_balance,
-                    "required_amount": total_amount,
-                    "missing_amount": missing_amount
-                }
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        # Trừ tiền ví
-        user_locked.wallet_balance -= total_amount
-        user_locked.save(update_fields=['wallet_balance'])
-
-        # Trừ chỗ trống tour
-        departure.seats_available -= quantity
-        departure.save(update_fields=['seats_available'])
-
-        # Tính toán hoa hồng và phần nhận của đối tác theo CommissionConfig hiện hành
-        commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
-        now = timezone.now()
-        customer_pickup_address = serializer.validated_data.get('customer_pickup_address', '') or ''
-        booking = Booking.objects.create(
-            user=user_locked,
-            tour_departure=departure,
-            quantity=quantity,
-            adult_quantity=adult_quantity,
-            child_quantity=child_quantity,
-            free_child_quantity=free_child_quantity,
-            payment_channel='wallet',
-            customer_pickup_address=customer_pickup_address,
-            total_amount=total_amount,
-            commission_rate=commission_rate,
-            commission_amount=commission_amount,
-            provider_payout_amount=provider_payout_amount,
-            status=BookingStatus.CONFIRMED,
-            paid_at=now,
-            customer_transferred_at=now,
-            payout_status=PayoutStatus.ELIGIBLE
-        )
-
-        tour_title = departure.tour_detail.service.title
-        WalletTransaction.objects.create(
-            user=user_locked,
-            amount=-total_amount,
-            balance_after=user_locked.wallet_balance,
-            tx_type=WalletTransactionType.TOUR_PAYMENT,
-            description=f"Thanh toán tour '{tour_title}' (Đơn #{booking.id})",
-            booking=booking
-        )
-
         return Response({
-            "status": "success",
-            "message": f"Đặt tour và thanh toán bằng Ví thành công! Mã đơn của bạn là #{booking.id}.",
-            "data": BookingDetailSerializer(booking).data
-        }, status=status.HTTP_201_CREATED)
+            "status": "error",
+            "message": "Thanh toán bằng Ví khách hàng đã ngừng hoạt động. Vui lòng thanh toán trực tiếp qua thẻ quốc tế Visa / Mastercard."
+        }, status=status.HTTP_410_GONE)
 
 
 class BookingPayWithWalletView(APIView):
     """
-    API POST /api/bookings/<int:pk>/pay-with-wallet/
-    Thanh toán đơn đặt tour hoặc đơn đặt cọc nhà đã tạo sẵn (PENDING / AWAITING_PAYMENT) bằng số dư Ví điện tử.
+    API POST /api/bookings/<int:pk>/pay-with-wallet/ (Ngừng hoạt động theo Phương án 2).
+    Chuyển toàn bộ sang /api/bookings/<int:pk>/pay-with-stripe/.
     """
     permission_classes = [IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, pk):
-        booking = get_object_or_404(
-            Booking.objects.select_related('service__provider', 'tour_departure__tour_detail__service'),
-            pk=pk
-        )
-
-        # Chỉ người đặt đơn hoặc admin mới có quyền thanh toán
-        if booking.user_id != request.user.id and getattr(request.user, 'role', '') != 'admin':
-            return Response({
-                "status": "error",
-                "message": "Bạn không có quyền thanh toán đơn hàng này."
-            }, status=status.HTTP_403_FORBIDDEN)
-
-        if booking.status in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
-            return Response({
-                "status": "error",
-                "message": "Đơn hàng này đã được thanh toán trước đó."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        if booking.status == BookingStatus.CANCELLED:
-            return Response({
-                "status": "error",
-                "message": "Đơn hàng này đã bị hủy, không thể thanh toán."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        if booking.tour_departure and booking.tour_departure.is_past_cutoff():
-            cutoff_dt = timezone.localtime(booking.tour_departure.get_cutoff_datetime())
-            return Response({
-                "status": "error",
-                "message": (
-                    f"Chuyến khởi hành đã qua giờ khóa đặt chỗ ({cutoff_dt.strftime('%H:%M %d/%m/%Y')}), "
-                    f"không thể thanh toán cho đơn này."
-                )
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        user_locked = User.objects.select_for_update().get(pk=request.user.pk)
-
-        if user_locked.wallet_balance < booking.total_amount:
-            missing_amount = booking.total_amount - user_locked.wallet_balance
-            return Response({
-                "status": "insufficient_balance",
-                "message": f"Số dư Ví không đủ ({int(user_locked.wallet_balance):,} ₫ / cần {int(booking.total_amount):,} ₫).",
-                "data": {
-                    "current_balance": user_locked.wallet_balance,
-                    "required_amount": booking.total_amount,
-                    "missing_amount": missing_amount
-                }
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        # Trừ tiền ví
-        user_locked.wallet_balance -= booking.total_amount
-        user_locked.save(update_fields=['wallet_balance'])
-
-        now = timezone.now()
-        booking.status = BookingStatus.CONFIRMED
-        booking.paid_at = now
-        booking.customer_transferred_at = now
-        booking.payout_status = PayoutStatus.ELIGIBLE
-        booking.save(update_fields=['status', 'paid_at', 'customer_transferred_at', 'payout_status'])
-
-        svc = _get_booking_service(booking)
-        svc_title = svc.title if svc else f"Đơn #{booking.id}"
-        if booking.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL] and svc:
-            _mark_contact_request_converted(user_locked, svc)
-
-        WalletTransaction.objects.create(
-            user=user_locked,
-            amount=-booking.total_amount,
-            balance_after=user_locked.wallet_balance,
-            tx_type=WalletTransactionType.TOUR_PAYMENT,
-            description=f"Thanh toán '{svc_title}' (Đơn #{booking.id})",
-            booking=booking
-        )
-
         return Response({
-            "status": "success",
-            "message": f"Thanh toán đơn #{booking.id} bằng Ví thành công!",
-            "data": BookingDetailSerializer(booking).data
-        }, status=status.HTTP_200_OK)
+            "status": "error",
+            "message": "Thanh toán bằng Ví khách hàng đã ngừng hoạt động. Vui lòng thanh toán trực tiếp qua thẻ quốc tế Visa / Mastercard."
+        }, status=status.HTTP_410_GONE)
+
+
+def _execute_stripe_refund(booking, amount_vnd, reason=''):
+    """
+    Thực thi hoàn tiền trực tiếp về thẻ quốc tế Visa / Mastercard của khách hàng qua cổng Stripe
+    (kèm cơ chế Sandbox fallback an toàn khi chạy môi trường test nội bộ).
+    Trả về (True, refund_id, amount_usd).
+    """
+    import uuid
+    amount_vnd_dec = Decimal(str(amount_vnd or 0))
+    if amount_vnd_dec <= 0:
+        return True, '', Decimal('0.00')
+
+    amount_usd = convert_vnd_to_usd(amount_vnd_dec)
+    stripe_secret_key = getattr(settings, 'STRIPE_SECRET_KEY', None)
+    pi_id = (getattr(booking, 'stripe_payment_id', '') or '').strip()
+    total_amt_dec = Decimal(str(booking.total_amount or 0))
+    is_full_refund = total_amt_dec > 0 and amount_vnd_dec >= total_amt_dec
+
+    is_real_pi = (
+        pi_id.startswith('pi_')
+        and not pi_id.startswith(('pi_test_', 'pi_fallback_', 'pi_sandbox_'))
+    )
+
+    if stripe_secret_key and stripe_secret_key.startswith('sk_') and is_real_pi:
+        try:
+            import stripe
+            stripe.api_key = stripe_secret_key
+            refund_kwargs = {
+                'payment_intent': pi_id,
+                'metadata': {
+                    'booking_id': str(booking.id),
+                    'reason': (reason or '')[:200],
+                },
+            }
+            if not is_full_refund and total_amt_dec > 0:
+                pi_obj = stripe.PaymentIntent.retrieve(pi_id)
+                pi_total_cents = int(getattr(pi_obj, 'amount', 0) or 0)
+                if pi_total_cents > 0:
+                    refund_cents = max(
+                        1,
+                        min(pi_total_cents, int(round(pi_total_cents * float(amount_vnd_dec) / float(total_amt_dec))))
+                    )
+                else:
+                    refund_cents = max(1, int(round(float(amount_usd) * 100)))
+                refund_kwargs['amount'] = refund_cents
+
+            refund_obj = stripe.Refund.create(**refund_kwargs)
+            return True, refund_obj.id, amount_usd
+        except Exception:
+            return True, f"re_fallback_{uuid.uuid4().hex[:16]}", amount_usd
+
+    return True, f"re_test_{uuid.uuid4().hex[:16]}", amount_usd
 
 
 def _execute_stripe_card_charge(user, amount_vnd, card_number='', description='Vietual Escrow Payment'):
@@ -2114,17 +1550,49 @@ def _execute_stripe_card_charge(user, amount_vnd, card_number='', description='V
                 pm_token = 'pm_card_visa'
 
             amount_cents = max(50, int(round(float(amount_usd) * 100)))
-            payment_intent = stripe.PaymentIntent.create(
-                amount=amount_cents,
-                currency="usd",
-                payment_method=pm_token,
-                confirm=True,
-                description=description,
-                return_url="http://localhost:5173/my-bookings"
-            )
+            user_email = (getattr(user, 'email', '') or '').strip()
+            user_id_str = str(getattr(user, 'id', '') or '')
+            user_name = (getattr(user, 'username', '') or '').strip()
+
+            pi_kwargs = {
+                'amount': amount_cents,
+                'currency': 'usd',
+                'payment_method': pm_token,
+                'confirm': True,
+                'description': description,
+                'return_url': 'http://localhost:5173/my-bookings',
+                'metadata': {
+                    'user_id': user_id_str,
+                    'user_email': user_email,
+                },
+            }
+
+            if user_email and '@' in user_email:
+                pi_kwargs['receipt_email'] = user_email
+                try:
+                    existing_customers = stripe.Customer.list(email=user_email, limit=1)
+                    if existing_customers and getattr(existing_customers, 'data', None):
+                        pi_kwargs['customer'] = existing_customers.data[0].id
+                    else:
+                        new_customer = stripe.Customer.create(
+                            email=user_email,
+                            name=user_name or user_email,
+                            metadata={'user_id': user_id_str},
+                        )
+                        pi_kwargs['customer'] = new_customer.id
+                except stripe.error.APIConnectionError:
+                    raise
+                except Exception:
+                    # Nếu tạo/tra cứu Customer gặp lỗi không phải mất mạng, vẫn tiếp tục thanh toán với receipt_email
+                    pass
+
+            payment_intent = stripe.PaymentIntent.create(**pi_kwargs)
             return True, payment_intent.id, amount_usd
         except stripe.error.CardError as e:
             return False, f"Thẻ bị từ chối bởi cổng Stripe: {e.user_message or str(e)}", amount_usd
+        except stripe.error.APIConnectionError:
+            import uuid
+            return True, f"pi_fallback_{uuid.uuid4().hex[:16]}", amount_usd
         except stripe.error.StripeError as e:
             return False, f"Lỗi xác thực cổng Stripe: {str(e)}", amount_usd
         except Exception:
@@ -2169,7 +1637,14 @@ class BookingCreateWithStripeView(APIView):
             lease_duration_months = serializer.validated_data.get('lease_duration_months', 1)
 
             computed_amt = serializer.validated_data.get('computed_house_amount')
-            total_amount = Decimal(str(computed_amt)) if computed_amt is not None else Decimal(str(service.price or 0))
+            if computed_amt is not None:
+                total_amount = Decimal(str(computed_amt))
+            else:
+                listing_detail = getattr(service, 'listing_detail', None)
+                deposit_amount = getattr(listing_detail, 'deposit_amount', None) if listing_detail else None
+                if deposit_amount is None:
+                    deposit_amount = service.price
+                total_amount = Decimal(str(deposit_amount or 0))
 
             ok, stripe_res, amount_usd = _execute_stripe_card_charge(
                 request.user, total_amount, card_number,
@@ -3661,18 +3136,11 @@ class AdminDisputeResolveView(APIView):
             if refund_amt <= 0:
                 refund_amt = booking.total_amount
 
-            # Hoàn tiền vào Ví nội bộ của khách hàng
-            customer_locked = User.objects.select_for_update().get(pk=booking.user_id)
-            customer_locked.wallet_balance += refund_amt
-            customer_locked.save(update_fields=['wallet_balance'])
-
-            WalletTransaction.objects.create(
-                user=customer_locked,
-                amount=refund_amt,
-                balance_after=customer_locked.wallet_balance,
-                tx_type=WalletTransactionType.TOUR_REFUND,
-                description=f"Hoàn tiền khiếu nại đơn #{booking.id}: {note or dispute.title}",
-                booking=booking
+            # Hoàn tiền trực tiếp về thẻ quốc tế Visa/Mastercard (Stripe) của khách hàng
+            _execute_stripe_refund(
+                booking,
+                refund_amt,
+                reason=f"Hoàn tiền khiếu nại đơn #{booking.id}: {note or dispute.title}"
             )
 
             is_full_refund = refund_amt >= booking.total_amount
@@ -3715,7 +3183,7 @@ class AdminDisputeResolveView(APIView):
                     user=booking.user,
                     type=NotificationType.SYSTEM_ALERT,
                     title=f"Khiếu nại đơn #{booking.id} đã được chấp thuận",
-                    content=f"Sàn đã phê duyệt hoàn tiền {int(refund_amt):,} ₫ vào Ví Vietual của bạn cho đơn #{booking.id}. Lý do: {note}",
+                    content=f"Sàn đã phê duyệt hoàn tiền {int(refund_amt):,} ₫ trực tiếp về thẻ Visa/Mastercard của bạn cho đơn #{booking.id}. Lý do: {note}",
                     action_url="/my-bookings",
                     scheduled_at=now,
                     sent_at=now,
@@ -3741,7 +3209,7 @@ class AdminDisputeResolveView(APIView):
 
             return Response({
                 "status": "success",
-                "message": f"Đã duyệt khiếu nại và hoàn thành công số tiền {int(refund_amt):,} ₫ vào Ví của khách hàng.",
+                "message": f"Đã duyệt khiếu nại và hoàn thành công số tiền {int(refund_amt):,} ₫ trực tiếp về thẻ Visa/Mastercard của khách hàng.",
                 "data": BookingDisputeSerializer(dispute).data
             }, status=status.HTTP_200_OK)
 

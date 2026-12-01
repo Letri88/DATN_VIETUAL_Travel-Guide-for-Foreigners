@@ -291,31 +291,32 @@ class HouseRentalListingAPITests(APITestCase):
         self.assertIn('Thời hạn thuê tối thiểu', str(response.data))
 
     def test_pay_house_deposit_with_wallet_and_auto_refund_policy(self):
-        """Khách cọc giữ chỗ qua Ví sàn, sau đó hủy đơn trước >= 2 ngày được hoàn 100% vào Ví"""
+        """Khách cọc giữ chỗ qua Thẻ Stripe, sau đó hủy đơn trước >= 2 ngày được hoàn 100% về thẻ"""
         self.client.force_authenticate(user=self.customer)
         move_in = (timezone.now() + timezone.timedelta(days=5)).date()
 
-        initial_balance = self.customer.wallet_balance # 25.000.000
+        initial_balance = self.customer.wallet_balance # Không đụng vào ví khách
         deposit_amount = Decimal('7000000.00') # Căn 1 cọc 7tr
 
-        # 1. Đặt cọc 1-click qua Ví
-        pay_res = self.client.post('/api/bookings/create-with-wallet/', {
+        # 1. Đặt cọc trực tiếp qua Thẻ quốc tế Stripe
+        pay_res = self.client.post('/api/bookings/create-with-stripe/', {
             'booking_type': 'house_deposit',
             'service_id': self.house1.id,
             'move_in_date': move_in.isoformat(),
-            'lease_duration_months': 3
+            'lease_duration_months': 3,
+            'card_number': '4242424242424242'
         })
         self.assertEqual(pay_res.status_code, status.HTTP_201_CREATED)
         booking_id = pay_res.data['data']['id']
 
         self.customer.refresh_from_db()
-        self.assertEqual(self.customer.wallet_balance, initial_balance - deposit_amount)
+        self.assertEqual(self.customer.wallet_balance, initial_balance)
 
         booking = Booking.objects.get(pk=booking_id)
         self.assertEqual(booking.status, BookingStatus.CONFIRMED)
         self.assertEqual(booking.payout_status, PayoutStatus.ELIGIBLE)
 
-        # 2. Khách hủy đơn trước ngày nhận nhà 5 ngày (>= 2 ngày) -> Hoàn 100% tiền cọc vào Ví
+        # 2. Khách hủy đơn trước ngày nhận nhà 5 ngày (>= 2 ngày) -> Hoàn 100% tiền cọc về thẻ Stripe
         cancel_res = self.client.patch(f'/api/bookings/{booking_id}/cancel/', {
             'reason': 'Kế hoạch bay bị dời lại.'
         })
@@ -324,9 +325,9 @@ class HouseRentalListingAPITests(APITestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.CANCELLED)
         self.assertEqual(booking.payout_status, PayoutStatus.REFUNDED)
+        self.assertEqual(booking.refund_amount, deposit_amount)
 
         self.customer.refresh_from_db()
-        # Tiền cọc 7tr đã được hoàn trả đủ về ví
         self.assertEqual(self.customer.wallet_balance, initial_balance)
 
     def test_cancel_house_deposit_under_2_days_is_blocked(self):
@@ -398,14 +399,15 @@ class HouseRentalListingAPITests(APITestCase):
         self.assertEqual(reply_res.status_code, status.HTTP_200_OK)
         self.assertNotIn('0909111222', reply_res.data['data']['provider_note'])
 
-        # Khách đặt cọc từ phiếu hỏi đáp này -> Tự động chuyển sang 'converted' và mở khóa SĐT
+        # Khách đặt cọc từ phiếu hỏi đáp này qua Thẻ quốc tế Stripe -> Tự động chuyển sang 'converted' và mở khóa SĐT
         self.client.force_authenticate(user=self.customer)
-        deposit_res = self.client.post('/api/bookings/create-with-wallet/', {
+        deposit_res = self.client.post('/api/bookings/create-with-stripe/', {
             'booking_type': 'house_deposit',
             'service_id': self.house1.id,
             'move_in_date': future_date.isoformat(),
             'lease_duration_months': 3,
-            'contact_request_id': req_id
+            'contact_request_id': req_id,
+            'card_number': '4242424242424242'
         })
         self.assertEqual(deposit_res.status_code, status.HTTP_201_CREATED)
 
@@ -489,7 +491,10 @@ class HouseRentalListingAPITests(APITestCase):
             'reason': 'Căn hộ thực tế đang sửa chữa không thể bàn giao đúng hẹn.'
         })
         self.assertEqual(refund_res.status_code, status.HTTP_200_OK)
+        b2.refresh_from_db()
+        self.assertEqual(b2.status, BookingStatus.REFUNDED)
+        self.assertEqual(b2.refund_amount, Decimal('10000000.00'))
         self.customer.refresh_from_db()
-        self.assertEqual(self.customer.wallet_balance, before_refund_bal + Decimal('10000000.00'))
+        self.assertEqual(self.customer.wallet_balance, before_refund_bal)
 
 

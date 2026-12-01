@@ -164,7 +164,8 @@ class Feature9ReviewRefundAndPickupTests(TestCase):
         b_ok.refresh_from_db()
         self.assertEqual(b_ok.status, BookingStatus.CANCELLED)
         self.assertEqual(b_ok.refund_amount, Decimal('800000.00'))
-        self.assertEqual(self.customer.wallet_balance, Decimal('800000.00'))
+        # Phương án 2: 80% hoàn trực tiếp về thẻ khách (ví khách vẫn 0đ), 20% giữ lại trừ phí sàn cộng vào Ví Provider
+        self.assertEqual(self.customer.wallet_balance, Decimal('0.00'))
         self.assertEqual(self.provider_user.wallet_balance, Decimal('180000.00'))
 
         # Đơn 2: Còn 1 ngày với gói Moderate (< 2 ngày) -> bị chặn hủy 400

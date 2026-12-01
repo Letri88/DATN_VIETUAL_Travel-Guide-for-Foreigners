@@ -307,10 +307,11 @@ class TourBookingVietQRTests(TestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.CANCELLED)
         self.assertEqual(booking.payout_status, PayoutStatus.REFUNDED)
+        self.assertEqual(booking.refund_amount, Decimal('1000000.00'))
 
-        # Kiểm tra tiền được hoàn trả 100% vào Ví du khách
+        # Phương án 2: Tiền được hoàn 100% trực tiếp về thẻ Stripe, không cộng vào Ví khách hàng
         self.customer.refresh_from_db()
-        self.assertEqual(self.customer.wallet_balance, Decimal('1000000.00'))
+        self.assertEqual(self.customer.wallet_balance, Decimal('0.00'))
 
         # Kiểm tra ghế trống được hoàn trả
         departure_future.refresh_from_db()
@@ -462,7 +463,7 @@ class TourBookingVietQRTests(TestCase):
         self.assertEqual(self.departure_valid.seats_available, 10)
 
     # -------------------------------------------------------------------------
-    # TEST 11: AUTO EXPIRE ĐƠN QUÁ HẠN 24H VÀ HOÀN TRẢ GHẾ
+    # TEST 11: AUTO EXPIRE ĐƠN QUÁ HẠN GIỮ CHỖ 15 PHÚT VÀ HOÀN TRẢ GHẾ
     # -------------------------------------------------------------------------
     def test_auto_expire_unpaid_bookings(self):
         from apps.interactions.views import auto_expire_unpaid_bookings
@@ -470,8 +471,20 @@ class TourBookingVietQRTests(TestCase):
         self.departure_valid.seats_available = 7
         self.departure_valid.save()
 
-        # Tạo đơn cũ hơn 24 giờ
-        old_time = timezone.now() - datetime.timedelta(hours=25)
+        # 1. Đơn mới đặt 5 phút trước (< 15 phút) -> vẫn giữ chỗ
+        recent_time = timezone.now() - datetime.timedelta(minutes=5)
+        recent_booking = Booking.objects.create(
+            user=self.customer,
+            tour_departure=self.departure_valid,
+            quantity=1,
+            total_amount=Decimal('500000.00'),
+            status=BookingStatus.PENDING,
+            payout_status=PayoutStatus.PENDING
+        )
+        Booking.objects.filter(id=recent_booking.id).update(booked_at=recent_time)
+
+        # 2. Đơn cũ hơn 15 phút (16 phút trước) -> tự động hủy và hoàn ghế
+        old_time = timezone.now() - datetime.timedelta(minutes=16)
         old_booking = Booking.objects.create(
             user=self.customer,
             tour_departure=self.departure_valid,
@@ -484,6 +497,9 @@ class TourBookingVietQRTests(TestCase):
 
         # Chạy logic tự động hủy đơn
         auto_expire_unpaid_bookings()
+
+        recent_booking.refresh_from_db()
+        self.assertEqual(recent_booking.status, BookingStatus.PENDING)
 
         old_booking.refresh_from_db()
         self.assertEqual(old_booking.status, BookingStatus.CANCELLED)
