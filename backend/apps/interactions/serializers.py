@@ -292,7 +292,17 @@ class BookingCreateSerializer(serializers.Serializer):
     service_id = serializers.IntegerField(required=False, allow_null=True)
     move_in_date = serializers.DateField(required=False, allow_null=True)
     check_out_date = serializers.DateField(required=False, allow_null=True)
+    rental_days = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    rental_mode = serializers.CharField(required=False, allow_blank=True, default='')
     lease_duration_months = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    # SIM package fields
+    sim_days = serializers.IntegerField(min_value=1, max_value=90, required=False, allow_null=True)
+    sim_data_plan = serializers.ChoiceField(
+        choices=['1gb', '2gb', '3gb', '5gb', 'unlimited'],
+        required=False,
+        allow_blank=True,
+        allow_null=True
+    )
     contact_request_id = serializers.IntegerField(required=False, allow_null=True)
     note = serializers.CharField(required=False, allow_blank=True, default='')
     # Stripe card payment fields
@@ -484,6 +494,34 @@ class BookingCreateSerializer(serializers.Serializer):
             qty = attrs.get('quantity') or 1
             if qty < 1:
                 raise serializers.ValidationError({"quantity": "Số lượng SIM mua tối thiểu là 1."})
+
+            sim_days = attrs.get('sim_days')
+            sim_data_plan = attrs.get('sim_data_plan')
+            sim_plan_daily_prices = {
+                '1gb': 25000,
+                '2gb': 35000,
+                '3gb': 48000,
+                '5gb': 65000,
+                'unlimited': 85000,
+            }
+            if sim_days and sim_data_plan in sim_plan_daily_prices:
+                safe_days = max(1, int(sim_days))
+                if safe_days >= 30:
+                    discount = 0.75
+                elif safe_days >= 15:
+                    discount = 0.82
+                elif safe_days >= 10:
+                    discount = 0.88
+                elif safe_days >= 7:
+                    discount = 0.92
+                else:
+                    discount = 1.0
+                single_sim_price = Decimal(int(round((sim_plan_daily_prices[sim_data_plan] * safe_days * discount) / 1000.0) * 1000))
+                attrs['computed_sim_amount'] = single_sim_price * Decimal(qty)
+                attrs['sim_days_effective'] = safe_days
+            else:
+                attrs['computed_sim_amount'] = Decimal(str(service.price or 0)) * Decimal(qty)
+                attrs['sim_days_effective'] = int(sim_days or 1)
 
             attrs['service_obj'] = service
 

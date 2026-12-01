@@ -141,6 +141,8 @@ export default function SimPurchaseModal({
         booking_type: 'sim_purchase',
         move_in_date: activationDate,
         quantity: safeQty,
+        sim_days: safeDays,
+        sim_data_plan: selectedDataPlan,
         contact_request_id: contactRequestId,
         special_requests: packageDetail
       };
