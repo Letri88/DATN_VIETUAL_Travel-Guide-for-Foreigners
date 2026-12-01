@@ -52,6 +52,8 @@ export default function ServicesPage() {
   const selectedRegion = searchParams.get('region') || '';
   const priceRange = searchParams.get('price_range') || '';
   const departureDate = searchParams.get('departure_date') || '';
+  const tourCategoryFilter = searchParams.get('tour_category') || '';
+  const allowsShortTermFilter = searchParams.get('allows_short_term') === 'true';
   const areaRange = searchParams.get('area_range') || '';
   const bedroomsFilter = searchParams.get('bedrooms') || '';
   const furnishingFilter = searchParams.get('furnishing') || '';
@@ -182,9 +184,15 @@ export default function ServicesPage() {
           params.min_price = 15000000;
         }
 
-        // Lọc theo ngày khởi hành (Chức năng #8)
+        // Lọc theo ngày khởi hành & loại hình Tour du lịch (Miệt vườn, Văn hóa, Biển đảo...)
         if (departureDate && (activeType === 'tour' || activeType === 'all')) {
           params.departure_date = departureDate;
+        }
+        if (tourCategoryFilter && (activeType === 'tour' || activeType === 'all')) {
+          params.tour_category = tourCategoryFilter;
+        }
+        if (allowsShortTermFilter && (activeType === 'house' || activeType === 'all')) {
+          params.allows_short_term = 'true';
         }
 
         // Lọc chuyên biệt cho Căn hộ & Nhà ở (Chức năng #10)
@@ -301,6 +309,8 @@ export default function ServicesPage() {
     selectedRegion,
     priceRange,
     departureDate,
+    tourCategoryFilter,
+    allowsShortTermFilter,
     areaRange,
     bedroomsFilter,
     furnishingFilter,
@@ -537,46 +547,74 @@ export default function ServicesPage() {
               </select>
             </div>
 
-            {/* Lọc theo Ngày khởi hành (Dành cho Tour du lịch) */}
+            {/* Lọc theo Ngày khởi hành & Loại hình Tour du lịch */}
             {(activeType === 'tour' || activeType === 'all') && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Calendar size={16} color="#64748b" />
-                <input
-                  type="date"
-                  value={departureDate}
-                  onChange={(e) => updateParams({ departure_date: e.target.value, page: 1 })}
-                  title="Lọc theo ngày khởi hành"
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    backgroundColor: departureDate ? '#e0f2fe' : '#f8fafc',
-                    fontSize: '13px',
-                    color: departureDate ? '#0369a1' : '#334155',
-                    fontWeight: departureDate ? '700' : '500',
-                    cursor: 'pointer',
-                    outline: 'none'
-                  }}
-                />
-                {departureDate && (
-                  <button
-                    type="button"
-                    onClick={() => updateParams({ departure_date: '', page: 1 })}
-                    title="Xóa lọc ngày"
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={tourCategoryFilter}
+                    onChange={(e) => updateParams({ tour_category: e.target.value, page: 1 })}
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#94a3b8',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: tourCategoryFilter ? '#eff6ff' : '#f8fafc',
+                      fontSize: '13px',
+                      color: tourCategoryFilter ? '#1d4ed8' : '#334155',
+                      fontWeight: tourCategoryFilter ? '700' : '500',
                       cursor: 'pointer',
-                      padding: '2px',
-                      display: 'flex',
-                      alignItems: 'center'
+                      outline: 'none'
                     }}
                   >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
+                    <option value="">Tất cả loại hình Tour</option>
+                    <option value="eco_garden">🌿 Du lịch miệt vườn & Sinh thái</option>
+                    <option value="cultural">🏛 Du lịch văn hóa & Lịch sử</option>
+                    <option value="beach_resort">🏖 Du lịch biển đảo & Nghỉ dưỡng</option>
+                    <option value="food_street">🍜 Du lịch ẩm thực & Phố cổ</option>
+                    <option value="adventure">⛰ Du lịch mạo hiểm & Khám phá</option>
+                    <option value="city_experience">🏙 City Tour & Trải nghiệm địa phương</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Calendar size={16} color="#64748b" />
+                  <input
+                    type="date"
+                    value={departureDate}
+                    onChange={(e) => updateParams({ departure_date: e.target.value, page: 1 })}
+                    title="Lọc theo ngày khởi hành"
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: departureDate ? '#e0f2fe' : '#f8fafc',
+                      fontSize: '13px',
+                      color: departureDate ? '#0369a1' : '#334155',
+                      fontWeight: departureDate ? '700' : '500',
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  />
+                  {departureDate && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ departure_date: '', page: 1 })}
+                      title="Xóa lọc ngày"
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#94a3b8',
+                        cursor: 'pointer',
+                        padding: '2px',
+                        display: 'flex',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </>
             )}
 
             {/* Lọc theo Diện tích (Căn hộ & Nhà ở - Chức năng #10) */}
@@ -1360,24 +1398,54 @@ export default function ServicesPage() {
                     {/* Thuoc tinh dac thu theo loai */}
                     <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '14px', flex: 1 }}>
                       {svc.service_type === 'tour' && (
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                          {svc.next_departure ? (
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <Calendar size={13} color="#0284c7" />
-                              Khởi hành: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
-                              {svc.default_departure_time ? ` • ${svc.default_departure_time}` : ''}
-                            </span>
-                          ) : (
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b45309', fontWeight: 600 }}>
-                              🔒 Đã đóng nhận đặt / Chờ lịch mới
-                            </span>
-                          )}
-                          {svc.seats_available !== null && svc.seats_available > 0 && (
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <Users size={13} color="#059669" />
-                              Còn {svc.seats_available} chỗ
-                            </span>
-                          )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                            {svc.tour_category && (
+                              <span style={{
+                                padding: '2px 8px', borderRadius: '6px',
+                                backgroundColor: '#eff6ff', color: '#1d4ed8',
+                                fontSize: '11px', fontWeight: 700
+                              }}>
+                                🧭 {svc.tour_category}
+                              </span>
+                            )}
+                            {svc.has_child_pricing ? (
+                              <span style={{
+                                padding: '2px 8px', borderRadius: '6px',
+                                backgroundColor: '#fef3c7', color: '#92400e',
+                                fontSize: '11px', fontWeight: 700
+                              }}>
+                                👶 Trẻ {svc.child_min_age}–{svc.child_max_age}t: {Number(svc.child_price).toLocaleString('vi-VN')}đ (&lt;{svc.child_free_under_age}t miễn phí)
+                              </span>
+                            ) : (
+                              <span style={{
+                                padding: '2px 8px', borderRadius: '6px',
+                                backgroundColor: '#f0fdf4', color: '#166534',
+                                fontSize: '11px', fontWeight: 600
+                              }}>
+                                👶 Trẻ &lt;{svc.child_free_under_age ?? 5}t miễn phí
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                            {svc.next_departure ? (
+                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <Calendar size={13} color="#0284c7" />
+                                Khởi hành: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
+                                {svc.default_departure_time ? ` • ${svc.default_departure_time}` : ''}
+                              </span>
+                            ) : (
+                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b45309', fontWeight: 600 }}>
+                                🔒 Đã đóng nhận đặt / Chờ lịch mới
+                              </span>
+                            )}
+                            {svc.seats_available !== null && svc.seats_available > 0 && (
+                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <Users size={13} color="#059669" />
+                                Còn {svc.seats_available} chỗ
+                              </span>
+                            )}
+                          </div>
                         </div>
                       )}
 
@@ -1394,7 +1462,13 @@ export default function ServicesPage() {
                                   : `${svc.extra_attributes.bedrooms} phòng ngủ`}
                               </span>
                             )}
-                            {svc.min_lease_months && <span>🗓 Tối thiểu: {svc.min_lease_months} tháng</span>}
+                            {svc.allows_short_term && Number(svc.daily_price) > 0 ? (
+                              <span style={{ color: '#059669', fontWeight: 700 }}>
+                                ⚡ Ngắn ngày: {Number(svc.daily_price).toLocaleString('vi-VN')}đ/ngày
+                              </span>
+                            ) : (
+                              svc.min_lease_months && <span>🗓 Tối thiểu: {svc.min_lease_months} tháng</span>
+                            )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
                             <span style={{

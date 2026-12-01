@@ -138,9 +138,13 @@ export default function ProviderDashboard() {
     price: '',
     images: [],
     // Tour specific
-    tour_category: 'Văn hóa & Lịch sử',
+    tour_category: 'Du lịch văn hóa & Lịch sử',
     duration_days: 1,
     duration_nights: 0,
+    has_child_pricing: false,
+    child_free_under_age: 5,
+    child_min_age: 5,
+    child_max_age: 11,
     child_price: '',
     pickup_type: 'meeting_point',
     meeting_point_address: '',
@@ -162,6 +166,9 @@ export default function ProviderDashboard() {
     // House specific
     area_sqm: '',
     min_lease_months: 1,
+    allows_short_term: false,
+    daily_price: '',
+    min_lease_days: 1,
     deposit_amount: '',
     property_type: 'Căn hộ chung cư cao cấp (Condo)',
     bedrooms: '1 phòng ngủ',
@@ -417,9 +424,16 @@ export default function ProviderDashboard() {
       price: service.price || '',
       images: existingImages,
       // Tour
-      tour_category: service.tour_detail?.tour_category || 'Văn hóa & Lịch sử',
+      tour_category: service.tour_detail?.tour_category || 'Du lịch văn hóa & Lịch sử',
       duration_days: service.tour_detail?.duration_days ?? 1,
       duration_nights: service.tour_detail?.duration_nights ?? 0,
+      has_child_pricing: Boolean(
+        service.tour_detail?.has_child_pricing ??
+        (parseFloat(service.tour_detail?.child_price || 0) > 0)
+      ),
+      child_free_under_age: service.tour_detail?.child_free_under_age ?? 5,
+      child_min_age: service.tour_detail?.child_min_age ?? 5,
+      child_max_age: service.tour_detail?.child_max_age ?? 11,
       child_price: service.tour_detail?.child_price !== undefined && service.tour_detail?.child_price !== null ? service.tour_detail.child_price : '',
       pickup_type: service.tour_detail?.pickup_type || 'meeting_point',
       meeting_point_address: service.tour_detail?.meeting_point_address || '',
@@ -444,6 +458,9 @@ export default function ProviderDashboard() {
       // House
       area_sqm: service.listing_detail?.area_sqm || '',
       min_lease_months: service.listing_detail?.min_lease_months || 1,
+      allows_short_term: Boolean(service.listing_detail?.allows_short_term),
+      daily_price: service.listing_detail?.daily_price || '',
+      min_lease_days: service.listing_detail?.min_lease_days || 1,
       deposit_amount: service.listing_detail?.deposit_amount || '',
       property_type: service.listing_detail?.extra_attributes?.property_type || 'Căn hộ chung cư cao cấp (Condo)',
       bedrooms: service.listing_detail?.extra_attributes?.bedrooms || '1 phòng ngủ',
@@ -573,11 +590,39 @@ export default function ProviderDashboard() {
           setSubmitting(false);
           return;
         }
+        const hasChild = !!formData.has_child_pricing;
+        const freeUnderAge = parseInt(formData.child_free_under_age);
+        const childMinAge = parseInt(formData.child_min_age);
+        const childMaxAge = parseInt(formData.child_max_age);
+        const parsedChildPrice = formData.child_price !== '' && formData.child_price !== null ? parseFloat(formData.child_price) : 0;
+
+        if (hasChild) {
+          if (childMinAge > childMaxAge) {
+            notify.warning('Khoảng tuổi trẻ em chưa hợp lệ', 'Tuổi bắt đầu tính vé trẻ em không được lớn hơn tuổi tối đa.');
+            setSubmitting(false);
+            return;
+          }
+          if (freeUnderAge > childMinAge) {
+            notify.warning('Mức tuổi miễn phí chưa hợp lệ', 'Độ tuổi được miễn phí (dưới X tuổi) không được vượt quá tuổi bắt đầu tính vé trẻ em.');
+            setSubmitting(false);
+            return;
+          }
+          if (parsedChildPrice <= 0) {
+            notify.warning('Thiếu giá vé trẻ em', 'Vui lòng nhập mức giá vé trẻ em lớn hơn 0 khi bật tùy chọn tính tiền trẻ em.');
+            setSubmitting(false);
+            return;
+          }
+        }
+
         payload.tour_detail = {
-          tour_category: formData.tour_category || 'Văn hóa & Lịch sử',
+          tour_category: formData.tour_category || 'Du lịch văn hóa & Lịch sử',
           duration_days: parseInt(formData.duration_days) || 1,
           duration_nights: parseInt(formData.duration_nights) || 0,
-          child_price: formData.child_price !== '' && formData.child_price !== null ? parseFloat(formData.child_price) : 0,
+          has_child_pricing: hasChild,
+          child_free_under_age: Number.isNaN(freeUnderAge) ? 5 : freeUnderAge,
+          child_min_age: Number.isNaN(childMinAge) ? 5 : childMinAge,
+          child_max_age: Number.isNaN(childMaxAge) ? 11 : childMaxAge,
+          child_price: hasChild ? parsedChildPrice : 0,
           pickup_type: formData.pickup_type || 'meeting_point',
           meeting_point_address: formData.pickup_type === 'meeting_point' ? (formData.meeting_point_address || '').trim() : '',
           cancellation_policy_tier: formData.cancellation_policy_tier || 'moderate',
@@ -620,10 +665,17 @@ export default function ProviderDashboard() {
           }
         };
       } else if (activeType === 'house') {
-        // BẤT ĐỘNG SẢN: Lưu diện tích, hạn thuê tháng, tiền cọc giữ chỗ, địa chỉ chi tiết & phòng
+        if (formData.allows_short_term && (!formData.daily_price || parseFloat(formData.daily_price) <= 0)) {
+          notify.warning('Thiếu đơn giá thuê theo ngày', 'Vui lòng nhập đơn giá thuê theo ngày (VND/ngày) khi bật cho phép thuê ngắn ngày.');
+          setSubmitting(false);
+          return;
+        }
         payload.listing_detail = {
           area_sqm: formData.area_sqm ? parseFloat(formData.area_sqm) : null,
           min_lease_months: parseInt(formData.min_lease_months) || 1,
+          allows_short_term: !!formData.allows_short_term,
+          daily_price: formData.allows_short_term && formData.daily_price ? parseFloat(formData.daily_price) : null,
+          min_lease_days: parseInt(formData.min_lease_days) || 1,
           deposit_amount: formData.deposit_amount ? parseFloat(formData.deposit_amount) : null,
           extra_attributes: {
             ...(formData.extra_attributes || {}),
@@ -2318,12 +2370,12 @@ export default function ProviderDashboard() {
                     </label>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                       {[
-                        'Nghỉ dưỡng & Biển đảo',
-                        'Khám phá mạo hiểm & Trekking',
-                        'Văn hóa & Lịch sử',
-                        'Sinh thái thiên nhiên & Miệt vườn',
-                        'Ẩm thực & Đời sống bản địa',
-                        'Tour gia đình & Nghỉ dưỡng cao cấp'
+                        'Du lịch miệt vườn & Sinh thái',
+                        'Du lịch văn hóa & Lịch sử',
+                        'Du lịch biển đảo & Nghỉ dưỡng',
+                        'Du lịch ẩm thực & Phố cổ',
+                        'Du lịch mạo hiểm & Khám phá',
+                        'City Tour & Trải nghiệm địa phương'
                       ].map((catName) => {
                         const isChosen = formData.tour_category === catName;
                         return (
@@ -2406,16 +2458,16 @@ export default function ProviderDashboard() {
                     </div>
                   </div>
 
-                  {/* TRƯỜNG 3: GIÁ VÉ NGƯỜI LỚN RIÊNG VÀ TRẺ EM RIÊNG */}
+                  {/* TRƯỜNG 3: GIÁ VÉ NGƯỜI LỚN, TÙY CHỌN TÍNH TIỀN TRẺ EM & ĐỘ TUỔI MIỄN PHÍ */}
                   <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px', border: '1px solid #dbeafe' }}>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '8px' }}>
-                      🎟️ Bảng giá vé phân loại (Người lớn & Trẻ em)
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '10px' }}>
+                      🎟️ Chính sách Giá vé Người lớn, Trẻ em & Mức tuổi Miễn phí
                     </label>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '12px' }}>
                       <div>
                         <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
-                          Giá vé Người lớn (VNĐ / khách) <span style={{ color: '#ef4444' }}>*</span>
+                          Giá vé Người lớn / Tiêu chuẩn (VNĐ / khách) <span style={{ color: '#ef4444' }}>*</span>
                         </span>
                         <input
                           type="number"
@@ -2425,27 +2477,103 @@ export default function ProviderDashboard() {
                           onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                           style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
                         />
-                        <span style={{ fontSize: '11px', color: '#64748b', display: 'block', marginTop: '2px' }}>
-                          (Được liên kết trực tiếp với mức giá chính của dịch vụ)
-                        </span>
                       </div>
 
                       <div>
-                        <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
-                          Giá vé Trẻ em (VNĐ / bé):
+                        <span style={{ fontSize: '12px', fontWeight: '600', color: '#15803d', display: 'block', marginBottom: '4px' }}>
+                          Mức tuổi được Miễn phí 0đ (Trẻ dưới bao nhiêu tuổi?)
                         </span>
                         <input
                           type="number"
                           min="0"
-                          placeholder="Nhập 0 nếu miễn phí cho trẻ em"
-                          value={formData.child_price}
-                          onChange={(e) => setFormData({ ...formData, child_price: e.target.value })}
-                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '600' }}
+                          max="15"
+                          value={formData.child_free_under_age}
+                          onChange={(e) => setFormData({ ...formData, child_free_under_age: Math.max(0, parseInt(e.target.value) || 0) })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #86efac', fontSize: '13px', fontWeight: '700' }}
                         />
-                        <span style={{ fontSize: '11px', color: '#64748b', display: 'block', marginTop: '2px' }}>
-                          Áp dụng cho trẻ từ 4 - 11 tuổi (dưới 4 tuổi thường miễn phí)
+                        <span style={{ fontSize: '11px', color: '#15803d', display: 'block', marginTop: '2px' }}>
+                          VD: Nhập 5 → Trẻ dưới 5 tuổi được miễn phí hoàn toàn.
                         </span>
                       </div>
+                    </div>
+
+                    <label style={{
+                      display: 'flex', alignItems: 'center', gap: '8px',
+                      padding: '10px 12px', borderRadius: '8px',
+                      backgroundColor: formData.has_child_pricing ? '#eff6ff' : '#f8fafc',
+                      border: formData.has_child_pricing ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                      cursor: 'pointer', fontWeight: '700', fontSize: '13px', color: '#1e293b', marginBottom: '10px'
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.has_child_pricing}
+                        onChange={(e) => setFormData({ ...formData, has_child_pricing: e.target.checked })}
+                      />
+                      <span>Áp dụng tính tiền vé trẻ em riêng (theo khoảng độ tuổi)</span>
+                    </label>
+
+                    {formData.has_child_pricing && (
+                      <div style={{
+                        display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr', gap: '12px',
+                        padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', marginBottom: '10px'
+                      }}>
+                        <div>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                            Tính tiền trẻ em từ (tuổi):
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="17"
+                            value={formData.child_min_age}
+                            onChange={(e) => setFormData({ ...formData, child_min_age: Math.max(0, parseInt(e.target.value) || 0) })}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '700' }}
+                          />
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' }}>
+                            Đến tối đa (tuổi):
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="17"
+                            value={formData.child_max_age}
+                            onChange={(e) => setFormData({ ...formData, child_max_age: Math.max(1, parseInt(e.target.value) || 1) })}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '700' }}
+                          />
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: '#b45309', display: 'block', marginBottom: '4px' }}>
+                            Giá vé Trẻ em (VNĐ / bé) <span style={{ color: '#ef4444' }}>*</span>
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="VD: 600000"
+                            value={formData.child_price}
+                            onChange={(e) => setFormData({ ...formData, child_price: e.target.value })}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #fcd34d', fontSize: '13px', fontWeight: '700' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ fontSize: '12px', color: '#1e3a8a', backgroundColor: '#eff6ff', padding: '9px 12px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
+                      👁️ <strong>Hiển thị cho khách hàng:</strong> Trẻ dưới <strong>{formData.child_free_under_age ?? 5} tuổi</strong> được miễn phí (0đ).{' '}
+                      {formData.has_child_pricing ? (
+                        <>
+                          Trẻ từ <strong>{formData.child_min_age} – {formData.child_max_age} tuổi</strong> tính vé trẻ em{' '}
+                          <strong>{Number(formData.child_price || 0).toLocaleString('vi-VN')} đ/vé</strong>; từ{' '}
+                          <strong>{(parseInt(formData.child_max_age) || 11) + 1} tuổi trở lên</strong> tính vé người lớn{' '}
+                          <strong>{Number(formData.price || 0).toLocaleString('vi-VN')} đ/vé</strong>.
+                        </>
+                      ) : (
+                        <>
+                          Không tách giá trẻ em riêng — từ <strong>{formData.child_free_under_age ?? 5} tuổi trở lên</strong> tính chung giá vé tiêu chuẩn{' '}
+                          <strong>{Number(formData.price || 0).toLocaleString('vi-VN')} đ/vé</strong>.
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -3158,7 +3286,7 @@ export default function ProviderDashboard() {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                        Hạn thuê tối thiểu (tháng)
+                        Hạn thuê tối thiểu khi thuê dài hạn (tháng)
                       </label>
                       <input
                         type="number"
@@ -3167,6 +3295,86 @@ export default function ProviderDashboard() {
                         onChange={(e) => setFormData({ ...formData, min_lease_months: e.target.value })}
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#fff' }}
                       />
+                    </div>
+                  </div>
+
+                  {/* KHỐI CẤU HÌNH THUÊ NGẮN NGÀY (THEO NGÀY) & THUÊ THEO THÁNG */}
+                  <div style={{
+                    backgroundColor: '#ffffff', borderRadius: '10px', padding: '14px',
+                    border: '1px solid #bbf7d0'
+                  }}>
+                    <label style={{
+                      display: 'flex', alignItems: 'center', gap: '8px',
+                      fontSize: '13px', fontWeight: '800', color: '#166534', cursor: 'pointer', marginBottom: '10px'
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={!!formData.allows_short_term}
+                        onChange={(e) => setFormData({ ...formData, allows_short_term: e.target.checked })}
+                      />
+                      <span>⚡ Cho phép khách hàng thuê ngắn ngày theo lịch (1 ngày, 2 ngày...)</span>
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#1e40af', marginBottom: '4px' }}>
+                          Đơn giá thuê theo Tháng (VND/tháng) <span style={{ color: '#ef4444' }}>*</span>
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="VD: 8000000"
+                          value={formData.price}
+                          onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                          style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '13px', fontWeight: '700', backgroundColor: '#eff6ff' }}
+                        />
+                      </div>
+
+                      {formData.allows_short_term && (
+                        <>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#166534', marginBottom: '4px' }}>
+                              Đơn giá thuê theo Ngày (VND/ngày) <span style={{ color: '#ef4444' }}>*</span>
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="10000"
+                              placeholder="VD: 450000"
+                              value={formData.daily_price}
+                              onChange={(e) => setFormData({ ...formData, daily_price: e.target.value })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #86efac', fontSize: '13px', fontWeight: '700', backgroundColor: '#f0fdf4' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                              Số ngày thuê tối thiểu
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="29"
+                              value={formData.min_lease_days}
+                              onChange={(e) => setFormData({ ...formData, min_lease_days: Math.max(1, parseInt(e.target.value) || 1) })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: '700' }}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: '11.5px', color: '#334155', backgroundColor: '#f8fafc', padding: '8px 12px', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                      📊 <strong>Quy tắc hệ thống tự động tính tiền khi khách chọn lịch Nhận – Trả:</strong>{' '}
+                      {formData.allows_short_term ? (
+                        <>
+                          Nếu khách chọn dưới 30 ngày → Tính theo ngày (<strong>Số ngày × {Number(formData.daily_price || 0).toLocaleString('vi-VN')} đ/ngày</strong>).{' '}
+                          Nếu chọn từ 30 ngày trở lên → Tính theo tháng (<strong>Số tháng × {Number(formData.price || 0).toLocaleString('vi-VN')} đ/tháng</strong> + ngày lẻ tính theo đơn giá ngày).
+                        </>
+                      ) : (
+                        <>
+                          Đang tắt thuê ngắn ngày → Chỉ nhận khách đặt từ <strong>{formData.min_lease_months || 1} tháng</strong> trở lên với mức giá <strong>{Number(formData.price || 0).toLocaleString('vi-VN')} đ/tháng</strong>.
+                        </>
+                      )}
                     </div>
                   </div>
 

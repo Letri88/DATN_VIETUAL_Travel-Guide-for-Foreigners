@@ -447,7 +447,7 @@ export default function VehicleRentalModal({
                 </div>
               </div>
 
-              {/* Option VietQR */}
+              {/* Option Thẻ quốc tế Visa / Mastercard */}
               <div
                 onClick={() => setPaymentMethod('vietqr')}
                 style={{
@@ -463,15 +463,15 @@ export default function VehicleRentalModal({
               >
                 <CreditCard size={18} color={paymentMethod === 'vietqr' ? '#0284c7' : '#64748b'} />
                 <div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Quét mã VietQR</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Chuyển khoản ngân hàng</div>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>Thẻ Visa / Mastercard</div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>Xác nhận tức thì qua Stripe</div>
                 </div>
               </div>
             </div>
 
             {paymentMethod === 'wallet' && !isWalletSufficient && (
               <div style={{ marginTop: '8px', fontSize: '12px', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <AlertCircle size={13} /> Số dư ví không đủ. Cần nạp thêm {(totalAmount - walletBalance).toLocaleString('vi-VN')} đ hoặc chọn Quét mã VietQR.
+                <AlertCircle size={13} /> Số dư ví không đủ. Cần nạp thêm {(totalAmount - walletBalance).toLocaleString('vi-VN')} đ hoặc chọn Thẻ Visa / Mastercard.
               </div>
             )}
           </div>
