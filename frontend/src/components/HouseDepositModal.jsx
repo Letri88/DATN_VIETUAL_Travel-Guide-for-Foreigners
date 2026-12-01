@@ -63,7 +63,21 @@ export default function HouseDepositModal({
 
   if (!isOpen || !service) return null;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const nowLocal = new Date();
+  const toLocalDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayStr = toLocalDateStr(nowLocal);
+  const tomorrowDate = new Date(nowLocal);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrowStr = toLocalDateStr(tomorrowDate);
+  const handoverTimeStr = service?.handover_time || service?.extra_attributes?.handover_time || '14:00';
+  const houseCutoffHours = service?.booking_cutoff_hours ?? 4;
+  const isTodayPastCutoff = (() => {
+    const [hh, mm] = String(handoverTimeStr).split(':').map((n) => parseInt(n, 10) || 0);
+    const handoverToday = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate(), hh, mm, 0);
+    const cutoffToday = new Date(handoverToday.getTime() - houseCutoffHours * 3600 * 1000);
+    return nowLocal >= cutoffToday;
+  })();
+  const minMoveInDateStr = isTodayPastCutoff ? tomorrowStr : todayStr;
   const isWalletSufficient = walletBalance >= depositAmount;
 
   const handleSubmit = async (e) => {
@@ -249,11 +263,11 @@ export default function HouseDepositModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '18px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                Ngày nhận bàn giao nhà <span style={{ color: '#ef4444' }}>*</span>
+                Ngày nhận bàn giao nhà ({handoverTimeStr}) <span style={{ color: '#ef4444' }}>*</span>
               </label>
               <input
                 type="date"
-                min={todayStr}
+                min={minMoveInDateStr}
                 value={moveInDate}
                 onChange={(e) => setMoveInDate(e.target.value)}
                 required

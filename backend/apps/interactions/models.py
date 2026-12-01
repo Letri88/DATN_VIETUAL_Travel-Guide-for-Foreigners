@@ -1,7 +1,9 @@
 """
 Mô hình quản lý giao dịch & tương tác: Booking, ContactRequest, Review, Complaint, Notification.
 """
+import datetime
 from django.db import models
+from django.utils import timezone
 from apps.users.models import User
 from apps.services.models import Service, TourDeparture
 
@@ -156,6 +158,43 @@ class Booking(models.Model):
         verbose_name="Lý do hoàn tiền khiếu nại / hủy tour"
     )
 
+    # -------------------------------------------------------------------------
+    # Vòng đời Hoàn thành dịch vụ & Giải ngân 3 bên
+    # -------------------------------------------------------------------------
+    provider_completed = models.BooleanField(
+        default=False,
+        verbose_name="Nhà cung cấp đã bấm xác nhận hoàn thành dịch vụ"
+    )
+    provider_completed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm NCC bấm xác nhận hoàn thành"
+    )
+    customer_completed_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm khách hàng bấm xác nhận hoàn thành chuyến đi"
+    )
+    customer_auto_completed = models.BooleanField(
+        default=False,
+        verbose_name="Hệ thống tự động hoàn thành chuyến đi sau 2 ngày"
+    )
+    is_disputed = models.BooleanField(
+        default=False,
+        verbose_name="Đơn đang trong trạng thái khiếu nại / tranh chấp"
+    )
+    dispute_status = models.CharField(
+        max_length=25,
+        choices=[
+            ('none', 'Không có khiếu nại'),
+            ('pending', 'Chờ Admin xử lý'),
+            ('resolved_refunded', 'Đã duyệt hoàn tiền'),
+            ('rejected', 'Admin đã bác bỏ khiếu nại'),
+        ],
+        default='none',
+        verbose_name="Trạng thái xử lý khiếu nại"
+    )
+
     booked_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian đặt")
     cancelled_at = models.DateTimeField(blank=True, null=True, verbose_name="Thời gian hủy")
 
@@ -173,6 +212,36 @@ class Booking(models.Model):
 
     def __str__(self):
         return f"Booking #{self.id} - {self.user.username} ({self.get_status_display()})"
+
+    def get_service_start_datetime(self):
+        """
+        Thời điểm khởi hành / bàn giao chính xác (theo múi giờ hệ thống) của đơn đặt chỗ.
+        """
+        tz = timezone.get_current_timezone()
+        if self.tour_departure_id and getattr(self, 'tour_departure', None):
+            return self.tour_departure.get_departure_datetime()
+        if self.move_in_date:
+            if self.booking_type == BookingType.SIM_PURCHASE:
+                return timezone.make_aware(
+                    datetime.datetime.combine(self.move_in_date, datetime.time(0, 0)),
+                    tz
+                )
+            if self.service_id and getattr(self, 'service', None):
+                ld = getattr(self.service, 'listing_detail', None)
+                if ld:
+                    return ld.get_handover_datetime(self.move_in_date)
+            default_time = datetime.time(14, 0) if self.booking_type == BookingType.HOUSE_DEPOSIT else datetime.time(8, 0)
+            return timezone.make_aware(datetime.datetime.combine(self.move_in_date, default_time), tz)
+        return self.paid_at or self.booked_at
+
+    def get_dispute_deadline(self):
+        """
+        Khi Nhà cung cấp đã bấm hoàn thành dịch vụ, khách hàng có đúng 2 ngày (48 giờ)
+        để gửi khiếu nại / báo cáo dịch vụ trước khi hệ thống tự động hoàn tất chuyến đi.
+        """
+        if self.provider_completed and self.provider_completed_at:
+            return self.provider_completed_at + datetime.timedelta(days=2)
+        return None
 
 
 class ContactRequestStatus(models.TextChoices):
@@ -344,6 +413,115 @@ class Complaint(models.Model):
 
     def __str__(self):
         return f"Complaint #{self.id} by {self.reporter.username} [{self.get_status_display()}]"
+
+
+class DisputeReasonCategory(models.TextChoices):
+    NOT_AS_DESCRIBED = 'not_as_described', 'Dịch vụ không đúng như mô tả / cam kết'
+    PROVIDER_NO_SHOW = 'provider_no_show', 'Nhà cung cấp / HDV không đón, không xuất hiện'
+    UNAUTHORIZED_FEES = 'unauthorized_fees', 'Bị ép đóng thêm phụ phí trái phép'
+    POOR_QUALITY = 'poor_quality', 'Chất lượng quá kém / không đảm bảo vệ sinh, an toàn'
+    BAD_ATTITUDE = 'bad_attitude', 'Thái độ phục vụ thô bạo / vi phạm cam kết'
+    OTHER = 'other', 'Lý do khác'
+
+
+class DisputeStatus(models.TextChoices):
+    PENDING = 'pending', 'Chờ Admin xử lý'
+    RESOLVED_REFUNDED = 'resolved_refunded', 'Đã duyệt hoàn tiền'
+    REJECTED = 'rejected', 'Bác bỏ khiếu nại'
+
+
+class BookingDispute(models.Model):
+    """
+    Hồ sơ khiếu nại & báo cáo dịch vụ của khách hàng khi gặp sự cố hoặc dịch vụ không đúng mô tả.
+    """
+    booking = models.ForeignKey(
+        Booking,
+        on_delete=models.CASCADE,
+        related_name='disputes',
+        verbose_name="Đơn đặt chỗ bị khiếu nại"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='booking_disputes',
+        verbose_name="Khách hàng gửi khiếu nại"
+    )
+    reason_category = models.CharField(
+        max_length=50,
+        choices=DisputeReasonCategory.choices,
+        default=DisputeReasonCategory.NOT_AS_DESCRIBED,
+        verbose_name="Phân loại lý do khiếu nại"
+    )
+    title = models.CharField(
+        max_length=255,
+        verbose_name="Tiêu đề khiếu nại"
+    )
+    description = models.TextField(
+        verbose_name="Mô tả chi tiết sự việc & dẫn chứng"
+    )
+    evidence_images = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Danh sách link ảnh/video bằng chứng"
+    )
+    requested_refund_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Số tiền khách yêu cầu hoàn (VND)"
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=DisputeStatus.choices,
+        default=DisputeStatus.PENDING,
+        verbose_name="Trạng thái khiếu nại"
+    )
+    admin_resolver = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='resolved_booking_disputes',
+        verbose_name="Admin xử lý"
+    )
+    actual_refund_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Số tiền Admin phê duyệt hoàn (VND)"
+    )
+    admin_resolution_note = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Căn cứ và kết luận của Admin"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian gửi khiếu nại")
+    resolved_at = models.DateTimeField(blank=True, null=True, verbose_name="Thời gian Admin xử lý")
+
+    class Meta:
+        verbose_name = "Khiếu nại Đơn đặt chỗ"
+        verbose_name_plural = "Danh sách Khiếu nại Đơn đặt chỗ"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Dispute #{self.id} for Booking #{self.booking_id} [{self.get_status_display()}]"
+
+
+class DisputeEvidenceFile(models.Model):
+    """
+    Tệp tin hình ảnh / video bằng chứng đính kèm hồ sơ khiếu nại.
+    """
+    dispute = models.ForeignKey(
+        BookingDispute,
+        on_delete=models.CASCADE,
+        related_name='evidence_files',
+        verbose_name="Hồ sơ khiếu nại"
+    )
+    file = models.FileField(
+        upload_to='disputes/evidence/%Y/%m/',
+        verbose_name="Tệp bằng chứng"
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
 
 
 class NotificationType(models.TextChoices):

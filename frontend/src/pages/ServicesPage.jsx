@@ -1360,14 +1360,19 @@ export default function ServicesPage() {
                     {/* Thuoc tinh dac thu theo loai */}
                     <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '14px', flex: 1 }}>
                       {svc.service_type === 'tour' && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          {svc.next_departure && (
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                          {svc.next_departure ? (
                             <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <Calendar size={13} color="#0284c7" />
                               Khởi hành: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
+                              {svc.default_departure_time ? ` • ${svc.default_departure_time}` : ''}
+                            </span>
+                          ) : (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b45309', fontWeight: 600 }}>
+                              🔒 Đã đóng nhận đặt / Chờ lịch mới
                             </span>
                           )}
-                          {svc.seats_available !== null && (
+                          {svc.seats_available !== null && svc.seats_available > 0 && (
                             <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <Users size={13} color="#059669" />
                               Còn {svc.seats_available} chỗ

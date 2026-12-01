@@ -95,8 +95,11 @@ export default function ServiceDetailPage() {
           const fallback = CATEGORY_FALLBACKS[data.service_type] || CATEGORY_FALLBACKS.default;
           setActiveImage(getMediaUrl(data.primary_image, fallback));
           if (data.service_type === 'tour' && data.departures && data.departures.length > 0) {
-            const firstAvailable = data.departures.find((d) => Number(d.seats_available) > 0) || data.departures[0];
-            setSelectedDeparture(firstAvailable);
+            const firstBookable =
+              data.departures.find((d) => !d.is_past_cutoff && Number(d.seats_available) > 0) ||
+              data.departures.find((d) => !d.is_past_cutoff) ||
+              data.departures[0];
+            setSelectedDeparture(firstBookable);
           } else {
             setSelectedDeparture(null);
           }
@@ -156,23 +159,37 @@ export default function ServiceDetailPage() {
   const TypeIcon = typeConf.icon;
   const fallbackImg = CATEGORY_FALLBACKS[service.service_type] || CATEGORY_FALLBACKS.default;
 
+  const isDepPastCutoff = (dep) => {
+    if (!dep) return false;
+    if (dep.is_past_cutoff) return true;
+    if (dep.cutoff_datetime) {
+      return new Date() >= new Date(dep.cutoff_datetime);
+    }
+    return false;
+  };
+
   const hasUpcomingDepartures =
     service.service_type === 'tour' &&
     Array.isArray(service.departures) &&
     service.departures.length > 0;
+  const hasOpenDepartures =
+    hasUpcomingDepartures &&
+    service.departures.some((d) => !isDepPastCutoff(d));
   const hasAvailableTourSeats =
     hasUpcomingDepartures &&
-    service.departures.some((d) => Number(d.seats_available) > 0);
+    service.departures.some((d) => !isDepPastCutoff(d) && Number(d.seats_available) > 0);
+  const isSelectedDepPastCutoff =
+    Boolean(selectedDeparture) && isDepPastCutoff(selectedDeparture);
   const isSelectedDepSoldOut =
     Boolean(selectedDeparture) && Number(selectedDeparture.seats_available) <= 0;
   const isTourBookDisabled =
-    bookingSubmitting || !hasUpcomingDepartures || !hasAvailableTourSeats || isSelectedDepSoldOut;
+    bookingSubmitting || !hasUpcomingDepartures || !hasOpenDepartures || !hasAvailableTourSeats || isSelectedDepSoldOut || isSelectedDepPastCutoff;
 
   const handleBookTour = async () => {
-    if (!hasUpcomingDepartures) {
+    if (!hasUpcomingDepartures || !hasOpenDepartures || isSelectedDepPastCutoff) {
       notify.warning(
-        'Tour đã qua lịch khởi hành',
-        'Hiện tại các chuyến khởi hành của tour này đã qua hạn hoặc chưa mở lịch mới. Bạn có thể gửi yêu cầu ngày đi riêng cho đối tác.'
+        'Đã qua giờ khóa đặt chỗ',
+        `Hệ thống tự động khóa đặt chỗ trước ${selectedDeparture?.cutoff_hours || service.booking_cutoff_hours || 4} giờ so với giờ khởi hành để chuẩn bị xe & hướng dẫn viên. Vui lòng chọn ngày khởi hành tiếp theo.`
       );
       return;
     }
@@ -571,37 +588,82 @@ export default function ServiceDetailPage() {
                 )}
 
                 {/* BANG CHON NGAY KHOI HANH */}
-                <h3 style={{ margin: '32px 0 16px', fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
-                  Lịch khởi hành sắp tới & Số chỗ còn trống
-                </h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', margin: '32px 0 14px' }}>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
+                    Lịch khởi hành sắp tới & Số chỗ còn trống
+                  </h3>
+                  <span style={{
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    backgroundColor: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    color: '#b45309',
+                    fontSize: '12px',
+                    fontWeight: '700'
+                  }}>
+                    🔒 Tự động khóa đặt chỗ trước {service.booking_cutoff_hours || 4} giờ trước giờ khởi hành
+                  </span>
+                </div>
 
                 {service.departures && service.departures.length > 0 ? (
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
                     gap: '12px'
                   }}>
                     {service.departures.map((dep) => {
+                      const pastCutoff = isDepPastCutoff(dep);
                       const isSelected = selectedDeparture?.id === dep.id;
+                      const depTimeStr = dep.departure_time ? String(dep.departure_time).slice(0, 5) : (service.default_departure_time || '08:00');
+                      const cutoffLabel = dep.cutoff_datetime
+                        ? new Date(dep.cutoff_datetime).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+                        : null;
                       return (
                         <div
                           key={dep.id}
-                          onClick={() => setSelectedDeparture(dep)}
+                          onClick={() => {
+                            if (pastCutoff) {
+                              notify.warning(
+                                'Chuyến này đã đóng đặt chỗ',
+                                `Chuyến khởi hành ${depTimeStr} ngày ${new Date(dep.departure_date).toLocaleDateString('vi-VN')} đã qua giờ khóa đặt chỗ của hệ thống.`
+                              );
+                              return;
+                            }
+                            setSelectedDeparture(dep);
+                          }}
                           style={{
                             padding: '12px 16px',
                             borderRadius: '10px',
-                            border: isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                            backgroundColor: isSelected ? '#f0f9ff' : '#ffffff',
-                            cursor: 'pointer',
+                            border: pastCutoff
+                              ? '1px dashed #cbd5e1'
+                              : (isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1'),
+                            backgroundColor: pastCutoff
+                              ? '#f1f5f9'
+                              : (isSelected ? '#f0f9ff' : '#ffffff'),
+                            opacity: pastCutoff ? 0.72 : 1,
+                            cursor: pastCutoff ? 'not-allowed' : 'pointer',
                             transition: 'all 0.15s ease'
                           }}
                         >
-                          <div style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', marginBottom: '4px' }}>
-                            🗓 {new Date(dep.departure_date).toLocaleDateString('vi-VN')}
+                          <div style={{ fontSize: '14px', fontWeight: '700', color: pastCutoff ? '#64748b' : '#0f172a', marginBottom: '4px' }}>
+                            🗓 {new Date(dep.departure_date).toLocaleDateString('vi-VN')} • ⏰ {depTimeStr}
                           </div>
-                          <div style={{ fontSize: '12.5px', color: dep.seats_available > 0 ? '#166534' : '#dc2626', fontWeight: '600' }}>
-                            {dep.seats_available > 0 ? `Còn ${dep.seats_available} chỗ` : 'Đã hết chỗ'}
-                          </div>
+                          {pastCutoff ? (
+                            <div style={{ fontSize: '12px', color: '#dc2626', fontWeight: '700' }}>
+                              🔒 Đã khóa đặt chỗ (Quá giờ chốt đoàn)
+                            </div>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: '12.5px', color: dep.seats_available > 0 ? '#166534' : '#dc2626', fontWeight: '600' }}>
+                                {dep.seats_available > 0 ? `Còn ${dep.seats_available} chỗ` : 'Đã hết chỗ'}
+                              </div>
+                              {cutoffLabel && (
+                                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
+                                  Hạn đặt vé: trước {cutoffLabel}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
                       );
                     })}
@@ -1508,28 +1570,34 @@ export default function ServiceDetailPage() {
                   )}
 
                   {/* TRẠNG THÁI CHUYẾN KHỞI HÀNH ĐANG CHỌN HOẶC CẢNH BÁO QUÁ HẠN */}
-                  {hasUpcomingDepartures ? (
+                  {hasUpcomingDepartures && hasOpenDepartures ? (
                     <div style={{
                       padding: '10px 12px',
-                      backgroundColor: isSelectedDepSoldOut ? '#fef2f2' : '#ecfdf5',
-                      border: `1px solid ${isSelectedDepSoldOut ? '#fecaca' : '#a7f3d0'}`,
+                      backgroundColor: (isSelectedDepSoldOut || isSelectedDepPastCutoff) ? '#fef2f2' : '#ecfdf5',
+                      border: `1px solid ${(isSelectedDepSoldOut || isSelectedDepPastCutoff) ? '#fecaca' : '#a7f3d0'}`,
                       borderRadius: '8px',
                       marginBottom: '12px',
                       fontSize: '12.8px',
-                      color: isSelectedDepSoldOut ? '#b91c1c' : '#065f46',
+                      color: (isSelectedDepSoldOut || isSelectedDepPastCutoff) ? '#b91c1c' : '#065f46',
                       display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
+                      flexDirection: 'column',
+                      gap: '4px',
                       fontWeight: '700'
                     }}>
-                      <span>
-                        🗓 Khởi hành: {selectedDeparture ? new Date(selectedDeparture.departure_date).toLocaleDateString('vi-VN') : 'Chưa chọn'}
-                      </span>
-                      <span>
-                        {selectedDeparture
-                          ? (selectedDeparture.seats_available > 0 ? `Còn ${selectedDeparture.seats_available} chỗ` : 'Đã hết chỗ')
-                          : ''}
-                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>
+                          🗓 {selectedDeparture ? new Date(selectedDeparture.departure_date).toLocaleDateString('vi-VN') : 'Chưa chọn'}
+                          {selectedDeparture ? ` • ⏰ ${selectedDeparture.departure_time ? String(selectedDeparture.departure_time).slice(0, 5) : (service.default_departure_time || '08:00')}` : ''}
+                        </span>
+                        <span>
+                          {selectedDeparture
+                            ? (isSelectedDepPastCutoff ? 'Đã khóa đặt chỗ' : (selectedDeparture.seats_available > 0 ? `Còn ${selectedDeparture.seats_available} chỗ` : 'Đã hết chỗ'))
+                            : ''}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '11.2px', fontWeight: '600', color: '#475569' }}>
+                        🔒 Sàn tự động khóa đặt chỗ trước {selectedDeparture?.cutoff_hours || service.booking_cutoff_hours || 4} giờ trước khi khởi hành
+                      </div>
                     </div>
                   ) : (
                     <div style={{
@@ -1543,7 +1611,9 @@ export default function ServiceDetailPage() {
                       lineHeight: 1.5,
                       fontWeight: '700'
                     }}>
-                      ⏳ Tour này đã qua các đợt khởi hành cũ và hiện chưa mở lịch mới. Tạm ngưng đặt vé trực tuyến.
+                      ⏳ {hasUpcomingDepartures && !hasOpenDepartures
+                        ? `Các chuyến hiện tại đã qua giờ khóa đặt chỗ (đóng trước ${service.booking_cutoff_hours || 4}h trước giờ khởi hành). Không cho phép đặt trực tuyến nữa.`
+                        : 'Tour này đã qua các đợt khởi hành cũ và hiện chưa mở lịch mới. Tạm ngưng đặt vé trực tuyến.'}
                     </div>
                   )}
 
@@ -1576,6 +1646,10 @@ export default function ServiceDetailPage() {
                     ) : !hasUpcomingDepartures ? (
                       <>
                         <Clock size={18} /> Đã qua lịch khởi hành / Chưa có lịch mới
+                      </>
+                    ) : !hasOpenDepartures || isSelectedDepPastCutoff ? (
+                      <>
+                        <Clock size={18} /> Đã qua giờ khóa đặt chỗ
                       </>
                     ) : !hasAvailableTourSeats || isSelectedDepSoldOut ? (
                       <>

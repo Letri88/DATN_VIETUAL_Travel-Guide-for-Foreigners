@@ -1,3 +1,5 @@
+import datetime
+from django.utils import timezone
 from rest_framework import serializers
 from .models import (
     Service, ServiceType, ServiceStatus,
@@ -30,11 +32,41 @@ class ServiceMediaSerializer(serializers.ModelSerializer):
 
 
 class TourDepartureSerializer(serializers.ModelSerializer):
+    departure_time = serializers.TimeField(
+        required=False,
+        allow_null=True,
+        format='%H:%M',
+        input_formats=['%H:%M', '%H:%M:%S', 'iso-8601']
+    )
     seats_available = serializers.IntegerField(required=False, default=20)
+    cutoff_hours = serializers.SerializerMethodField()
+    departure_datetime = serializers.SerializerMethodField()
+    cutoff_datetime = serializers.SerializerMethodField()
+    is_past_cutoff = serializers.SerializerMethodField()
+    is_booking_open = serializers.SerializerMethodField()
 
     class Meta:
         model = TourDeparture
-        fields = ['id', 'departure_date', 'seats_available']
+        fields = [
+            'id', 'departure_date', 'departure_time', 'seats_available',
+            'cutoff_hours', 'departure_datetime', 'cutoff_datetime',
+            'is_past_cutoff', 'is_booking_open'
+        ]
+
+    def get_cutoff_hours(self, obj):
+        return obj.get_cutoff_hours()
+
+    def get_departure_datetime(self, obj):
+        return timezone.localtime(obj.get_departure_datetime()).isoformat()
+
+    def get_cutoff_datetime(self, obj):
+        return timezone.localtime(obj.get_cutoff_datetime()).isoformat()
+
+    def get_is_past_cutoff(self, obj):
+        return obj.is_past_cutoff()
+
+    def get_is_booking_open(self, obj):
+        return (not obj.is_past_cutoff()) and (obj.seats_available > 0)
 
 
 class TourDetailSerializer(serializers.ModelSerializer):
@@ -42,6 +74,13 @@ class TourDetailSerializer(serializers.ModelSerializer):
     duration_days = serializers.IntegerField(required=False, default=1, min_value=1)
     duration_nights = serializers.IntegerField(required=False, default=0, min_value=0)
     duration_display = serializers.CharField(read_only=True)
+    default_departure_time = serializers.TimeField(
+        required=False,
+        default=datetime.time(8, 0),
+        format='%H:%M',
+        input_formats=['%H:%M', '%H:%M:%S', 'iso-8601']
+    )
+    booking_cutoff_hours = serializers.IntegerField(read_only=True)
     child_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
     pickup_type = serializers.ChoiceField(
         choices=['meeting_point', 'customer_location'],
@@ -64,6 +103,7 @@ class TourDetailSerializer(serializers.ModelSerializer):
         model = TourDetail
         fields = [
             'tour_category', 'duration_days', 'duration_nights', 'duration_display',
+            'default_departure_time', 'booking_cutoff_hours',
             'child_price', 'pickup_type', 'meeting_point_address',
             'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
             'itinerary', 'max_seats_per_departure', 'departures'
@@ -175,6 +215,8 @@ class ServiceSerializer(serializers.ModelSerializer):
                 tour_detail = TourDetail.objects.create(service=service, itinerary=[], max_seats_per_departure=20)
                 
             for dep in departures_data:
+                if not dep.get('departure_time'):
+                    dep['departure_time'] = tour_detail.default_departure_time or datetime.time(8, 0)
                 TourDeparture.objects.create(tour_detail=tour_detail, **dep)
 
         # Xử lý đa hình cho Listing (House, Vehicle, Sim, Job)
@@ -225,13 +267,20 @@ class ServiceSerializer(serializers.ModelSerializer):
                     if not dep_date:
                         continue
                     incoming_dates.add(dep_date)
+                    dep_time = dep.get('departure_time') or tour_detail.default_departure_time or datetime.time(8, 0)
                     existing_dep = tour_detail.departures.filter(departure_date=dep_date).first()
                     if existing_dep:
-                        # Cập nhật số chỗ trống nếu có
+                        update_fields = []
                         if 'seats_available' in dep:
                             existing_dep.seats_available = dep['seats_available']
-                            existing_dep.save(update_fields=['seats_available'])
+                            update_fields.append('seats_available')
+                        if existing_dep.departure_time != dep_time:
+                            existing_dep.departure_time = dep_time
+                            update_fields.append('departure_time')
+                        if update_fields:
+                            existing_dep.save(update_fields=update_fields)
                     else:
+                        dep['departure_time'] = dep_time
                         TourDeparture.objects.create(tour_detail=tour_detail, **dep)
 
                 # Với các ngày khởi hành cũ không còn trong danh sách gửi lên:
@@ -281,6 +330,9 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
     cancellation_policy_tier = serializers.SerializerMethodField()
     refund_policy = serializers.SerializerMethodField()
     is_active_visibility = serializers.SerializerMethodField()
+    default_departure_time = serializers.SerializerMethodField()
+    booking_cutoff_hours = serializers.SerializerMethodField()
+    handover_time = serializers.SerializerMethodField()
     avg_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
 
@@ -296,6 +348,7 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             'tour_category', 'duration_display', 'duration_days', 'duration_nights',
             'child_price', 'pickup_type', 'meeting_point_address',
             'cancellation_policy_tier', 'refund_policy', 'is_active_visibility',
+            'default_departure_time', 'booking_cutoff_hours', 'handover_time',
             'avg_rating', 'review_count',
             'created_at'
         ]
@@ -326,20 +379,25 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
 
     def get_next_departure(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
-            from django.utils import timezone
-            today = timezone.now().date()
-            # Dùng cache in-memory thay vì query riêng biệt
-            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= today and d.seats_available > 0]
+            now = timezone.now()
+            today = timezone.localdate()
+            deps = [
+                d for d in obj.tour_detail.departures.all()
+                if d.departure_date >= today and d.seats_available > 0 and not d.is_past_cutoff(now)
+            ]
             if deps:
-                deps.sort(key=lambda x: x.departure_date)
+                deps.sort(key=lambda x: (x.departure_date, x.get_effective_departure_time()))
                 return deps[0].departure_date.isoformat()
         return None
 
     def get_seats_available(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
-            from django.utils import timezone
-            today = timezone.now().date()
-            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= today and d.seats_available > 0]
+            now = timezone.now()
+            today = timezone.localdate()
+            deps = [
+                d for d in obj.tour_detail.departures.all()
+                if d.departure_date >= today and d.seats_available > 0 and not d.is_past_cutoff(now)
+            ]
             if deps:
                 return sum(d.seats_available for d in deps)
             return 0
@@ -418,6 +476,24 @@ class PublicServiceListSerializer(serializers.ModelSerializer):
             return getattr(obj.tour_detail, 'is_active_visibility', True)
         return True
 
+    def get_default_departure_time(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            dt = getattr(obj.tour_detail, 'default_departure_time', None) or datetime.time(8, 0)
+            return dt.strftime('%H:%M')
+        return None
+
+    def get_booking_cutoff_hours(self, obj):
+        if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
+            return obj.tour_detail.booking_cutoff_hours
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.booking_cutoff_hours
+        return 0
+
+    def get_handover_time(self, obj):
+        if hasattr(obj, 'listing_detail') and obj.listing_detail:
+            return obj.listing_detail.get_handover_time().strftime('%H:%M')
+        return None
+
     def _get_service_reviews_qs(self, obj):
         from django.db.models import Q
         from apps.interactions.models import Booking, Review, ReviewContentType
@@ -481,9 +557,9 @@ class PublicServiceDetailSerializer(PublicServiceListSerializer):
 
     def get_departures(self, obj):
         if obj.service_type == ServiceType.TOUR and hasattr(obj, 'tour_detail') and obj.tour_detail:
-            from django.utils import timezone
-            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= timezone.now().date()]
-            deps.sort(key=lambda x: x.departure_date)
+            today = timezone.localdate()
+            deps = [d for d in obj.tour_detail.departures.all() if d.departure_date >= today]
+            deps.sort(key=lambda x: (x.departure_date, x.get_effective_departure_time()))
             return TourDepartureSerializer(deps, many=True).data
         return []
 

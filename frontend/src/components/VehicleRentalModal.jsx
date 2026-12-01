@@ -68,7 +68,21 @@ export default function VehicleRentalModal({
 
   if (!isOpen || !service) return null;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const nowLocal = new Date();
+  const toLocalDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayStr = toLocalDateStr(nowLocal);
+  const tomorrowDate = new Date(nowLocal);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrowStr = toLocalDateStr(tomorrowDate);
+  const handoverTimeStr = service?.handover_time || extra.handover_time || '08:00';
+  const vehicleCutoffHours = service?.booking_cutoff_hours ?? 2;
+  const isTodayPastCutoff = (() => {
+    const [hh, mm] = String(handoverTimeStr).split(':').map((n) => parseInt(n, 10) || 0);
+    const handoverToday = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate(), hh, mm, 0);
+    const cutoffToday = new Date(handoverToday.getTime() - vehicleCutoffHours * 3600 * 1000);
+    return nowLocal >= cutoffToday;
+  })();
+  const minPickupDateStr = isTodayPastCutoff ? tomorrowStr : todayStr;
   const safeDays = Math.max(minRentalDays, parseInt(rentalDays, 10) || minRentalDays);
   const safeQty = Math.max(1, parseInt(vehicleQuantity, 10) || 1);
   const totalAmount = unitPrice * safeDays * safeQty;
@@ -269,11 +283,11 @@ export default function VehicleRentalModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                Ngày nhận xe <span style={{ color: '#ef4444' }}>*</span>
+                Ngày nhận xe ({handoverTimeStr}) <span style={{ color: '#ef4444' }}>*</span>
               </label>
               <input
                 type="date"
-                min={todayStr}
+                min={minPickupDateStr}
                 value={pickupDate}
                 onChange={(e) => setPickupDate(e.target.value)}
                 required

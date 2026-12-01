@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   Calendar, Users, MapPin, Building2, Clock, CheckCircle2, 
-  XCircle, Receipt, CreditCard, AlertCircle, Compass, 
+  XCircle, Receipt, CreditCard, AlertCircle, AlertTriangle, Compass, 
   RefreshCw, Search, ArrowRight, ShieldCheck, Trash2,
   MessageSquare, Lock, Unlock, ExternalLink, Star
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getUserBookings, cancelBooking, completeBooking, getMyContactRequests } from '../api/bookings';
+import { getUserBookings, cancelBooking, completeBooking, customerConfirmBookingComplete, getMyContactRequests } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import notify from '../utils/notify';
@@ -15,6 +15,7 @@ import BookingPaymentModal from '../components/BookingPaymentModal';
 import BookingBillModal from '../components/BookingBillModal';
 import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
+import CustomerDisputeModal from '../components/CustomerDisputeModal';
 
 export default function MyBookingsPage() {
   const { isAuthenticated } = useAuth();
@@ -33,6 +34,7 @@ export default function MyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
   const [reviewTargetBooking, setReviewTargetBooking] = useState(null);
+  const [disputeTargetBooking, setDisputeTargetBooking] = useState(null);
   const [completingId, setCompletingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
 
@@ -171,7 +173,7 @@ export default function MyBookingsPage() {
 
     try {
       setCompletingId(booking.id);
-      const res = await completeBooking(booking.id);
+      const res = await customerConfirmBookingComplete(booking.id);
       notify.success('Hoàn thành chuyến đi!', res.message);
       await fetchBookings();
       setReviewTargetBooking({ ...booking, status: 'completed' });
@@ -602,7 +604,7 @@ export default function MyBookingsPage() {
                             {isVehicleRental ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#ea580c" /> Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                  <Calendar size={14} color="#ea580c" /> Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
                                   <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} ngày ({booking.quantity} xe)
@@ -611,7 +613,7 @@ export default function MyBookingsPage() {
                             ) : isHouseDeposit ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#7c3aed" /> Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                  <Calendar size={14} color="#7c3aed" /> Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
                                   <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} tháng
@@ -629,7 +631,7 @@ export default function MyBookingsPage() {
                             ) : (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#2563eb" /> Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                  <Calendar size={14} color="#2563eb" /> Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
                                   <Users size={14} color="#059669" /> {booking.quantity} khách
@@ -711,6 +713,39 @@ export default function MyBookingsPage() {
                           <div style={{ marginTop: '6px', fontSize: '0.78rem', color: '#1d4ed8', fontWeight: 600 }}>
                             Nội dung chuyển khoản: <strong style={{ color: '#1e40af' }}>{booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}</strong>
                           </div>
+
+                          {/* Hộp nhắc hạn 2 ngày (48h) khiếu nại hoặc tự động hoàn thành sau khi NCC hoàn tất dịch vụ */}
+                          {booking.status === 'confirmed' && booking.provider_completed && !booking.is_disputed && booking.dispute_deadline_at && (
+                            <div style={{
+                              marginTop: '8px',
+                              padding: '8px 12px',
+                              borderRadius: '8px',
+                              backgroundColor: '#fffbeb',
+                              border: '1px solid #fde68a',
+                              fontSize: '0.78rem',
+                              color: '#92400e',
+                              lineHeight: 1.45
+                            }}>
+                              ⏳ <strong>Nhà cung cấp đã báo hoàn thành dịch vụ:</strong> Bạn có <strong>02 ngày</strong> (đến{' '}
+                              <strong>{new Date(booking.dispute_deadline_at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</strong>)
+                              {' '}để bấm <em>"Hoàn thành chuyến đi"</em> hoặc <em>"Khiếu nại hoàn tiền"</em> nếu gặp sự cố. Qua thời hạn này, hệ thống sẽ tự động hoàn thành chuyến đi.
+                            </div>
+                          )}
+
+                          {booking.status === 'completed' && booking.customer_auto_completed && (
+                            <div style={{
+                              marginTop: '8px',
+                              padding: '7px 12px',
+                              borderRadius: '8px',
+                              backgroundColor: '#f0fdf4',
+                              border: '1px solid #bbf7d0',
+                              fontSize: '0.77rem',
+                              color: '#166534',
+                              fontWeight: 600
+                            }}>
+                              ✓ Hệ thống đã tự động hoàn thành chuyến đi sau 02 ngày kể từ khi dịch vụ kết thúc không phát sinh khiếu nại.
+                            </div>
+                          )}
                         </div>
 
                         {/* Price & Actions */}
@@ -826,26 +861,48 @@ export default function MyBookingsPage() {
 
                               return (
                                 <>
-                                  <button
-                                    onClick={() => handleCompleteBooking(booking)}
-                                    disabled={completingId === booking.id}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                      padding: '7px 12px',
-                                      borderRadius: '6px',
-                                      border: '1px solid #a7f3d0',
-                                      backgroundColor: '#ecfdf5',
-                                      color: '#059669',
-                                      fontSize: '0.8rem',
-                                      fontWeight: 700,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    <CheckCircle2 size={13} />
-                                    {completingId === booking.id ? 'Đang lưu...' : 'Hoàn thành chuyến đi'}
-                                  </button>
+                                  {/* Nút Hoàn thành chuyến đi - CHỈ HIỂN THỊ KHI NCC ĐÃ BẤM HOÀN THÀNH */}
+                                  {booking.provider_completed ? (
+                                    <button
+                                      onClick={() => handleCompleteBooking(booking)}
+                                      disabled={completingId === booking.id}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '7px 12px',
+                                        borderRadius: '6px',
+                                        border: '1px solid #a7f3d0',
+                                        backgroundColor: '#ecfdf5',
+                                        color: '#059669',
+                                        fontSize: '0.8rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <CheckCircle2 size={13} />
+                                      {completingId === booking.id ? 'Đang lưu...' : 'Hoàn thành chuyến đi'}
+                                    </button>
+                                  ) : (
+                                    <span
+                                      title="Nhà cung cấp chưa bấm xác nhận hoàn tất dịch vụ. Nút hoàn thành chuyến đi sẽ mở sau khi Nhà cung cấp xác nhận."
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '6px 10px',
+                                        borderRadius: '6px',
+                                        backgroundColor: '#f8fafc',
+                                        color: '#64748b',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                        border: '1px solid #e2e8f0'
+                                      }}
+                                    >
+                                      <Clock size={12} color="#94a3b8" />
+                                      Chờ Nhà cung cấp hoàn tất tour
+                                    </span>
+                                  )}
 
                                   {canCancelNow ? (
                                     <button
@@ -891,6 +948,70 @@ export default function MyBookingsPage() {
                                 </>
                               );
                             })()}
+
+                            {/* Nút Báo cáo sự cố / Khiếu nại hoàn tiền (Mở sau giờ khởi hành & trong 2 ngày sau khi dịch vụ hoàn thành) */}
+                            {(booking.status === 'confirmed' || booking.status === 'completed') && (
+                              booking.is_disputed ? (
+                                <button
+                                  onClick={() => setDisputeTargetBooking(booking)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '7px 12px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #fecaca',
+                                    backgroundColor: '#fef2f2',
+                                    color: '#dc2626',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Xem tiến độ xử lý khiếu nại của Sàn"
+                                >
+                                  <AlertTriangle size={13} /> Đang khiếu nại
+                                </button>
+                              ) : booking.can_dispute === true ? (
+                                <button
+                                  onClick={() => setDisputeTargetBooking(booking)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '7px 12px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #fed7aa',
+                                    backgroundColor: '#fffaf5',
+                                    color: '#ea580c',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Gửi khiếu nại kèm dẫn chứng yêu cầu hoàn tiền nếu dịch vụ không đúng mô tả (có hiệu lực sau giờ khởi hành và trong vòng 2 ngày sau khi NCC báo hoàn thành)"
+                                >
+                                  <AlertTriangle size={13} /> Khiếu nại / Báo cáo hoàn tiền
+                                </button>
+                              ) : (booking.status === 'confirmed' && booking.service_start_at && new Date() < new Date(booking.service_start_at)) ? (
+                                <span
+                                  title={booking.can_dispute_reason || 'Quyền bấm khiếu nại báo cáo hoàn tiền sẽ tự động mở sau giờ khởi hành'}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '6px 10px',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#f8fafc',
+                                    color: '#64748b',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    border: '1px solid #e2e8f0'
+                                  }}
+                                >
+                                  <Clock size={12} color="#94a3b8" />
+                                  Mở khiếu nại sau {booking.departure_time || 'giờ khởi hành'}
+                                </span>
+                              ) : null
+                            )}
 
                             {/* Nút Đánh giá 1-5 sao sau khi Booking COMPLETED (Chức năng #9) */}
                             {booking.status === 'completed' && (
@@ -1291,6 +1412,14 @@ export default function MyBookingsPage() {
           fetchInquiries();
           handleSwitchSection('bookings');
         }}
+      />
+
+      {/* Customer Dispute / Incident Report Modal */}
+      <CustomerDisputeModal
+        isOpen={!!disputeTargetBooking}
+        booking={disputeTargetBooking}
+        onClose={() => setDisputeTargetBooking(null)}
+        onSuccess={() => fetchBookings()}
       />
     </div>
   );

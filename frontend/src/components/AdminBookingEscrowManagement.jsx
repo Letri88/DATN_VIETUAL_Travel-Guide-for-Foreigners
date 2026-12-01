@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { 
   Receipt, ShieldCheck, CheckCircle2, Clock, XCircle, 
   Search, RefreshCw, Filter, DollarSign, Wallet, Building2, 
-  User, Calendar, Users, Eye, AlertCircle, ArrowUpRight, Check,
-  Copy, RotateCcw, X, Zap, Sparkles 
+  User, Calendar, Users, Eye, AlertCircle, AlertTriangle, ArrowUpRight, Check,
+  Copy, RotateCcw, X, Zap, Sparkles, ShieldAlert, Image as ImageIcon, MessageSquare 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 
@@ -11,7 +11,9 @@ import {
   confirmBookingPayment, 
   payoutBooking, 
   refundBooking,
-  batchPayoutProvider 
+  batchPayoutProvider,
+  getAdminDisputes,
+  resolveAdminDispute 
 } from '../api/bookings';
 import { 
   getDepositRequests, 
@@ -55,6 +57,18 @@ export default function AdminBookingEscrowManagement() {
 
   // Batch Payout Modal State
   const [isBatchPayoutOpen, setIsBatchPayoutOpen] = useState(false);
+
+  // Dispute & Khiếu nại State
+  const [disputes, setDisputes] = useState([]);
+  const [disputesLoading, setDisputesLoading] = useState(false);
+  const [disputeFilter, setDisputeFilter] = useState('all');
+  const [disputeCounts, setDisputeCounts] = useState({ total: 0, pending: 0, resolved_refunded: 0, rejected: 0 });
+  const [activeResolvingDispute, setActiveResolvingDispute] = useState(null);
+  const [resolveAction, setResolveAction] = useState('approve');
+  const [resolveRefundAmount, setResolveRefundAmount] = useState('');
+  const [resolveNote, setResolveNote] = useState('');
+  const [resolvingLoading, setResolvingLoading] = useState(false);
+  const [selectedPreviewImage, setSelectedPreviewImage] = useState(null);
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -266,13 +280,60 @@ export default function AdminBookingEscrowManagement() {
     }
   };
 
+  const fetchDisputes = async () => {
+    try {
+      setDisputesLoading(true);
+      const params = {};
+      if (disputeFilter !== 'all') params.status = disputeFilter;
+      const res = await getAdminDisputes(params);
+      setDisputes(res.results || []);
+      if (res.counts) setDisputeCounts(res.counts);
+    } catch (err) {
+      toast.error('Không thể tải danh sách khiếu nại.');
+    } finally {
+      setDisputesLoading(false);
+    }
+  };
+
+  const handleResolveDispute = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!activeResolvingDispute) return;
+
+    if (resolveAction === 'reject' && !resolveNote.trim()) {
+      toast.error('Vui lòng nhập lý do từ chối để giải thích cho khách hàng.');
+      return;
+    }
+
+    try {
+      setResolvingLoading(true);
+      const payload = {
+        action: resolveAction,
+        admin_resolution_note: resolveNote.trim(),
+      };
+      if (resolveAction === 'approve') {
+        payload.refund_amount = resolveRefundAmount || String(activeResolvingDispute.booking_total_amount);
+      }
+      const res = await resolveAdminDispute(activeResolvingDispute.id, payload);
+      toast.success(res.message || 'Xử lý khiếu nại thành công!');
+      setActiveResolvingDispute(null);
+      await fetchDisputes();
+      await fetchBookings(page);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không thể xử lý khiếu nại.');
+    } finally {
+      setResolvingLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeSection === 'deposits') {
       fetchDeposits();
     } else if (activeSection === 'withdrawals') {
       fetchWithdrawals();
+    } else if (activeSection === 'disputes') {
+      fetchDisputes();
     }
-  }, [activeSection]);
+  }, [activeSection, disputeFilter]);
 
   const handleExecutePayout = async () => {
     if (!payoutTarget) return;
@@ -352,6 +413,7 @@ export default function AdminBookingEscrowManagement() {
             if (activeSection === 'bookings') fetchBookings(page);
             else if (activeSection === 'deposits') fetchDeposits();
             else if (activeSection === 'withdrawals') fetchWithdrawals();
+            else if (activeSection === 'disputes') fetchDisputes();
           }}
           style={{
             display: 'inline-flex',
@@ -448,6 +510,29 @@ export default function AdminBookingEscrowManagement() {
         >
           <Building2 size={17} />
           <span>Duyệt Rút Tiền Provider</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('disputes')}
+          style={{
+            padding: '9px 18px',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontWeight: 700,
+            fontSize: '14px',
+            backgroundColor: activeSection === 'disputes' ? '#dc2626' : '#f1f5f9',
+            color: activeSection === 'disputes' ? '#ffffff' : '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            boxShadow: activeSection === 'disputes' ? '0 2px 6px rgba(220, 38, 38, 0.3)' : 'none'
+          }}
+        >
+          <AlertTriangle size={17} />
+          <span>Khiếu Nại & Tranh Chấp {disputeCounts.pending > 0 && `(${disputeCounts.pending})`}</span>
         </button>
       </div>
 
@@ -796,7 +881,7 @@ export default function AdminBookingEscrowManagement() {
                           </div>
                         ) : (
                           <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>
-                            📅 {new Date(booking.departure_date).toLocaleDateString('vi-VN')} • 👥 {booking.quantity} vé
+                            📅 {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` ⏰ ${booking.departure_time}` : ''} • 👥 {booking.quantity} vé
                           </div>
                         )}
                       </td>
@@ -900,28 +985,91 @@ export default function AdminBookingEscrowManagement() {
                             </button>
                           )}
 
-                          {/* Nút 2: Giải ngân cho Provider */}
-                          {booking.payout_status === 'eligible' && (
+                          {/* Xử lý Khiếu nại nếu đơn đang bị tranh chấp */}
+                          {booking.is_disputed ? (
                             <button
-                              onClick={() => setPayoutTarget(booking)}
-                              title="Giải ngân chuyển 90% số tiền cho Nhà cung cấp dịch vụ"
+                              onClick={() => {
+                                setActiveResolvingDispute({
+                                  id: booking.latest_dispute?.id,
+                                  booking: booking.id,
+                                  booking_total_amount: booking.total_amount,
+                                  user_name: booking.user_name,
+                                  user_email: booking.user_email,
+                                  service_title: booking.tour_title,
+                                  provider_name: booking.provider_business_name,
+                                  reason_category_display: booking.latest_dispute?.reason_category_display,
+                                  title: booking.latest_dispute?.title,
+                                  description: booking.latest_dispute?.description,
+                                  evidence_images: booking.latest_dispute?.evidence_images || [],
+                                  requested_refund_amount: booking.latest_dispute?.requested_refund_amount || booking.total_amount,
+                                });
+                                setResolveAction('approve');
+                                setResolveRefundAmount(String(Math.round(booking.latest_dispute?.requested_refund_amount || booking.total_amount)));
+                                setResolveNote('');
+                              }}
+                              title="Đơn hàng có khiếu nại từ khách. Bấm để xem xét dẫn chứng và giải quyết hoàn tiền."
                               style={{
                                 padding: '6px 12px',
                                 borderRadius: '6px',
                                 border: 'none',
-                                backgroundColor: '#2563eb',
+                                backgroundColor: '#dc2626',
                                 color: '#fff',
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
                                 fontSize: '0.78rem',
-                                fontWeight: 700,
-                                boxShadow: '0 1px 3px rgba(37, 99, 235, 0.3)'
+                                fontWeight: 800,
+                                boxShadow: '0 1px 3px rgba(220, 38, 38, 0.35)'
                               }}
                             >
-                              <Wallet size={13} /> Giải ngân
+                              <AlertTriangle size={13} /> Phân xử Khiếu nại
                             </button>
+                          ) : (
+                            /* Nút Giải ngân: CHỈ HIỂN THỊ KHI NCC ĐÃ BẤM HOÀN THÀNH & ĐƠN KHÔNG TRANH CHẤP */
+                            (isConfirmed || isCompleted) && booking.payout_status !== 'paid' && booking.status !== 'refunded' && (
+                              (booking.provider_completed && (booking.can_admin_payout || booking.status === 'completed' || booking.dispute_status === 'rejected')) ? (
+                                <button
+                                  onClick={() => setPayoutTarget(booking)}
+                                  title="Giải ngân chuyển tiền vào Ví cho Nhà cung cấp dịch vụ"
+                                  style={{
+                                    padding: '6px 12px',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    backgroundColor: '#2563eb',
+                                    color: '#fff',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    boxShadow: '0 1px 3px rgba(37, 99, 235, 0.3)'
+                                  }}
+                                >
+                                  <Wallet size={13} /> Giải ngân
+                                </button>
+                              ) : (
+                                <span
+                                  style={{
+                                    padding: '5px 8px',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    color: '#94a3b8',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    cursor: 'not-allowed'
+                                  }}
+                                  title={booking.admin_payout_lock_reason || "Nhà cung cấp chưa bấm xác nhận hoàn thành dịch vụ. Nút giải ngân sẽ hiển thị sau khi Nhà cung cấp xác nhận."}
+                                >
+                                  <Clock size={12} /> {booking.provider_completed ? (booking.admin_payout_lock_reason || 'Chờ hạn khiếu nại 2 ngày') : 'Chờ NCC hoàn thành'}
+                                </span>
+                              )
+                            )
                           )}
 
                           {/* Nút 3: Hoàn tiền cho khách */}
@@ -1388,6 +1536,311 @@ export default function AdminBookingEscrowManagement() {
         );
       })()}
 
+      {/* SECTION 4: KHIẾU NẠI & TRANH CHẤP DỊCH VỤ */}
+      {activeSection === 'disputes' && (() => {
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* Thống kê khiếu nại */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+              <div style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '16px 20px',
+                display: 'flex', alignItems: 'center', gap: '14px'
+              }}>
+                <div style={{ width: 44, height: 44, borderRadius: '10px', backgroundColor: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#dc2626' }}>
+                  <ShieldAlert size={22} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Tổng số khiếu nại</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#0f172a' }}>{disputeCounts.total || disputes.length}</div>
+                </div>
+              </div>
+
+              <div style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #fecaca',
+                borderRadius: '12px',
+                padding: '16px 20px',
+                display: 'flex', alignItems: 'center', gap: '14px'
+              }}>
+                <div style={{ width: 44, height: 44, borderRadius: '10px', backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#dc2626' }}>
+                  <Clock size={22} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.8rem', color: '#dc2626', fontWeight: 700 }}>Chờ phân xử</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#dc2626' }}>{disputeCounts.pending || 0}</div>
+                </div>
+              </div>
+
+              <div style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #bbf7d0',
+                borderRadius: '12px',
+                padding: '16px 20px',
+                display: 'flex', alignItems: 'center', gap: '14px'
+              }}>
+                <div style={{ width: 44, height: 44, borderRadius: '10px', backgroundColor: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#16a34a' }}>
+                  <CheckCircle2 size={22} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.8rem', color: '#16a34a', fontWeight: 700 }}>Đã duyệt hoàn tiền</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#16a34a' }}>{disputeCounts.resolved_refunded || 0}</div>
+                </div>
+              </div>
+
+              <div style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '16px 20px',
+                display: 'flex', alignItems: 'center', gap: '14px'
+              }}>
+                <div style={{ width: 44, height: 44, borderRadius: '10px', backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
+                  <XCircle size={22} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Đã bác bỏ</div>
+                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#475569' }}>{disputeCounts.rejected || 0}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Tabs */}
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: '8px',
+              backgroundColor: '#ffffff', padding: '8px 12px',
+              borderRadius: '10px', border: '1px solid #e2e8f0',
+              overflowX: 'auto'
+            }}>
+              {[
+                { id: 'all', label: 'Tất cả' },
+                { id: 'pending', label: 'Chờ phân xử' },
+                { id: 'resolved_refunded', label: 'Đã hoàn tiền' },
+                { id: 'rejected', label: 'Đã bác bỏ' },
+              ].map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setDisputeFilter(f.id)}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: disputeFilter === f.id ? '#dc2626' : 'transparent',
+                    color: disputeFilter === f.id ? '#ffffff' : '#64748b',
+                    fontWeight: 600,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Danh sách Table */}
+            <div style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden'
+            }}>
+              {disputesLoading ? (
+                <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
+                  <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 12px' }} />
+                  <div>Đang tải danh sách khiếu nại...</div>
+                </div>
+              ) : disputes.length === 0 ? (
+                <div style={{ padding: '60px', textAlign: 'center', color: '#94a3b8' }}>
+                  <ShieldCheck size={36} style={{ margin: '0 auto 12px', color: '#cbd5e1' }} />
+                  <div style={{ fontWeight: 600 }}>Không có khiếu nại nào theo bộ lọc</div>
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.84rem' }}>
+                    <thead>
+                      <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>ID</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Ngày báo cáo</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Đơn hàng & Tour</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Khách hàng</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Đối tác</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Lý do & Dẫn chứng</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Yêu cầu hoàn</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700 }}>Trạng thái</th>
+                        <th style={{ padding: '12px 16px', fontWeight: 700, textAlign: 'right' }}>Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {disputes.map(d => {
+                        const isPending = d.status === 'pending';
+                        const isApproved = d.status === 'resolved_refunded';
+                        const isRejected = d.status === 'rejected';
+
+                        return (
+                          <tr key={d.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '12px 16px', fontWeight: 700, color: '#0f172a' }}>
+                              #{d.id}
+                            </td>
+                            <td style={{ padding: '12px 16px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                              {d.created_at ? new Date(d.created_at).toLocaleDateString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ fontWeight: 700, color: '#0f172a' }}>Đơn #{d.booking}</div>
+                              <div style={{ color: '#64748b', fontSize: '0.78rem', maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {d.tour_title}
+                              </div>
+                              <div style={{ color: '#059669', fontSize: '0.78rem', fontWeight: 600 }}>
+                                {formatVND(d.booking_total_amount)}
+                              </div>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ fontWeight: 600, color: '#1e293b' }}>{d.customer_name}</div>
+                              <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{d.customer_email}</div>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <div style={{ fontWeight: 600, color: '#1e293b' }}>{d.provider_name}</div>
+                            </td>
+                            <td style={{ padding: '12px 16px', maxWidth: '280px' }}>
+                              <div style={{
+                                display: 'inline-block',
+                                padding: '2px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: '#fee2e2',
+                                color: '#dc2626',
+                                fontWeight: 700,
+                                fontSize: '0.74rem',
+                                marginBottom: '4px'
+                              }}>
+                                {d.reason_category_display || d.reason_category}
+                              </div>
+                              <div style={{
+                                color: '#334155',
+                                fontSize: '0.78rem',
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden'
+                              }}>
+                                {d.description}
+                              </div>
+                              {d.evidence_files && d.evidence_files.length > 0 && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+                                  {d.evidence_files.map(img => (
+                                    <img
+                                      key={img.id}
+                                      src={img.file_url}
+                                      alt="dẫn chứng"
+                                      onClick={() => setSelectedPreviewImage(img.file_url)}
+                                      style={{
+                                        width: 34,
+                                        height: 34,
+                                        borderRadius: '6px',
+                                        objectFit: 'cover',
+                                        border: '1px solid #cbd5e1',
+                                        cursor: 'pointer'
+                                      }}
+                                    />
+                                  ))}
+                                  <span style={{ fontSize: '0.7rem', color: '#64748b' }}>({d.evidence_files.length} ảnh)</span>
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <span style={{ fontWeight: 700, color: '#dc2626' }}>
+                                {d.requested_refund_amount ? formatVND(d.requested_refund_amount) : 'Hoàn 100%'}
+                              </span>
+                            </td>
+                            <td style={{ padding: '12px 16px' }}>
+                              {isPending && (
+                                <span style={{
+                                  padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#fee2e2',
+                                  color: '#dc2626',
+                                  fontWeight: 700,
+                                  fontSize: '0.75rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}>
+                                  <Clock size={12} /> Chờ phân xử
+                                </span>
+                              )}
+                              {isApproved && (
+                                <div>
+                                  <span style={{
+                                    padding: '4px 8px',
+                                    borderRadius: '6px',
+                                    backgroundColor: '#dcfce7',
+                                    color: '#16a34a',
+                                    fontWeight: 700,
+                                    fontSize: '0.75rem',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px'
+                                  }}>
+                                    <CheckCircle2 size={12} /> Đã hoàn {formatVND(d.refunded_amount)}
+                                  </span>
+                                </div>
+                              )}
+                              {isRejected && (
+                                <span style={{
+                                  padding: '4px 8px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#f1f5f9',
+                                  color: '#64748b',
+                                  fontWeight: 700,
+                                  fontSize: '0.75rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}>
+                                  <XCircle size={12} /> Đã bác bỏ
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveResolvingDispute(d);
+                                  setResolveAction(d.status === 'pending' ? 'approve' : (d.status === 'rejected' ? 'reject' : 'approve'));
+                                  setResolveRefundAmount(d.requested_refund_amount ? String(d.requested_refund_amount) : String(d.booking_total_amount || ''));
+                                  setResolveNote(d.admin_resolution_note || '');
+                                }}
+                                style={{
+                                  padding: '6px 12px',
+                                  borderRadius: '6px',
+                                  border: 'none',
+                                  backgroundColor: isPending ? '#dc2626' : '#f1f5f9',
+                                  color: isPending ? '#ffffff' : '#334155',
+                                  fontWeight: 700,
+                                  fontSize: '0.78rem',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px'
+                                }}
+                              >
+                                {isPending ? <ShieldAlert size={14} /> : <Eye size={14} />}
+                                {isPending ? 'Phân xử' : 'Chi tiết'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* MODAL 1: GIẢI NGÂN CHO ĐỐI TÁC (PAYOUT) */}
       {payoutTarget && (
         <div style={{
@@ -1668,6 +2121,337 @@ export default function AdminBookingEscrowManagement() {
                 <Check size={16} /> {actionLoading ? 'Đang giải ngân...' : 'Xác nhận đã chuyển khoản'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PHÂN XỬ TRANH CHẤP / KHIẾU NẠI DỊCH VỤ */}
+      {activeResolvingDispute && (
+        <div style={{
+          position: 'fixed',
+          top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.75)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 10000, padding: '16px'
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            width: '100%', maxWidth: '640px',
+            maxHeight: '90vh',
+            display: 'flex', flexDirection: 'column',
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
+            overflow: 'hidden'
+          }}>
+            {/* Header */}
+            <div style={{
+              padding: '18px 24px',
+              borderBottom: '1px solid #f1f5f9',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: 36, height: 36, borderRadius: '8px', backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#dc2626' }}>
+                  <ShieldAlert size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                    Phân xử Khiếu nại Dịch vụ #{activeResolvingDispute.id}
+                  </h3>
+                  <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
+                    Đơn đặt chỗ #{activeResolvingDispute.booking} • {activeResolvingDispute.tour_title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveResolvingDispute(null)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '20px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Thông tin đơn hàng & hai bên */}
+              <div style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                padding: '12px 16px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                gap: '10px',
+                fontSize: '0.82rem'
+              }}>
+                <div>
+                  <span style={{ color: '#64748b' }}>Khách hàng khiếu nại:</span>
+                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{activeResolvingDispute.customer_name}</div>
+                  <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{activeResolvingDispute.customer_email}</div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b' }}>Nhà cung cấp tour:</span>
+                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{activeResolvingDispute.provider_name}</div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b' }}>Tổng tiền đơn đặt chỗ:</span>
+                  <div style={{ fontWeight: 700, color: '#059669', fontSize: '0.95rem' }}>
+                    {formatVND(activeResolvingDispute.booking_total_amount)}
+                  </div>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b' }}>Khách đề xuất hoàn trả:</span>
+                  <div style={{ fontWeight: 700, color: '#dc2626', fontSize: '0.95rem' }}>
+                    {activeResolvingDispute.requested_refund_amount ? formatVND(activeResolvingDispute.requested_refund_amount) : 'Hoàn toàn bộ 100%'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Chi tiết nội dung khiếu nại */}
+              <div style={{
+                backgroundColor: '#fff7ed',
+                border: '1px solid #fed7aa',
+                borderRadius: '10px',
+                padding: '14px 16px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                  <AlertTriangle size={16} color="#ea580c" />
+                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#9a3412' }}>
+                    Lý do: {activeResolvingDispute.reason_category_display || activeResolvingDispute.reason_category}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.84rem', color: '#431407', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                  {activeResolvingDispute.description}
+                </div>
+              </div>
+
+              {/* Hình ảnh dẫn chứng */}
+              {activeResolvingDispute.evidence_files && activeResolvingDispute.evidence_files.length > 0 && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Hình ảnh dẫn chứng thực tế ({activeResolvingDispute.evidence_files.length} ảnh):
+                  </label>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {activeResolvingDispute.evidence_files.map(img => (
+                      <div
+                        key={img.id}
+                        onClick={() => setSelectedPreviewImage(img.file_url)}
+                        style={{
+                          width: 80, height: 80, borderRadius: '8px',
+                          overflow: 'hidden', border: '1px solid #cbd5e1',
+                          cursor: 'pointer', position: 'relative'
+                        }}
+                      >
+                        <img
+                          src={img.file_url}
+                          alt="Dẫn chứng"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Form phân xử nếu đang Pending */}
+              {activeResolvingDispute.status === 'pending' ? (
+                <form onSubmit={handleResolveDispute} style={{ display: 'flex', flexDirection: 'column', gap: '14px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>
+                      Quyết định của Admin Sàn:
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setResolveAction('approve')}
+                        style={{
+                          padding: '10px',
+                          borderRadius: '8px',
+                          border: resolveAction === 'approve' ? '2px solid #16a34a' : '1px solid #cbd5e1',
+                          backgroundColor: resolveAction === 'approve' ? '#f0fdf4' : '#ffffff',
+                          color: resolveAction === 'approve' ? '#16a34a' : '#475569',
+                          fontWeight: 700,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                        }}
+                      >
+                        <CheckCircle2 size={16} /> Duyệt hoàn tiền cho khách
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResolveAction('reject')}
+                        style={{
+                          padding: '10px',
+                          borderRadius: '8px',
+                          border: resolveAction === 'reject' ? '2px solid #dc2626' : '1px solid #cbd5e1',
+                          backgroundColor: resolveAction === 'reject' ? '#fef2f2' : '#ffffff',
+                          color: resolveAction === 'reject' ? '#dc2626' : '#475569',
+                          fontWeight: 700,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                        }}
+                      >
+                        <XCircle size={16} /> Bác bỏ khiếu nại
+                      </button>
+                    </div>
+                  </div>
+
+                  {resolveAction === 'approve' && (
+                    <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '12px' }}>
+                      <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#166534', marginBottom: '6px' }}>
+                        Số tiền hoàn về Ví Khách hàng (VNĐ):
+                      </label>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+                        <input
+                          type="number"
+                          min="1000"
+                          max={activeResolvingDispute.booking_total_amount}
+                          value={resolveRefundAmount}
+                          onChange={(e) => setResolveRefundAmount(e.target.value)}
+                          placeholder="Nhập số tiền hoàn"
+                          style={{
+                            flex: 1, padding: '8px 12px', borderRadius: '6px',
+                            border: '1px solid #86efac', fontSize: '0.9rem', fontWeight: 700, color: '#15803d'
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => setResolveRefundAmount(String(activeResolvingDispute.booking_total_amount))}
+                          style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #86efac', backgroundColor: '#fff', fontSize: '0.74rem', color: '#15803d', cursor: 'pointer', fontWeight: 600 }}
+                        >
+                          100% ({formatVND(activeResolvingDispute.booking_total_amount)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResolveRefundAmount(String(Math.round(activeResolvingDispute.booking_total_amount * 0.5)))}
+                          style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #86efac', backgroundColor: '#fff', fontSize: '0.74rem', color: '#15803d', cursor: 'pointer', fontWeight: 600 }}
+                        >
+                          50% ({formatVND(Math.round(activeResolvingDispute.booking_total_amount * 0.5))})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResolveRefundAmount(String(Math.round(activeResolvingDispute.booking_total_amount * 0.3)))}
+                          style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #86efac', backgroundColor: '#fff', fontSize: '0.74rem', color: '#15803d', cursor: 'pointer', fontWeight: 600 }}
+                        >
+                          30% ({formatVND(Math.round(activeResolvingDispute.booking_total_amount * 0.3))})
+                        </button>
+                      </div>
+                      <p style={{ margin: '8px 0 0', fontSize: '0.74rem', color: '#166534' }}>
+                        💡 Tiền sẽ được cộng tự động vào Ví của Khách. Đơn đặt chỗ sẽ mở khóa tranh chấp.
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                      Ghi chú / Căn cứ phân xử của Admin: {resolveAction === 'reject' && <span style={{ color: '#dc2626' }}>*</span>}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={resolveNote}
+                      onChange={(e) => setResolveNote(e.target.value)}
+                      placeholder={resolveAction === 'approve' ? 'Ghi chú lý do chấp thuận bồi hoàn...' : 'Nêu rõ lý do bác bỏ khiếu nại để giải thích cho khách...'}
+                      style={{
+                        width: '100%', padding: '8px 12px', borderRadius: '6px',
+                        border: '1px solid #cbd5e1', fontSize: '0.84rem', boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveResolvingDispute(null)}
+                      style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.84rem', cursor: 'pointer' }}
+                    >
+                      Đóng
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={resolvingLoading}
+                      style={{
+                        padding: '8px 20px', borderRadius: '6px', border: 'none',
+                        backgroundColor: resolveAction === 'approve' ? '#16a34a' : '#dc2626',
+                        color: '#fff', fontWeight: 700, fontSize: '0.84rem',
+                        cursor: resolvingLoading ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      {resolvingLoading ? 'Đang thực hiện...' : (resolveAction === 'approve' ? 'Xác nhận Hoàn tiền' : 'Xác nhận Bác bỏ')}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* Kết quả phân xử đã hoàn tất */
+                <div style={{
+                  backgroundColor: activeResolvingDispute.status === 'resolved_refunded' ? '#f0fdf4' : '#f8fafc',
+                  border: activeResolvingDispute.status === 'resolved_refunded' ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  padding: '14px 16px',
+                  fontSize: '0.84rem'
+                }}>
+                  <div style={{ fontWeight: 700, color: activeResolvingDispute.status === 'resolved_refunded' ? '#15803d' : '#475569', marginBottom: '6px' }}>
+                    {activeResolvingDispute.status === 'resolved_refunded'
+                      ? `✓ Đã giải quyết: Hoàn trả ${formatVND(activeResolvingDispute.refunded_amount)} cho khách`
+                      : '✗ Đã bác bỏ khiếu nại'}
+                  </div>
+                  {activeResolvingDispute.admin_resolution_note && (
+                    <div style={{ color: '#334155', fontStyle: 'italic', marginBottom: '8px' }}>
+                      "{activeResolvingDispute.admin_resolution_note}"
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    Thời gian xử lý: {activeResolvingDispute.resolved_at ? new Date(activeResolvingDispute.resolved_at).toLocaleString('vi-VN') : '-'}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveResolvingDispute(null)}
+                      style={{ padding: '6px 16px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#fff', fontSize: '0.82rem', cursor: 'pointer' }}
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PHÓNG TO HÌNH ẢNH DẪN CHỨNG */}
+      {selectedPreviewImage && (
+        <div
+          onClick={() => setSelectedPreviewImage(null)}
+          style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 11000, padding: '20px', cursor: 'zoom-out'
+          }}
+        >
+          <div style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
+            <img
+              src={selectedPreviewImage}
+              alt="Dẫn chứng phóng to"
+              style={{ maxWidth: '100%', maxHeight: '85vh', borderRadius: '12px', objectFit: 'contain' }}
+            />
+            <button
+              onClick={() => setSelectedPreviewImage(null)}
+              style={{
+                position: 'absolute', top: -14, right: -14,
+                width: 32, height: 32, borderRadius: '50%',
+                backgroundColor: '#ffffff', border: 'none',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
+              }}
+            >
+              <X size={18} />
+            </button>
           </div>
         </div>
       )}
