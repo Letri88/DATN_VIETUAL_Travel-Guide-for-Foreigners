@@ -33,7 +33,12 @@ from apps.interactions.views import (
     CandidateCVUploadView,
     NotificationListView,
     NotificationMarkReadView,
-    NotificationCheckRemindersView
+    NotificationCheckRemindersView,
+    BookingDisputeView,
+    CustomerConfirmBookingCompleteView,
+    ProviderCompleteServiceView,
+    AdminDisputeListView,
+    AdminDisputeResolveView
 )
 from apps.interactions.provider_analytics_views import ProviderAnalyticsDashboardView
 
@@ -56,6 +61,8 @@ urlpatterns = [
     path('bookings/<int:pk>/', BookingDetailView.as_view(), name='booking_detail'),
     path('bookings/<int:pk>/cancel/', BookingDetailView.as_view(), name='booking_cancel'),
     path('bookings/<int:pk>/complete/', BookingCompleteView.as_view(), name='booking_complete'),
+    path('bookings/<int:pk>/confirm-completed/', CustomerConfirmBookingCompleteView.as_view(), name='booking_confirm_completed'),
+    path('bookings/<int:pk>/disputes/', BookingDisputeView.as_view(), name='booking_disputes'),
     path('bookings/<int:pk>/review/', BookingReviewView.as_view(), name='booking_review'),
     path('public/services/<int:pk>/reviews/', PublicServiceReviewListView.as_view(), name='public_service_reviews'),
     path('bookings/<int:pk>/mark-transferred/', BookingMarkTransferredView.as_view(), name='booking_mark_transferred'),
@@ -70,11 +77,16 @@ urlpatterns = [
     path('admin/bookings/<int:pk>/refund/', AdminRefundBookingView.as_view(), name='admin_refund'),
     path('admin/providers/<int:provider_id>/batch-payout/', AdminProviderBatchPayoutView.as_view(), name='admin_provider_batch_payout'),
 
+    # APIs Quản trị giải quyết Khiếu nại / Báo cáo dịch vụ (Dispute Resolution)
+    path('admin/disputes/', AdminDisputeListView.as_view(), name='admin_disputes_list'),
+    path('admin/disputes/<int:pk>/resolve/', AdminDisputeResolveView.as_view(), name='admin_dispute_resolve'),
+
     # Webhook Ngân hàng tự động tiếp nhận biến động số dư
     path('payments/bank-webhook/', BankWebhookPaymentView.as_view(), name='bank_webhook'),
 
-    # API Nhà cung cấp xem danh sách khách đặt tour và báo cáo doanh thu BI nâng cao
+    # API Nhà cung cấp xem danh sách khách đặt tour, hoàn thành dịch vụ và báo cáo doanh thu BI nâng cao
     path('provider/bookings/', ProviderBookingListView.as_view(), name='provider_bookings'),
+    path('provider/bookings/<int:pk>/complete-service/', ProviderCompleteServiceView.as_view(), name='provider_complete_service'),
     path('provider/analytics/dashboard/', ProviderAnalyticsDashboardView.as_view(), name='provider_analytics_dashboard'),
 
     # ==============================================================================

@@ -13,6 +13,10 @@ from apps.interactions.models import (
     Notification,
     Review,
     ReviewContentType,
+    BookingDispute,
+    DisputeEvidenceFile,
+    DisputeReasonCategory,
+    DisputeStatus,
 )
 from apps.services.models import TourDeparture, ServiceStatus
 
@@ -205,6 +209,73 @@ def mask_email_address(email):
     return f"{prefix}***@{domain}"
 
 
+def evaluate_dispute_eligibility(booking, now=None):
+    """
+    Kiểm tra quyền bấm Khiếu nại / Báo cáo hoàn tiền của khách hàng theo 2 quy tắc thời gian chuẩn Sàn:
+    1. Chỉ mở quyền khiếu nại SAU GIỜ KHỞI HÀNH / BÀN GIAO DỊCH VỤ (now >= service_start_at).
+    2. Khi Nhà cung cấp bấm Hoàn thành dịch vụ, khách hàng có ĐÚNG 2 NGÀY (48 giờ) để khiếu nại.
+       Nếu khách đã chủ động bấm Hoàn thành chuyến đi, hoặc quá 2 ngày (hệ thống tự động hoàn tất),
+       quyền khiếu nại sẽ đóng lại để mở khóa Giải ngân cho Admin.
+    """
+    if now is None:
+        now = timezone.now()
+
+    if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+        return (
+            False,
+            f"Chỉ có thể khiếu nại đơn đã thanh toán. Đơn hiện tại ở trạng thái '{booking.get_status_display()}'."
+        )
+
+    if booking.is_disputed or booking.dispute_status == DisputeStatus.PENDING:
+        return (
+            False,
+            "Đơn đặt chỗ này đã có một khiếu nại đang chờ Admin thẩm định và xử lý."
+        )
+
+    if booking.dispute_status == DisputeStatus.RESOLVED_REFUNDED:
+        return (
+            False,
+            "Đơn đặt chỗ này đã được giải quyết hoàn tiền trước đó."
+        )
+
+    if booking.payout_status == PayoutStatus.PAID:
+        return (
+            False,
+            "Đơn đặt chỗ này đã hoàn tất quyết toán giải ngân cho Nhà cung cấp."
+        )
+
+    start_dt = booking.get_service_start_datetime()
+    if start_dt and now < start_dt:
+        local_start = timezone.localtime(start_dt)
+        return (
+            False,
+            f"Chuyến đi / Dịch vụ chưa bắt đầu (Giờ khởi hành: {local_start.strftime('%H:%M ngày %d/%m/%Y')}). "
+            f"Quyền bấm khiếu nại báo cáo hoàn tiền chỉ mở sau giờ khởi hành."
+        )
+
+    if booking.status == BookingStatus.COMPLETED and booking.customer_completed_at and not booking.customer_auto_completed:
+        return (
+            False,
+            "Bạn đã xác nhận hoàn thành chuyến đi cho đơn này nên thời hạn khiếu nại đã kết thúc."
+        )
+
+    if booking.customer_auto_completed:
+        return (
+            False,
+            "Đã hết thời hạn 2 ngày (48 giờ) khiếu nại sau khi dịch vụ hoàn thành. Chuyến đi đã tự động hoàn tất."
+        )
+
+    deadline = booking.get_dispute_deadline()
+    if deadline and now > deadline:
+        local_dl = timezone.localtime(deadline)
+        return (
+            False,
+            f"Đã hết thời hạn 2 ngày (48 giờ) khiếu nại kể từ khi dịch vụ hoàn thành (Hạn chót: {local_dl.strftime('%H:%M ngày %d/%m/%Y')})."
+        )
+
+    return True, ""
+
+
 class BookingCreateSerializer(serializers.Serializer):
     """
     Serializer nhận yêu cầu đặt chỗ Tour, Đặt cọc giữ nhà hoặc Thuê xe / Mua SIM.
@@ -235,8 +306,17 @@ class BookingCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"tour_departure_id": "Chuyến khởi hành không tồn tại."})
             if departure.tour_detail.service.status != ServiceStatus.PUBLISHED:
                 raise serializers.ValidationError("Dịch vụ Tour này hiện chưa được xuất bản hoặc đang tạm khóa.")
-            if departure.departure_date < timezone.now().date():
+            now = timezone.now()
+            if departure.departure_date < timezone.localdate():
                 raise serializers.ValidationError("Chuyến khởi hành này đã qua thời gian đăng ký.")
+            if departure.is_past_cutoff(now):
+                cutoff_dt = timezone.localtime(departure.get_cutoff_datetime())
+                dep_dt = timezone.localtime(departure.get_departure_datetime())
+                cutoff_h = departure.get_cutoff_hours()
+                raise serializers.ValidationError(
+                    f"Chuyến khởi hành lúc {dep_dt.strftime('%H:%M ngày %d/%m/%Y')} đã đóng cổng nhận đặt chỗ "
+                    f"(Hệ thống khóa đặt chỗ trước {cutoff_h} giờ, hạn chót đặt là {cutoff_dt.strftime('%H:%M %d/%m/%Y')})."
+                )
             pickup_type = getattr(departure.tour_detail, 'pickup_type', 'meeting_point')
             cust_addr = (attrs.get('customer_pickup_address') or '').strip()
             if pickup_type == 'customer_location' and len(cust_addr) < 5:
@@ -259,8 +339,18 @@ class BookingCreateSerializer(serializers.Serializer):
             move_in = attrs.get('move_in_date')
             if not move_in:
                 raise serializers.ValidationError({"move_in_date": "Vui lòng chọn ngày dự kiến dọn vào nhận nhà."})
-            if move_in < timezone.now().date():
+            if move_in < timezone.localdate():
                 raise serializers.ValidationError({"move_in_date": "Ngày nhận nhà không được ở trong quá khứ."})
+            if getattr(service, 'listing_detail', None) and service.listing_detail.is_past_cutoff(move_in):
+                ld = service.listing_detail
+                cutoff_dt = timezone.localtime(ld.get_cutoff_datetime(move_in))
+                handover_dt = timezone.localtime(ld.get_handover_datetime(move_in))
+                raise serializers.ValidationError({
+                    "move_in_date": (
+                        f"Đã qua giờ khóa đặt chỗ trong ngày cho lịch nhận nhà {handover_dt.strftime('%H:%M %d/%m/%Y')} "
+                        f"(Hệ thống khóa đặt trước {ld.booking_cutoff_hours} giờ, hạn chót {cutoff_dt.strftime('%H:%M %d/%m/%Y')}). Vui lòng chọn ngày tiếp theo."
+                    )
+                })
             
             lease_months = attrs.get('lease_duration_months') or 1
             min_lease = getattr(service.listing_detail, 'min_lease_months', 1) or 1
@@ -285,8 +375,18 @@ class BookingCreateSerializer(serializers.Serializer):
             pickup_date = attrs.get('move_in_date')
             if not pickup_date:
                 raise serializers.ValidationError({"move_in_date": "Vui lòng chọn ngày nhận xe."})
-            if pickup_date < timezone.now().date():
+            if pickup_date < timezone.localdate():
                 raise serializers.ValidationError({"move_in_date": "Ngày nhận xe không được ở trong quá khứ."})
+            if getattr(service, 'listing_detail', None) and service.listing_detail.is_past_cutoff(pickup_date):
+                ld = service.listing_detail
+                cutoff_dt = timezone.localtime(ld.get_cutoff_datetime(pickup_date))
+                handover_dt = timezone.localtime(ld.get_handover_datetime(pickup_date))
+                raise serializers.ValidationError({
+                    "move_in_date": (
+                        f"Đã qua giờ khóa đặt xe trong ngày cho lịch nhận xe {handover_dt.strftime('%H:%M %d/%m/%Y')} "
+                        f"(Hệ thống khóa đặt trước {ld.booking_cutoff_hours} giờ, hạn chót {cutoff_dt.strftime('%H:%M %d/%m/%Y')}). Vui lòng chọn ngày tiếp theo."
+                    )
+                })
 
             rental_days = attrs.get('lease_duration_months') or 1
             extra = getattr(service.listing_detail, 'extra_attributes', {}) or {}
@@ -340,6 +440,9 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     provider_bank_account_no = serializers.SerializerMethodField()
     provider_bank_account_holder = serializers.SerializerMethodField()
     departure_date = serializers.SerializerMethodField()
+    departure_time = serializers.SerializerMethodField()
+    service_start_at = serializers.SerializerMethodField()
+    dispute_deadline_at = serializers.SerializerMethodField()
     move_in_date = serializers.DateField(read_only=True)
     lease_duration_months = serializers.IntegerField(read_only=True)
     adult_quantity = serializers.IntegerField(read_only=True)
@@ -366,6 +469,14 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     unlocked_address = serializers.SerializerMethodField()
     unlocked_provider_email = serializers.SerializerMethodField()
     unlocked_sim_data = serializers.SerializerMethodField()
+    dispute_status_display = serializers.CharField(source='get_dispute_status_display', read_only=True)
+    can_provider_complete = serializers.SerializerMethodField()
+    can_customer_complete = serializers.SerializerMethodField()
+    can_dispute = serializers.SerializerMethodField()
+    can_dispute_reason = serializers.SerializerMethodField()
+    can_admin_payout = serializers.SerializerMethodField()
+    admin_payout_lock_reason = serializers.SerializerMethodField()
+    latest_dispute = serializers.SerializerMethodField()
 
     def _get_service(self, obj):
         if obj.service:
@@ -417,6 +528,22 @@ class BookingDetailSerializer(serializers.ModelSerializer):
         if obj.tour_departure:
             return obj.tour_departure.departure_date
         return obj.move_in_date
+
+    def get_departure_time(self, obj):
+        if obj.tour_departure:
+            return obj.tour_departure.get_effective_departure_time().strftime('%H:%M')
+        if obj.service and hasattr(obj.service, 'listing_detail') and obj.service.listing_detail:
+            if obj.booking_type in [BookingType.HOUSE_DEPOSIT, BookingType.VEHICLE_RENTAL]:
+                return obj.service.listing_detail.get_handover_time().strftime('%H:%M')
+        return None
+
+    def get_service_start_at(self, obj):
+        dt = obj.get_service_start_datetime()
+        return timezone.localtime(dt).isoformat() if dt else None
+
+    def get_dispute_deadline_at(self, obj):
+        dl = obj.get_dispute_deadline()
+        return timezone.localtime(dl).isoformat() if dl else None
 
     def get_unit_price(self, obj):
         s = self._get_service(obj)
@@ -586,6 +713,91 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             return s.provider.user.email
         return None
 
+    def get_can_provider_complete(self, obj):
+        if obj.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return False
+        if obj.provider_completed:
+            return False
+        today = timezone.localdate()
+        if obj.tour_departure:
+            dep_date = obj.tour_departure.departure_date
+            td = getattr(obj.tour_departure, 'tour_detail', None)
+            dur = max(1, int(getattr(td, 'duration_days', 1) or 1))
+            end_date = dep_date + timezone.timedelta(days=dur - 1)
+            return today > end_date
+        if obj.move_in_date:
+            return today > obj.move_in_date
+        return True
+
+    def get_can_customer_complete(self, obj):
+        return (
+            obj.status == BookingStatus.CONFIRMED and
+            obj.provider_completed and
+            not obj.is_disputed
+        )
+
+    def get_can_dispute(self, obj):
+        ok, _ = evaluate_dispute_eligibility(obj)
+        return ok
+
+    def get_can_dispute_reason(self, obj):
+        _, reason = evaluate_dispute_eligibility(obj)
+        return reason
+
+    def get_can_admin_payout(self, obj):
+        if not obj.provider_completed:
+            return False
+        if obj.is_disputed or obj.dispute_status == DisputeStatus.PENDING:
+            return False
+        if obj.payout_status not in [PayoutStatus.PENDING, PayoutStatus.ELIGIBLE]:
+            return False
+        return (
+            obj.status == BookingStatus.COMPLETED or
+            obj.dispute_status == DisputeStatus.REJECTED
+        )
+
+    def get_admin_payout_lock_reason(self, obj):
+        if obj.payout_status == PayoutStatus.PAID:
+            return "Đã giải ngân"
+        if obj.status == BookingStatus.REFUNDED or obj.payout_status == PayoutStatus.REFUNDED:
+            return "Đơn đã hoàn tiền"
+        if obj.is_disputed or obj.dispute_status == DisputeStatus.PENDING:
+            return "Đơn đang có khiếu nại chờ xử lý"
+        if not obj.provider_completed:
+            return "Chờ NCC hoàn thành"
+        if obj.status != BookingStatus.COMPLETED and obj.dispute_status != DisputeStatus.REJECTED:
+            dl = obj.get_dispute_deadline()
+            if dl:
+                now = timezone.now()
+                rem_seconds = max(0, (dl - now).total_seconds())
+                rem_hours = int(rem_seconds // 3600)
+                rem_mins = int((rem_seconds % 3600) // 60)
+                if rem_hours > 0:
+                    return f"Chờ hạn khiếu nại 2 ngày (còn {rem_hours}h {rem_mins}p)"
+                return f"Chờ hạn khiếu nại 2 ngày (còn {rem_mins} phút)"
+            return "Chờ khách xác nhận hoàn thành"
+        return ""
+
+    def get_latest_dispute(self, obj):
+        d = obj.disputes.order_by('-created_at').first()
+        if not d:
+            return None
+        return {
+            'id': d.id,
+            'reason_category': d.reason_category,
+            'reason_category_display': d.get_reason_category_display(),
+            'title': d.title,
+            'description': d.description,
+            'evidence_images': d.evidence_images,
+            'requested_refund_amount': float(d.requested_refund_amount),
+            'status': d.status,
+            'status_display': d.get_status_display(),
+            'actual_refund_amount': float(d.actual_refund_amount),
+            'admin_resolution_note': d.admin_resolution_note,
+            'created_at': d.created_at,
+            'resolved_at': d.resolved_at,
+        }
+
     class Meta:
         model = Booking
         fields = [
@@ -603,6 +815,9 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'provider_bank_account_no',
             'provider_bank_account_holder',
             'departure_date',
+            'departure_time',
+            'service_start_at',
+            'dispute_deadline_at',
             'move_in_date',
             'lease_duration_months',
             'unit_price',
@@ -629,6 +844,20 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'status_display',
             'payout_status',
             'payout_status_display',
+            'provider_completed',
+            'provider_completed_at',
+            'customer_completed_at',
+            'customer_auto_completed',
+            'is_disputed',
+            'dispute_status',
+            'dispute_status_display',
+            'can_provider_complete',
+            'can_customer_complete',
+            'can_dispute',
+            'can_dispute_reason',
+            'can_admin_payout',
+            'admin_payout_lock_reason',
+            'latest_dispute',
             'transfer_memo',
             'user_email',
             'user_name',
@@ -981,3 +1210,99 @@ class WithdrawalCreateSerializer(serializers.Serializer):
     bank_code = serializers.CharField(max_length=50, required=True)
     bank_account_no = serializers.CharField(max_length=50, required=True)
     bank_account_holder = serializers.CharField(max_length=255, required=True)
+
+
+class DisputeEvidenceFileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DisputeEvidenceFile
+        fields = ['id', 'file', 'uploaded_at']
+
+
+class BookingDisputeSerializer(serializers.ModelSerializer):
+    reason_category_display = serializers.CharField(source='get_reason_category_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    user_name = serializers.SerializerMethodField()
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    service_title = serializers.SerializerMethodField()
+    booking_total_amount = serializers.DecimalField(source='booking.total_amount', max_digits=12, decimal_places=2, read_only=True)
+    provider_name = serializers.SerializerMethodField()
+    provider_id = serializers.SerializerMethodField()
+    evidence_files = DisputeEvidenceFileSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = BookingDispute
+        fields = [
+            'id',
+            'booking',
+            'user',
+            'user_name',
+            'user_email',
+            'service_title',
+            'provider_id',
+            'provider_name',
+            'booking_total_amount',
+            'reason_category',
+            'reason_category_display',
+            'title',
+            'description',
+            'evidence_images',
+            'evidence_files',
+            'requested_refund_amount',
+            'status',
+            'status_display',
+            'admin_resolver',
+            'actual_refund_amount',
+            'admin_resolution_note',
+            'created_at',
+            'resolved_at',
+        ]
+        read_only_fields = ['id', 'user', 'status', 'admin_resolver', 'actual_refund_amount', 'created_at', 'resolved_at']
+
+    def get_user_name(self, obj):
+        profile = getattr(obj.user, 'foreigner_profile', None)
+        return (profile.full_name if profile and profile.full_name else '') or obj.user.username or obj.user.email
+
+    def _get_service(self, obj):
+        b = obj.booking
+        if b.service:
+            return b.service
+        if b.tour_departure and hasattr(b.tour_departure, 'tour_detail'):
+            return b.tour_departure.tour_detail.service
+        return None
+
+    def get_service_title(self, obj):
+        s = self._get_service(obj)
+        return s.title if s else ''
+
+    def get_provider_name(self, obj):
+        s = self._get_service(obj)
+        return s.provider.business_name if s and s.provider else ''
+
+    def get_provider_id(self, obj):
+        s = self._get_service(obj)
+        return s.provider.id if s and s.provider else None
+
+
+class DisputeCreateSerializer(serializers.Serializer):
+    """
+    Serializer nhận thông tin gửi khiếu nại / báo cáo dịch vụ từ khách hàng.
+    """
+    reason_category = serializers.ChoiceField(
+        choices=DisputeReasonCategory.choices,
+        default=DisputeReasonCategory.NOT_AS_DESCRIBED,
+        required=False
+    )
+    title = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+    description = serializers.CharField(min_length=10, required=True)
+    requested_refund_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0.00'),
+        required=False,
+        default=Decimal('0.00')
+    )
+    evidence_images = serializers.ListField(
+        child=serializers.CharField(max_length=1000),
+        required=False,
+        default=list
+    )

@@ -25,7 +25,8 @@ from apps.interactions.models import (
     Booking, BookingStatus, PayoutStatus, BankTransaction, Notification, NotificationType,
     Review, ReviewContentType,
     WalletTransaction, DepositRequest, WithdrawalRequest,
-    WalletTransactionType, DepositChannel, DepositStatus, WithdrawalStatus
+    WalletTransactionType, DepositChannel, DepositStatus, WithdrawalStatus,
+    BookingDispute, DisputeEvidenceFile, DisputeReasonCategory, DisputeStatus
 )
 from apps.interactions.serializers import (
     ContactRequestSerializer,
@@ -39,7 +40,10 @@ from apps.interactions.serializers import (
     DepositRequestSerializer,
     DepositCreateSerializer,
     WithdrawalRequestSerializer,
-    WithdrawalCreateSerializer
+    WithdrawalCreateSerializer,
+    BookingDisputeSerializer,
+    DisputeCreateSerializer,
+    evaluate_dispute_eligibility
 )
 from apps.interactions.services.exchange_rate import get_live_usd_vnd_rate, convert_vnd_to_usd
 from apps.services.models import Service, TourDeparture, ServiceStatus
@@ -47,7 +51,7 @@ from apps.common.models import (
     calculate_booking_commission_split,
     get_effective_commission_rate_percent,
 )
-from apps.users.models import ProviderProfile, User
+from apps.users.models import ProviderProfile, User, UserRole
 
 
 def _get_booking_service(booking):
@@ -82,56 +86,105 @@ def _mark_contact_request_converted(user, service, contact_request_id=None):
 
 def auto_expire_unpaid_bookings():
     """
-    Tự động hủy các đơn đặt tour quá hạn thanh toán (24 giờ kể từ khi đặt)
-    hoặc đã qua ngày khởi hành mà chưa được xác nhận thanh toán.
+    Tự động hủy các đơn đặt chỗ quá hạn thanh toán (24 giờ kể từ khi đặt)
+    hoặc đã vượt qua giờ khóa đặt chỗ (cutoff_datetime) của chuyến khởi hành mà chưa thanh toán.
     Tự động hoàn trả số chỗ trống (seats_available) vào TourDeparture trong transaction.
     """
-    cutoff_time = timezone.now() - timezone.timedelta(hours=24)
-    expired_bookings = Booking.objects.filter(
-        status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT],
-        booked_at__lt=cutoff_time
-    ).select_related('tour_departure')
+    now = timezone.now()
+    cutoff_time = now - timezone.timedelta(hours=24)
+    unpaid_bookings = Booking.objects.filter(
+        status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT]
+    ).select_related('tour_departure__tour_detail')
 
-    for booking in expired_bookings:
+    for booking in unpaid_bookings:
+        is_24h_expired = booking.booked_at < cutoff_time
+        is_cutoff_passed = bool(booking.tour_departure and booking.tour_departure.is_past_cutoff(now))
+        if not (is_24h_expired or is_cutoff_passed):
+            continue
+
+        reason = (
+            'Hệ thống tự động hủy đơn do đã quá giờ khóa đặt chỗ trước giờ khởi hành.'
+            if is_cutoff_passed and not is_24h_expired
+            else 'Hệ thống tự động hủy đơn do quá hạn thanh toán 24h.'
+        )
         try:
             with transaction.atomic():
-                if booking.tour_departure_id:
-                    departure = TourDeparture.objects.select_for_update().get(pk=booking.tour_departure_id)
-                    departure.seats_available += booking.quantity
+                locked_b = Booking.objects.select_for_update().get(pk=booking.pk)
+                if locked_b.status not in [BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT]:
+                    continue
+                if locked_b.tour_departure_id:
+                    departure = TourDeparture.objects.select_for_update().get(pk=locked_b.tour_departure_id)
+                    departure.seats_available += locked_b.quantity
                     departure.save(update_fields=['seats_available'])
 
-                booking.status = BookingStatus.CANCELLED
-                booking.cancelled_at = timezone.now()
-                booking.refund_reason = 'Hệ thống tự động hủy đơn do quá hạn thanh toán 24h.'
-                booking.save(update_fields=['status', 'cancelled_at', 'refund_reason'])
+                locked_b.status = BookingStatus.CANCELLED
+                locked_b.cancelled_at = now
+                locked_b.refund_reason = reason
+                locked_b.save(update_fields=['status', 'cancelled_at', 'refund_reason'])
         except Exception:
             continue
 
 
 def auto_complete_finished_bookings():
     """
-    Tự động chuyển trạng thái các đơn Tour đã CONFIRMED và đã qua ngày kết thúc chuyến đi
-    sang COMPLETED để khách hàng có thể thực hiện Đánh giá (Chức năng #9).
+    Tự động bấm hoàn thành chuyến đi bên trang khách hàng khi đã qua đúng 2 ngày (48 giờ)
+    kể từ thời điểm Nhà cung cấp bấm hoàn thành dịch vụ mà khách không khiếu nại,
+    từ đó mở khóa cho phép Quản trị viên giải ngân.
     """
-    today = timezone.localdate()
-    confirmed_tours = Booking.objects.filter(
-        booking_type=BookingType.TOUR,
-        status=BookingStatus.CONFIRMED,
-        tour_departure__isnull=False,
-        tour_departure__departure_date__lt=today,
-    ).select_related('tour_departure__tour_detail')
+    now = timezone.now()
+    cutoff = now - timezone.timedelta(days=2)
+    candidates = list(
+        Booking.objects.filter(
+            status=BookingStatus.CONFIRMED,
+            provider_completed=True,
+            is_disputed=False,
+            provider_completed_at__lte=cutoff,
+        )
+    )
+    completed_count = 0
+    for b in candidates:
+        try:
+            with transaction.atomic():
+                locked_b = Booking.objects.select_for_update().get(pk=b.pk)
+                if (
+                    locked_b.status != BookingStatus.CONFIRMED or
+                    not locked_b.provider_completed or
+                    locked_b.is_disputed or
+                    not locked_b.provider_completed_at or
+                    locked_b.provider_completed_at > cutoff
+                ):
+                    continue
 
-    to_complete_ids = []
-    for b in confirmed_tours:
-        dep_date = b.tour_departure.departure_date
-        td = getattr(b.tour_departure, 'tour_detail', None)
-        dur_days = max(1, int(getattr(td, 'duration_days', 1) or 1))
-        end_date = dep_date + timezone.timedelta(days=dur_days - 1)
-        if end_date < today:
-            to_complete_ids.append(b.id)
+                auto_done_at = locked_b.provider_completed_at + timezone.timedelta(days=2)
+                locked_b.status = BookingStatus.COMPLETED
+                locked_b.customer_auto_completed = True
+                locked_b.customer_completed_at = auto_done_at
+                if locked_b.payout_status == PayoutStatus.PENDING:
+                    locked_b.payout_status = PayoutStatus.ELIGIBLE
+                locked_b.save(update_fields=[
+                    'status', 'customer_auto_completed', 'customer_completed_at', 'payout_status'
+                ])
+                completed_count += 1
 
-    if to_complete_ids:
-        Booking.objects.filter(id__in=to_complete_ids).update(status=BookingStatus.COMPLETED)
+                try:
+                    Notification.objects.create(
+                        user_id=locked_b.user_id,
+                        type=NotificationType.BOOKING_UPDATE,
+                        title=f"Đơn #{locked_b.id} đã tự động hoàn thành chuyến đi",
+                        content=(
+                            f"Đã qua thời hạn 2 ngày kể từ khi Nhà cung cấp hoàn tất dịch vụ đơn #{locked_b.id} "
+                            f"mà không có khiếu nại. Hệ thống đã tự động xác nhận hoàn thành chuyến đi. "
+                            f"Bạn có thể để lại đánh giá cho dịch vụ!"
+                        ),
+                        action_url="/my-bookings",
+                        scheduled_at=now,
+                        sent_at=now,
+                    )
+                except Exception:
+                    pass
+        except Exception:
+            continue
+    return completed_count
 
 
 class BookingListCreateView(APIView):
@@ -342,10 +395,14 @@ class BookingListCreateView(APIView):
                 "message": "Tour du lịch này hiện không mở nhận đặt chỗ."
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        if departure.departure_date < timezone.now().date():
+        if departure.departure_date < timezone.localdate() or departure.is_past_cutoff():
+            cutoff_dt = timezone.localtime(departure.get_cutoff_datetime())
             return Response({
                 "status": "error",
-                "message": "Chuyến khởi hành này đã quá hạn đặt vé."
+                "message": (
+                    f"Chuyến khởi hành đã đóng cổng nhận đặt chỗ "
+                    f"(Khóa đặt chỗ trước {departure.get_cutoff_hours()} giờ, hạn chót {cutoff_dt.strftime('%H:%M %d/%m/%Y')})."
+                )
             }, status=status.HTTP_400_BAD_REQUEST)
 
         # Kiểm tra tồn kho chỗ ngồi
@@ -568,6 +625,8 @@ class BookingDetailView(APIView):
         return booking
 
     def get(self, request, pk):
+        auto_expire_unpaid_bookings()
+        auto_complete_finished_bookings()
         booking = self.get_object(pk, request.user)
         if not booking:
             return Response({
@@ -847,6 +906,8 @@ class AdminPayoutBookingView(APIView):
                 "message": "Chỉ Quản trị viên mới có quyền thực hiện giải ngân."
             }, status=status.HTTP_403_FORBIDDEN)
 
+        auto_complete_finished_bookings()
+
         booking = get_object_or_404(
             Booking.objects.select_related(
                 'service__provider',
@@ -859,6 +920,28 @@ class AdminPayoutBookingView(APIView):
             return Response({
                 "status": "error",
                 "message": "Chỉ có thể giải ngân cho đơn đã được khách thanh toán xác nhận."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not booking.provider_completed and booking.payout_status != PayoutStatus.ELIGIBLE:
+            return Response({
+                "status": "error",
+                "message": "Nhà cung cấp chưa bấm xác nhận hoàn thành dịch vụ này. Admin chỉ có thể giải ngân sau khi dịch vụ được xác nhận hoàn thành."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.is_disputed or booking.dispute_status == DisputeStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt chỗ này đang trong trạng thái khiếu nại chưa được phân xử. Không thể giải ngân."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if (
+            booking.provider_completed and
+            booking.status != BookingStatus.COMPLETED and
+            booking.dispute_status != DisputeStatus.REJECTED
+        ):
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt chỗ này đang trong thời hạn 2 ngày (48 giờ) để khách hàng xác nhận hoàn thành chuyến đi hoặc khiếu nại dịch vụ. Chỉ được giải ngân sau khi khách hàng xác nhận hoàn thành hoặc sau khi hết hạn 2 ngày."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         if booking.payout_status == PayoutStatus.PAID:
@@ -968,6 +1051,7 @@ class ProviderBookingListView(APIView):
             }, status=status.HTTP_403_FORBIDDEN)
 
         auto_expire_unpaid_bookings()
+        auto_complete_finished_bookings()
 
         status_param = request.query_params.get('status', '').strip().lower()
         tour_id_param = request.query_params.get('tour_id', '').strip()
@@ -1194,11 +1278,18 @@ class AdminProviderBatchPayoutView(APIView):
 
         provider = get_object_or_404(ProviderProfile, pk=provider_id)
 
+        auto_complete_finished_bookings()
+
         eligible_bookings = Booking.objects.filter(
             Q(tour_departure__tour_detail__service__provider=provider) |
             Q(service__provider=provider),
             status__in=[BookingStatus.CONFIRMED, BookingStatus.COMPLETED],
-            payout_status=PayoutStatus.ELIGIBLE
+            payout_status=PayoutStatus.ELIGIBLE,
+            is_disputed=False
+        ).exclude(
+            provider_completed=True,
+            status=BookingStatus.CONFIRMED,
+            dispute_status='none'
         )
 
         count = eligible_bookings.count()
@@ -1536,6 +1627,7 @@ class BookingCreateWithWalletView(APIView):
     @transaction.atomic
     def post(self, request):
         auto_expire_unpaid_bookings()
+        auto_complete_finished_bookings()
 
         serializer = BookingCreateSerializer(data=request.data)
         if not serializer.is_valid():
@@ -1784,6 +1876,16 @@ class BookingCreateWithWalletView(APIView):
             'tour_detail__service__provider'
         ).get(pk=departure_id)
 
+        if departure.departure_date < timezone.localdate() or departure.is_past_cutoff():
+            cutoff_dt = timezone.localtime(departure.get_cutoff_datetime())
+            return Response({
+                "status": "error",
+                "message": (
+                    f"Chuyến khởi hành đã đóng cổng nhận đặt chỗ "
+                    f"(Khóa đặt chỗ trước {departure.get_cutoff_hours()} giờ, hạn chót {cutoff_dt.strftime('%H:%M %d/%m/%Y')})."
+                )
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         if departure.seats_available < quantity:
             return Response({
                 "status": "error",
@@ -1886,6 +1988,16 @@ class BookingPayWithWalletView(APIView):
                 "message": "Đơn hàng này đã bị hủy, không thể thanh toán."
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        if booking.tour_departure and booking.tour_departure.is_past_cutoff():
+            cutoff_dt = timezone.localtime(booking.tour_departure.get_cutoff_datetime())
+            return Response({
+                "status": "error",
+                "message": (
+                    f"Chuyến khởi hành đã qua giờ khóa đặt chỗ ({cutoff_dt.strftime('%H:%M %d/%m/%Y')}), "
+                    f"không thể thanh toán cho đơn này."
+                )
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         user_locked = User.objects.select_for_update().get(pk=request.user.pk)
 
         if user_locked.wallet_balance < booking.total_amount:
@@ -1948,6 +2060,8 @@ class AdminPayoutToWalletView(APIView):
                 "message": "Chỉ Quản trị viên mới có quyền giải ngân."
             }, status=status.HTTP_403_FORBIDDEN)
 
+        auto_complete_finished_bookings()
+
         booking = get_object_or_404(
             Booking.objects.select_related(
                 'service__provider__user',
@@ -1966,6 +2080,28 @@ class AdminPayoutToWalletView(APIView):
             return Response({
                 "status": "error",
                 "message": f"Không thể giải ngân đơn hàng ở trạng thái {booking.get_status_display()}."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not booking.provider_completed and booking.payout_status != PayoutStatus.ELIGIBLE:
+            return Response({
+                "status": "error",
+                "message": "Nhà cung cấp chưa bấm xác nhận hoàn thành dịch vụ này. Admin chỉ có thể giải ngân sau khi dịch vụ được xác nhận hoàn thành."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.is_disputed or booking.dispute_status == DisputeStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt chỗ này đang trong trạng thái khiếu nại chưa được phân xử. Không thể giải ngân."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if (
+            booking.provider_completed and
+            booking.status != BookingStatus.COMPLETED and
+            booking.dispute_status != DisputeStatus.REJECTED
+        ):
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt chỗ này đang trong thời hạn 2 ngày (48 giờ) để khách hàng xác nhận hoàn thành chuyến đi hoặc khiếu nại dịch vụ. Chỉ được giải ngân sau khi khách hàng xác nhận hoàn thành hoặc sau khi hết hạn 2 ngày."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         svc = _get_booking_service(booking)
@@ -2746,4 +2882,488 @@ class PublicServiceReviewListView(APIView):
             "review_count": qs.count(),
             "results": results
         }, status=status.HTTP_200_OK)
+
+
+class BookingDisputeView(APIView):
+    """
+    API gửi và tra cứu hồ sơ khiếu nại đơn đặt chỗ (Dịch vụ không như mô tả / Sự cố).
+    Khách hàng có thể báo cáo khiếu nại ngay cả khi dịch vụ chưa kết thúc.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        booking = get_object_or_404(
+            Booking.objects.select_related(
+                'user',
+                'service__provider',
+                'tour_departure__tour_detail__service__provider'
+            ),
+            pk=pk
+        )
+        svc = _get_booking_service(booking)
+        is_owner = booking.user_id == request.user.id
+        is_provider = (svc and svc.provider and svc.provider.user_id == request.user.id)
+        is_admin = getattr(request.user, 'role', '') == 'admin'
+
+        if not (is_owner or is_provider or is_admin):
+            return Response({
+                "status": "error",
+                "message": "Bạn không có quyền truy cập thông tin khiếu nại của đơn này."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        disputes = booking.disputes.prefetch_related('evidence_files').all()
+        serializer = BookingDisputeSerializer(disputes, many=True)
+        return Response({
+            "status": "success",
+            "booking_id": booking.id,
+            "is_disputed": booking.is_disputed,
+            "dispute_status": booking.dispute_status,
+            "results": serializer.data
+        }, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def post(self, request, pk):
+        auto_complete_finished_bookings()
+        booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
+
+        if booking.user_id != request.user.id:
+            return Response({
+                "status": "error",
+                "message": "Chỉ khách hàng trực tiếp đặt đơn mới có quyền gửi khiếu nại / báo cáo dịch vụ."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        can_disp, disp_reason = evaluate_dispute_eligibility(booking)
+        if not can_disp:
+            return Response({
+                "status": "error",
+                "message": disp_reason
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = DisputeCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({
+                "status": "error",
+                "message": "Dữ liệu khiếu nại chưa hợp lệ. Vui lòng kiểm tra lại nội dung mô tả và dẫn chứng.",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        v_data = serializer.validated_data
+        requested_refund = v_data.get('requested_refund_amount') or booking.total_amount
+        if requested_refund > booking.total_amount:
+            requested_refund = booking.total_amount
+
+        title = (v_data.get('title') or '').strip()
+        if not title:
+            reason_lbl = dict(DisputeReasonCategory.choices).get(v_data.get('reason_category'), 'Khiếu nại dịch vụ')
+            title = f"{reason_lbl} - Đơn #{booking.id}"
+
+        evidence_images = list(v_data.get('evidence_images') or [])
+
+        dispute = BookingDispute.objects.create(
+            booking=booking,
+            user=request.user,
+            reason_category=v_data.get('reason_category', DisputeReasonCategory.NOT_AS_DESCRIBED),
+            title=title,
+            description=v_data['description'],
+            evidence_images=evidence_images,
+            requested_refund_amount=requested_refund,
+            status=DisputeStatus.PENDING
+        )
+
+        # Lưu các tệp ảnh dẫn chứng nếu upload multipart qua request.FILES
+        uploaded_files = request.FILES.getlist('evidence_files')
+        for f in uploaded_files:
+            file_obj = DisputeEvidenceFile.objects.create(dispute=dispute, file=f)
+            if file_obj.file and file_obj.file.url:
+                evidence_images.append(file_obj.file.url)
+
+        if uploaded_files:
+            dispute.evidence_images = evidence_images
+            dispute.save(update_fields=['evidence_images'])
+
+        # Cập nhật trạng thái tranh chấp cho Booking
+        booking.is_disputed = True
+        booking.dispute_status = DisputeStatus.PENDING
+        booking.save(update_fields=['is_disputed', 'dispute_status'])
+
+        svc = _get_booking_service(booking)
+        svc_title = svc.title if svc else f"Đơn #{booking.id}"
+
+        # Thông báo cho Nhà cung cấp
+        if svc and svc.provider and svc.provider.user:
+            try:
+                Notification.objects.create(
+                    user=svc.provider.user,
+                    type=NotificationType.SYSTEM_ALERT,
+                    title=f"Đơn #{booking.id} có khiếu nại dịch vụ",
+                    content=f"Khách hàng {request.user.username} đã gửi báo cáo khiếu nại cho dịch vụ '{svc_title}'. Quản trị viên đang tiếp nhận xem xét.",
+                    action_url="/provider/dashboard",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now(),
+                )
+            except Exception:
+                pass
+
+        # Thông báo cho Admin
+        admin_users = User.objects.filter(role=UserRole.ADMIN)
+        for adm in admin_users:
+            try:
+                Notification.objects.create(
+                    user=adm,
+                    type=NotificationType.SYSTEM_ALERT,
+                    title=f"Khiếu nại mới đơn #{booking.id}",
+                    content=f"Khách {request.user.username} khiếu nại đơn #{booking.id} ({svc_title}): {title}",
+                    action_url="/admin/dashboard",
+                    scheduled_at=timezone.now(),
+                    sent_at=timezone.now(),
+                )
+            except Exception:
+                pass
+
+        return Response({
+            "status": "success",
+            "message": "Đã gửi khiếu nại thành công kèm dẫn chứng. Quản trị viên sẽ xem xét đối chất và xử lý hoàn tiền cho bạn trong thời gian sớm nhất.",
+            "data": BookingDisputeSerializer(dispute).data
+        }, status=status.HTTP_201_CREATED)
+
+
+class CustomerConfirmBookingCompleteView(APIView):
+    """
+    API POST /api/bookings/<id>/confirm-completed/
+    Khách hàng xác nhận hoàn thành chuyến đi.
+    BẮT BUỘC: Nhà cung cấp đã bấm hoàn thành dịch vụ trước đó.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
+
+        if booking.user_id != request.user.id:
+            return Response({
+                "status": "error",
+                "message": "Chỉ khách hàng trực tiếp đặt đơn mới có quyền xác nhận hoàn thành chuyến đi."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        if booking.status == BookingStatus.COMPLETED:
+            return Response({
+                "status": "success",
+                "message": "Chuyến đi này đã được xác nhận hoàn tất.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_200_OK)
+
+        if not booking.provider_completed:
+            return Response({
+                "status": "error",
+                "message": "Nhà cung cấp chưa bấm xác nhận hoàn thành dịch vụ này. Bạn chỉ có thể xác nhận hoàn thành chuyến đi sau khi Nhà cung cấp đã xác nhận."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.is_disputed or booking.dispute_status == DisputeStatus.PENDING:
+            return Response({
+                "status": "error",
+                "message": "Đơn đặt chỗ này đang trong quá trình khiếu nại tranh chấp. Không thể hoàn tất đơn cho đến khi Admin giải quyết."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.status = BookingStatus.COMPLETED
+        booking.customer_completed_at = timezone.now()
+        booking.customer_auto_completed = False
+        booking.save(update_fields=['status', 'customer_completed_at', 'customer_auto_completed'])
+
+        return Response({
+            "status": "success",
+            "message": "Chúc mừng bạn đã hoàn thành chuyến đi! Bạn có thể để lại đánh giá để chia sẻ trải nghiệm.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class ProviderCompleteServiceView(APIView):
+    """
+    API POST /api/provider/bookings/<id>/complete-service/
+    Nhà cung cấp bấm xác nhận hoàn thành dịch vụ.
+    BẮT BUỘC: Ngày hiện tại phải lớn hơn ngày diễn ra tour/dịch vụ (current_date > end_date).
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking.objects.select_for_update(), pk=pk)
+        svc = _get_booking_service(booking)
+        prov_user_id = svc.provider.user_id if (svc and svc.provider) else None
+
+        if prov_user_id != request.user.id and getattr(request.user, 'role', '') != 'admin':
+            return Response({
+                "status": "error",
+                "message": "Chỉ Nhà cung cấp sở hữu dịch vụ này mới có quyền xác nhận hoàn thành."
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        if booking.status not in [BookingStatus.CONFIRMED, BookingStatus.COMPLETED]:
+            return Response({
+                "status": "error",
+                "message": f"Không thể hoàn thành dịch vụ cho đơn đang ở trạng thái '{booking.get_status_display()}'."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if booking.provider_completed:
+            return Response({
+                "status": "success",
+                "message": "Dịch vụ này đã được xác nhận hoàn thành trước đó.",
+                "data": BookingDetailSerializer(booking).data
+            }, status=status.HTTP_200_OK)
+
+        # Kiểm tra điều kiện ngày: BẮT BUỘC now > ngày diễn ra tour
+        today = timezone.localdate()
+        if booking.tour_departure:
+            dep_date = booking.tour_departure.departure_date
+            td = getattr(booking.tour_departure, 'tour_detail', None)
+            dur_days = max(1, int(getattr(td, 'duration_days', 1) or 1))
+            end_date = dep_date + timezone.timedelta(days=dur_days - 1)
+            if today <= end_date:
+                return Response({
+                    "status": "error",
+                    "message": f"Chuyến đi chưa kết thúc (Lịch tour kết thúc vào ngày {end_date.strftime('%d/%m/%Y')}). Bạn chỉ có thể bấm xác nhận hoàn thành sau khi tour đã diễn ra xong."
+                }, status=status.HTTP_400_BAD_REQUEST)
+        elif booking.move_in_date:
+            if today <= booking.move_in_date:
+                return Response({
+                    "status": "error",
+                    "message": f"Chưa đến ngày nhận bàn giao nhà ({booking.move_in_date.strftime('%d/%m/%Y')}). Bạn chỉ có thể xác nhận sau ngày bàn giao."
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking.provider_completed = True
+        booking.provider_completed_at = timezone.now()
+        if booking.payout_status == PayoutStatus.PENDING:
+            booking.payout_status = PayoutStatus.ELIGIBLE
+        booking.save(update_fields=['provider_completed', 'provider_completed_at', 'payout_status'])
+
+        # Gửi thông báo cho khách hàng kèm hạn 2 ngày (48h) khiếu nại / tự động hoàn thành
+        try:
+            Notification.objects.create(
+                user=booking.user,
+                type=NotificationType.BOOKING_UPDATE,
+                title="Nhà cung cấp đã hoàn thành dịch vụ (Hạn khiếu nại 2 ngày)",
+                content=(
+                    f"Nhà cung cấp đã xác nhận hoàn thành dịch vụ cho đơn #{booking.id}. "
+                    f"Bạn có 2 ngày (48 giờ) để bấm 'Hoàn thành chuyến đi' hoặc gửi khiếu nại hoàn tiền nếu dịch vụ gặp vấn đề. "
+                    f"Sau 2 ngày không có khiếu nại, hệ thống sẽ tự động hoàn thành chuyến đi."
+                ),
+                action_url="/my-bookings",
+                scheduled_at=timezone.now(),
+                sent_at=timezone.now(),
+            )
+        except Exception:
+            pass
+
+        return Response({
+            "status": "success",
+            "message": "Đã xác nhận hoàn thành dịch vụ thành công! Khách hàng có 2 ngày để xác nhận hoàn thành chuyến đi hoặc khiếu nại; qua 2 ngày hệ thống sẽ tự động hoàn thành để Admin giải ngân.",
+            "data": BookingDetailSerializer(booking).data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminDisputeListView(APIView):
+    """
+    API GET /api/admin/disputes/
+    Quản trị viên xem danh sách các đơn khiếu nại / báo cáo dịch vụ.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({"status": "error", "message": "Yêu cầu quyền Quản trị viên."}, status=status.HTTP_403_FORBIDDEN)
+
+        status_param = request.query_params.get('status', '').strip().lower()
+        search_param = request.query_params.get('search', '').strip()
+
+        qs = BookingDispute.objects.select_related(
+            'booking', 'booking__user', 'booking__tour_departure__tour_detail__service__provider',
+            'booking__service__provider', 'user', 'admin_resolver'
+        ).prefetch_related('evidence_files')
+
+        if status_param in [DisputeStatus.PENDING, DisputeStatus.RESOLVED_REFUNDED, DisputeStatus.REJECTED]:
+            qs = qs.filter(status=status_param)
+
+        if search_param:
+            from django.db.models import Q
+            qs = qs.filter(
+                Q(booking_id__icontains=search_param) |
+                Q(title__icontains=search_param) |
+                Q(user__email__icontains=search_param) |
+                Q(user__username__icontains=search_param) |
+                Q(description__icontains=search_param)
+            )
+
+        total_pending = BookingDispute.objects.filter(status=DisputeStatus.PENDING).count()
+        total_resolved = BookingDispute.objects.filter(status=DisputeStatus.RESOLVED_REFUNDED).count()
+        total_rejected = BookingDispute.objects.filter(status=DisputeStatus.REJECTED).count()
+
+        serializer = BookingDisputeSerializer(qs[:100], many=True)
+        return Response({
+            "status": "success",
+            "counts": {
+                "total": qs.count(),
+                "pending": total_pending,
+                "resolved_refunded": total_resolved,
+                "rejected": total_rejected,
+            },
+            "results": serializer.data
+        }, status=status.HTTP_200_OK)
+
+
+class AdminDisputeResolveView(APIView):
+    """
+    API POST /api/admin/disputes/<id>/resolve/
+    Admin duyệt hoàn tiền ví cho khách khiếu nại hoặc từ chối bác bỏ khiếu nại.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        if getattr(request.user, 'role', '') != 'admin':
+            return Response({"status": "error", "message": "Yêu cầu quyền Quản trị viên."}, status=status.HTTP_403_FORBIDDEN)
+
+        dispute = get_object_or_404(BookingDispute.objects.select_for_update(), pk=pk)
+        booking = Booking.objects.select_for_update().get(pk=dispute.booking_id)
+        action = request.data.get('action', '').strip().lower()
+        note = (request.data.get('admin_resolution_note') or request.data.get('note') or '').strip()
+
+        if action not in ['approve', 'reject']:
+            return Response({
+                "status": "error",
+                "message": "Hành động không hợp lệ. Vui lòng chọn 'approve' (Duyệt hoàn tiền) hoặc 'reject' (Bác bỏ khiếu nại)."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        now = timezone.now()
+
+        if action == 'approve':
+            raw_refund = request.data.get('refund_amount')
+            if raw_refund is not None:
+                refund_amt = Decimal(str(raw_refund))
+            else:
+                refund_amt = dispute.requested_refund_amount or booking.total_amount
+
+            refund_amt = min(refund_amt, booking.total_amount)
+            if refund_amt <= 0:
+                refund_amt = booking.total_amount
+
+            # Hoàn tiền vào Ví nội bộ của khách hàng
+            customer_locked = User.objects.select_for_update().get(pk=booking.user_id)
+            customer_locked.wallet_balance += refund_amt
+            customer_locked.save(update_fields=['wallet_balance'])
+
+            WalletTransaction.objects.create(
+                user=customer_locked,
+                amount=refund_amt,
+                balance_after=customer_locked.wallet_balance,
+                tx_type=WalletTransactionType.TOUR_REFUND,
+                description=f"Hoàn tiền khiếu nại đơn #{booking.id}: {note or dispute.title}",
+                booking=booking
+            )
+
+            is_full_refund = refund_amt >= booking.total_amount
+            booking.refund_amount = refund_amt
+            booking.refunded_at = now
+            booking.refund_reason = f"Admin giải quyết khiếu nại: {dispute.get_reason_category_display()} - {note}"
+            booking.is_disputed = False
+            booking.dispute_status = DisputeStatus.RESOLVED_REFUNDED
+
+            if is_full_refund:
+                booking.status = BookingStatus.REFUNDED
+                booking.payout_status = PayoutStatus.REFUNDED
+                booking.provider_payout_amount = Decimal('0.00')
+                booking.commission_amount = Decimal('0.00')
+            else:
+                retained = booking.total_amount - refund_amt
+                comm_rate, comm_amt, prov_payout = calculate_booking_commission_split(retained)
+                booking.commission_amount = comm_amt
+                booking.provider_payout_amount = prov_payout
+
+            booking.save(update_fields=[
+                'status', 'payout_status', 'refund_amount', 'refunded_at',
+                'refund_reason', 'is_disputed', 'dispute_status',
+                'commission_amount', 'provider_payout_amount'
+            ])
+
+            dispute.status = DisputeStatus.RESOLVED_REFUNDED
+            dispute.admin_resolver = request.user
+            dispute.actual_refund_amount = refund_amt
+            dispute.admin_resolution_note = note
+            dispute.resolved_at = now
+            dispute.save(update_fields=[
+                'status', 'admin_resolver', 'actual_refund_amount',
+                'admin_resolution_note', 'resolved_at'
+            ])
+
+            # Thông báo cho Khách hàng
+            try:
+                Notification.objects.create(
+                    user=booking.user,
+                    type=NotificationType.SYSTEM_ALERT,
+                    title=f"Khiếu nại đơn #{booking.id} đã được chấp thuận",
+                    content=f"Sàn đã phê duyệt hoàn tiền {int(refund_amt):,} ₫ vào Ví Vietual của bạn cho đơn #{booking.id}. Lý do: {note}",
+                    action_url="/my-bookings",
+                    scheduled_at=now,
+                    sent_at=now,
+                )
+            except Exception:
+                pass
+
+            # Thông báo cho Đối tác
+            svc = _get_booking_service(booking)
+            if svc and svc.provider and svc.provider.user:
+                try:
+                    Notification.objects.create(
+                        user=svc.provider.user,
+                        type=NotificationType.SYSTEM_ALERT,
+                        title=f"Khiếu nại đơn #{booking.id} - Đã xử lý hoàn tiền",
+                        content=f"Admin đã xem xét khiếu nại đơn #{booking.id} và chấp thuận hoàn {int(refund_amt):,} ₫ cho khách. Căn cứ: {note}",
+                        action_url="/provider/dashboard",
+                        scheduled_at=now,
+                        sent_at=now,
+                    )
+                except Exception:
+                    pass
+
+            return Response({
+                "status": "success",
+                "message": f"Đã duyệt khiếu nại và hoàn thành công số tiền {int(refund_amt):,} ₫ vào Ví của khách hàng.",
+                "data": BookingDisputeSerializer(dispute).data
+            }, status=status.HTTP_200_OK)
+
+        else:  # reject
+            if not note:
+                return Response({
+                    "status": "error",
+                    "message": "Vui lòng nhập lý do bác bỏ khiếu nại để giải thích cho khách hàng."
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            booking.is_disputed = False
+            booking.dispute_status = DisputeStatus.REJECTED
+            booking.save(update_fields=['is_disputed', 'dispute_status'])
+
+            dispute.status = DisputeStatus.REJECTED
+            dispute.admin_resolver = request.user
+            dispute.admin_resolution_note = note
+            dispute.resolved_at = now
+            dispute.save(update_fields=[
+                'status', 'admin_resolver', 'admin_resolution_note', 'resolved_at'
+            ])
+
+            # Thông báo cho khách hàng
+            try:
+                Notification.objects.create(
+                    user=booking.user,
+                    type=NotificationType.SYSTEM_ALERT,
+                    title=f"Khiếu nại đơn #{booking.id} bị từ chối",
+                    content=f"Khiếu nại đơn #{booking.id} của bạn không được chấp thuận. Căn cứ phản hồi từ Admin: {note}",
+                    action_url="/my-bookings",
+                    scheduled_at=now,
+                    sent_at=now,
+                )
+            except Exception:
+                pass
+
+            return Response({
+                "status": "success",
+                "message": "Đã bác bỏ khiếu nại. Đơn đặt chỗ đã được mở lại luồng hoàn thành / giải ngân bình thường.",
+                "data": BookingDisputeSerializer(dispute).data
+            }, status=status.HTTP_200_OK)
 
