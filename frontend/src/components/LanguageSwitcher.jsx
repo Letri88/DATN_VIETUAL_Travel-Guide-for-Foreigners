@@ -32,12 +32,13 @@ export default function LanguageSwitcher() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="btn btn-outline"
-        style={{ padding: '0.45rem 0.85rem', gap: '0.4rem', fontSize: '0.88rem' }}
-        title="Chọn ngôn ngữ"
+        style={{ padding: '0.38rem 0.72rem', minHeight: '38px', gap: '0.35rem', fontSize: '0.84rem' }}
+        title={`Ngôn ngữ: ${currentLang.name}`}
+        aria-label={`Chọn ngôn ngữ (${currentLang.name})`}
       >
-        <span style={{ fontSize: '1.1rem' }}>{currentLang.flag}</span>
-        <span style={{ fontWeight: 600 }}>{currentLang.name}</span>
-        <ChevronDown size={14} style={{ opacity: 0.7 }} />
+        <span style={{ fontSize: '1.05rem', lineHeight: 1 }}>{currentLang.flag}</span>
+        <span style={{ fontWeight: 700, textTransform: 'uppercase' }}>{currentLang.code}</span>
+        <ChevronDown size={13} style={{ opacity: 0.7 }} />
       </button>
 
       {isOpen && (
