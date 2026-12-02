@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Receipt, ShieldCheck, CheckCircle2, Clock, XCircle, 
   Search, RefreshCw, Filter, DollarSign, Wallet, Building2, 
@@ -24,6 +25,18 @@ import {
 import BookingBillModal from './BookingBillModal';
 import { useDialog } from '../context/DialogContext';
 import notify from '../utils/notify';
+import { getMediaUrl } from '../api/publicServices';
+
+const getDisputeEvidenceUrls = (dispute) => {
+  if (!dispute) return [];
+  const fromFiles = (dispute.evidence_files || [])
+    .map((img) => getMediaUrl(img?.file_url || img?.file || ''))
+    .filter(Boolean);
+  if (fromFiles.length > 0) return fromFiles;
+  return (dispute.evidence_images || [])
+    .map((url) => getMediaUrl(url || ''))
+    .filter(Boolean);
+};
 
 export default function AdminBookingEscrowManagement() {
   const dialog = useDialog();
@@ -919,7 +932,12 @@ export default function AdminBookingEscrowManagement() {
                                   title: booking.latest_dispute?.title,
                                   description: booking.latest_dispute?.description,
                                   evidence_images: booking.latest_dispute?.evidence_images || [],
+                                  evidence_files: booking.latest_dispute?.evidence_files || [],
                                   requested_refund_amount: booking.latest_dispute?.requested_refund_amount || booking.total_amount,
+                                  status: booking.latest_dispute?.status || 'pending',
+                                  actual_refund_amount: booking.latest_dispute?.actual_refund_amount,
+                                  admin_resolution_note: booking.latest_dispute?.admin_resolution_note,
+                                  resolved_at: booking.latest_dispute?.resolved_at,
                                 });
                                 setResolveAction('approve');
                                 setResolveRefundAmount(String(Math.round(booking.latest_dispute?.requested_refund_amount || booking.total_amount)));
@@ -1389,15 +1407,15 @@ export default function AdminBookingEscrowManagement() {
                             <td style={{ padding: '12px 16px' }}>
                               <div style={{ fontWeight: 700, color: '#0f172a' }}>Đơn #{d.booking}</div>
                               <div style={{ color: '#64748b', fontSize: '0.78rem', maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {d.tour_title}
+                                {d.service_title || d.tour_title}
                               </div>
                               <div style={{ color: '#059669', fontSize: '0.78rem', fontWeight: 600 }}>
                                 {formatVND(d.booking_total_amount)}
                               </div>
                             </td>
                             <td style={{ padding: '12px 16px' }}>
-                              <div style={{ fontWeight: 600, color: '#1e293b' }}>{d.customer_name}</div>
-                              <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{d.customer_email}</div>
+                              <div style={{ fontWeight: 600, color: '#1e293b' }}>{d.user_name || d.customer_name}</div>
+                              <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{d.user_email || d.customer_email}</div>
                             </td>
                             <td style={{ padding: '12px 16px' }}>
                               <div style={{ fontWeight: 600, color: '#1e293b' }}>{d.provider_name}</div>
@@ -1425,27 +1443,30 @@ export default function AdminBookingEscrowManagement() {
                               }}>
                                 {d.description}
                               </div>
-                              {d.evidence_files && d.evidence_files.length > 0 && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                                  {d.evidence_files.map(img => (
-                                    <img
-                                      key={img.id}
-                                      src={img.file_url}
-                                      alt="dẫn chứng"
-                                      onClick={() => setSelectedPreviewImage(img.file_url)}
-                                      style={{
-                                        width: 34,
-                                        height: 34,
-                                        borderRadius: '6px',
-                                        objectFit: 'cover',
-                                        border: '1px solid #cbd5e1',
-                                        cursor: 'pointer'
-                                      }}
-                                    />
-                                  ))}
-                                  <span style={{ fontSize: '0.7rem', color: '#64748b' }}>({d.evidence_files.length} ảnh)</span>
-                                </div>
-                              )}
+                              {(() => {
+                                const evidenceUrls = getDisputeEvidenceUrls(d);
+                                return evidenceUrls.length > 0 && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+                                    {evidenceUrls.map((url, idx) => (
+                                      <img
+                                        key={`${d.id}-ev-${idx}`}
+                                        src={url}
+                                        alt="dẫn chứng"
+                                        onClick={() => setSelectedPreviewImage(url)}
+                                        style={{
+                                          width: 34,
+                                          height: 34,
+                                          borderRadius: '6px',
+                                          objectFit: 'cover',
+                                          border: '1px solid #cbd5e1',
+                                          cursor: 'pointer'
+                                        }}
+                                      />
+                                    ))}
+                                    <span style={{ fontSize: '0.7rem', color: '#64748b' }}>({evidenceUrls.length} ảnh)</span>
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td style={{ padding: '12px 16px' }}>
                               <span style={{ fontWeight: 700, color: '#dc2626' }}>
@@ -1481,7 +1502,7 @@ export default function AdminBookingEscrowManagement() {
                                     alignItems: 'center',
                                     gap: '4px'
                                   }}>
-                                    <CheckCircle2 size={12} /> Đã hoàn {formatVND(d.refunded_amount)}
+                                    <CheckCircle2 size={12} /> Đã hoàn {formatVND(d.actual_refund_amount ?? d.refunded_amount ?? 0)}
                                   </span>
                                 </div>
                               )}
@@ -1825,7 +1846,7 @@ export default function AdminBookingEscrowManagement() {
       )}
 
       {/* MODAL PHÂN XỬ TRANH CHẤP / KHIẾU NẠI DỊCH VỤ */}
-      {activeResolvingDispute && (
+      {activeResolvingDispute && createPortal(
         <div style={{
           position: 'fixed',
           top: 0, left: 0, right: 0, bottom: 0,
@@ -1857,7 +1878,7 @@ export default function AdminBookingEscrowManagement() {
                     Phân xử Khiếu nại Dịch vụ #{activeResolvingDispute.id}
                   </h3>
                   <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                    Đơn đặt chỗ #{activeResolvingDispute.booking} • {activeResolvingDispute.tour_title}
+                    Đơn đặt chỗ #{activeResolvingDispute.booking} • {activeResolvingDispute.service_title || activeResolvingDispute.tour_title}
                   </p>
                 </div>
               </div>
@@ -1885,8 +1906,8 @@ export default function AdminBookingEscrowManagement() {
               }}>
                 <div>
                   <span style={{ color: '#64748b' }}>Khách hàng khiếu nại:</span>
-                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{activeResolvingDispute.customer_name}</div>
-                  <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{activeResolvingDispute.customer_email}</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{activeResolvingDispute.user_name || activeResolvingDispute.customer_name}</div>
+                  <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{activeResolvingDispute.user_email || activeResolvingDispute.customer_email}</div>
                 </div>
                 <div>
                   <span style={{ color: '#64748b' }}>Nhà cung cấp tour:</span>
@@ -1925,32 +1946,35 @@ export default function AdminBookingEscrowManagement() {
               </div>
 
               {/* Hình ảnh dẫn chứng */}
-              {activeResolvingDispute.evidence_files && activeResolvingDispute.evidence_files.length > 0 && (
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                    Hình ảnh dẫn chứng thực tế ({activeResolvingDispute.evidence_files.length} ảnh):
-                  </label>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {activeResolvingDispute.evidence_files.map(img => (
-                      <div
-                        key={img.id}
-                        onClick={() => setSelectedPreviewImage(img.file_url)}
-                        style={{
-                          width: 80, height: 80, borderRadius: '8px',
-                          overflow: 'hidden', border: '1px solid #cbd5e1',
-                          cursor: 'pointer', position: 'relative'
-                        }}
-                      >
-                        <img
-                          src={img.file_url}
-                          alt="Dẫn chứng"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      </div>
-                    ))}
+              {(() => {
+                const modalEvidenceUrls = getDisputeEvidenceUrls(activeResolvingDispute);
+                return modalEvidenceUrls.length > 0 && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                      Hình ảnh dẫn chứng thực tế ({modalEvidenceUrls.length} ảnh):
+                    </label>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      {modalEvidenceUrls.map((url, idx) => (
+                        <div
+                          key={`modal-ev-${idx}`}
+                          onClick={() => setSelectedPreviewImage(url)}
+                          style={{
+                            width: 80, height: 80, borderRadius: '8px',
+                            overflow: 'hidden', border: '1px solid #cbd5e1',
+                            cursor: 'pointer', position: 'relative'
+                          }}
+                        >
+                          <img
+                            src={url}
+                            alt="Dẫn chứng"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Form phân xử nếu đang Pending */}
               {activeResolvingDispute.status === 'pending' ? (
@@ -2094,7 +2118,7 @@ export default function AdminBookingEscrowManagement() {
                 }}>
                   <div style={{ fontWeight: 700, color: activeResolvingDispute.status === 'resolved_refunded' ? '#15803d' : '#475569', marginBottom: '6px' }}>
                     {activeResolvingDispute.status === 'resolved_refunded'
-                      ? `✓ Đã giải quyết: Hoàn trả ${formatVND(activeResolvingDispute.refunded_amount)} cho khách`
+                      ? `✓ Đã giải quyết: Hoàn trả ${formatVND(activeResolvingDispute.actual_refund_amount ?? activeResolvingDispute.refunded_amount ?? 0)} cho khách`
                       : '✗ Đã bác bỏ khiếu nại'}
                   </div>
                   {activeResolvingDispute.admin_resolution_note && (
@@ -2118,11 +2142,12 @@ export default function AdminBookingEscrowManagement() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL PHÓNG TO HÌNH ẢNH DẪN CHỨNG */}
-      {selectedPreviewImage && (
+      {selectedPreviewImage && createPortal(
         <div
           onClick={() => setSelectedPreviewImage(null)}
           style={{
@@ -2152,7 +2177,8 @@ export default function AdminBookingEscrowManagement() {
               <X size={18} />
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Bill Modal Preview */}

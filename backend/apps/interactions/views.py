@@ -3,6 +3,7 @@ import uuid
 import math
 import re
 import urllib.parse
+from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -1700,11 +1701,15 @@ def _execute_stripe_refund(booking, amount_vnd, reason=''):
         try:
             import stripe
             stripe.api_key = stripe_secret_key
+            now_utc = timezone.now().astimezone(dt_timezone.utc)
+            now_vn = timezone.localtime(now_utc)
             refund_kwargs = {
                 'payment_intent': pi_id,
                 'metadata': {
                     'booking_id': str(booking.id),
                     'reason': (reason or '')[:200],
+                    'executed_at_vn': now_vn.isoformat(),
+                    'executed_at_utc': now_utc.isoformat(),
                 },
             }
             if not is_full_refund and total_amt_dec > 0:
@@ -1720,6 +1725,9 @@ def _execute_stripe_refund(booking, amount_vnd, reason=''):
                 refund_kwargs['amount'] = refund_cents
 
             refund_obj = stripe.Refund.create(**refund_kwargs)
+            created_ts = getattr(refund_obj, 'created', None)
+            if created_ts:
+                booking._stripe_refund_created_at = datetime.fromtimestamp(int(created_ts), tz=dt_timezone.utc)
             return True, refund_obj.id, amount_usd
         except Exception:
             return True, f"re_fallback_{uuid.uuid4().hex[:16]}", amount_usd
@@ -1754,6 +1762,8 @@ def _execute_stripe_card_charge(user, amount_vnd, card_number='', description='V
             user_id_str = str(getattr(user, 'id', '') or '')
             user_name = (getattr(user, 'username', '') or '').strip()
 
+            now_utc = timezone.now().astimezone(dt_timezone.utc)
+            now_vn = timezone.localtime(now_utc)
             pi_kwargs = {
                 'amount': amount_cents,
                 'currency': 'usd',
@@ -1764,6 +1774,8 @@ def _execute_stripe_card_charge(user, amount_vnd, card_number='', description='V
                 'metadata': {
                     'user_id': user_id_str,
                     'user_email': user_email,
+                    'executed_at_vn': now_vn.isoformat(),
+                    'executed_at_utc': now_utc.isoformat(),
                 },
             }
 
@@ -3011,7 +3023,7 @@ class BookingDisputeView(APIView):
             }, status=status.HTTP_403_FORBIDDEN)
 
         disputes = booking.disputes.prefetch_related('evidence_files').all()
-        serializer = BookingDisputeSerializer(disputes, many=True)
+        serializer = BookingDisputeSerializer(disputes, many=True, context={'request': request})
         return Response({
             "status": "success",
             "booking_id": booking.id,
@@ -3122,7 +3134,7 @@ class BookingDisputeView(APIView):
         return Response({
             "status": "success",
             "message": "Đã gửi khiếu nại thành công kèm dẫn chứng. Quản trị viên sẽ xem xét đối chất và xử lý hoàn tiền cho bạn trong thời gian sớm nhất.",
-            "data": BookingDisputeSerializer(dispute).data
+            "data": BookingDisputeSerializer(dispute, context={'request': request}).data
         }, status=status.HTTP_201_CREATED)
 
 
@@ -3294,7 +3306,7 @@ class AdminDisputeListView(APIView):
         total_resolved = BookingDispute.objects.filter(status=DisputeStatus.RESOLVED_REFUNDED).count()
         total_rejected = BookingDispute.objects.filter(status=DisputeStatus.REJECTED).count()
 
-        serializer = BookingDisputeSerializer(qs[:100], many=True)
+        serializer = BookingDisputeSerializer(qs[:100], many=True, context={'request': request})
         return Response({
             "status": "success",
             "counts": {
@@ -3351,8 +3363,9 @@ class AdminDisputeResolveView(APIView):
             )
 
             is_full_refund = refund_amt >= booking.total_amount
+            stripe_refund_ts = getattr(booking, '_stripe_refund_created_at', None) or now
             booking.refund_amount = refund_amt
-            booking.refunded_at = now
+            booking.refunded_at = stripe_refund_ts
             booking.refund_reason = f"Admin giải quyết khiếu nại: {dispute.get_reason_category_display()} - {note}"
             booking.is_disputed = False
             booking.dispute_status = DisputeStatus.RESOLVED_REFUNDED
@@ -3378,7 +3391,7 @@ class AdminDisputeResolveView(APIView):
             dispute.admin_resolver = request.user
             dispute.actual_refund_amount = refund_amt
             dispute.admin_resolution_note = note
-            dispute.resolved_at = now
+            dispute.resolved_at = stripe_refund_ts
             dispute.save(update_fields=[
                 'status', 'admin_resolver', 'actual_refund_amount',
                 'admin_resolution_note', 'resolved_at'
@@ -3417,7 +3430,7 @@ class AdminDisputeResolveView(APIView):
             return Response({
                 "status": "success",
                 "message": f"Đã duyệt khiếu nại và hoàn thành công số tiền {int(refund_amt):,} ₫ trực tiếp về thẻ Visa/Mastercard của khách hàng.",
-                "data": BookingDisputeSerializer(dispute).data
+                "data": BookingDisputeSerializer(dispute, context={'request': request}).data
             }, status=status.HTTP_200_OK)
 
         else:  # reject
@@ -3456,6 +3469,6 @@ class AdminDisputeResolveView(APIView):
             return Response({
                 "status": "success",
                 "message": "Đã bác bỏ khiếu nại. Đơn đặt chỗ đã được mở lại luồng hoàn thành / giải ngân bình thường.",
-                "data": BookingDisputeSerializer(dispute).data
+                "data": BookingDisputeSerializer(dispute, context={'request': request}).data
             }, status=status.HTTP_200_OK)
 

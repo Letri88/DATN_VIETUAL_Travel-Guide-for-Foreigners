@@ -903,6 +903,9 @@ class BookingDetailSerializer(serializers.ModelSerializer):
         d = obj.disputes.order_by('-created_at').first()
         if not d:
             return None
+        evidence_files = DisputeEvidenceFileSerializer(
+            d.evidence_files.all(), many=True, context=self.context
+        ).data
         return {
             'id': d.id,
             'reason_category': d.reason_category,
@@ -910,6 +913,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'title': d.title,
             'description': d.description,
             'evidence_images': d.evidence_images,
+            'evidence_files': evidence_files,
             'requested_refund_amount': float(d.requested_refund_amount),
             'status': d.status,
             'status_display': d.get_status_display(),
@@ -1341,9 +1345,20 @@ class WithdrawalCreateSerializer(serializers.Serializer):
 
 
 class DisputeEvidenceFileSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+
     class Meta:
         model = DisputeEvidenceFile
-        fields = ['id', 'file', 'uploaded_at']
+        fields = ['id', 'file', 'file_url', 'uploaded_at']
+
+    def get_file_url(self, obj):
+        if not obj.file:
+            return ''
+        url = obj.file.url
+        request = self.context.get('request') if hasattr(self, 'context') else None
+        if request and url.startswith('/'):
+            return request.build_absolute_uri(url)
+        return url
 
 
 class BookingDisputeSerializer(serializers.ModelSerializer):
