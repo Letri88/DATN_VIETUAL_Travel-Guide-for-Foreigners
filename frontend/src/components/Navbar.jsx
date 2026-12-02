@@ -1,144 +1,493 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, Bot, Moon, Sun, User as UserIcon, LogIn, LogOut, Receipt } from 'lucide-react';
+import {
+  Moon,
+  Sun,
+  User as UserIcon,
+  LogIn,
+  LogOut,
+  Receipt,
+  Menu,
+  X,
+  Clock,
+  PhoneCall,
+  ChevronDown,
+  ArrowRight,
+  LayoutDashboard,
+  Layers,
+  Home,
+  Car,
+  Smartphone,
+  Briefcase,
+} from 'lucide-react';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import WalletWidget from './WalletWidget';
 import NotificationBell from './NotificationBell';
 import notify from '../utils/notify';
+import { TOUR_EXPERIENCES, QUICK_SERVICE_LINKS } from '../constants/tourExperiences';
 
-export default function Navbar({ onOpenEmergency }) {
-  const { t } = useTranslation();
+const SERVICE_ICON_MAP = {
+  layers: Layers,
+  home: Home,
+  car: Car,
+  smartphone: Smartphone,
+  briefcase: Briefcase,
+};
+
+export default function Navbar() {
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileToursOpen, setMobileToursOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState(null); // 'tours' | 'services' | null
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
+  const navRef = useRef(null);
+  const userMenuRef = useRef(null);
+  const closeMenuTimerRef = useRef(null);
+
+  const openDropdown = (menuName) => {
+    if (closeMenuTimerRef.current) {
+      clearTimeout(closeMenuTimerRef.current);
+      closeMenuTimerRef.current = null;
+    }
+    setActiveMenu(menuName);
+  };
+
+  const scheduleCloseDropdown = () => {
+    if (closeMenuTimerRef.current) {
+      clearTimeout(closeMenuTimerRef.current);
+    }
+    closeMenuTimerRef.current = setTimeout(() => {
+      setActiveMenu(null);
+      closeMenuTimerRef.current = null;
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeMenuTimerRef.current) clearTimeout(closeMenuTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timerId = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timerId);
+  }, []);
+
+  useEffect(() => {
+    setActiveMenu(null);
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) {
+        setActiveMenu(null);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const clockLocaleMap = {
+    vi: 'vi-VN',
+    en: 'en-US',
+    ru: 'ru-RU',
+    ko: 'ko-KR',
+    ja: 'ja-JP',
+    zh: 'zh-CN',
+  };
+  const activeLocale = clockLocaleMap[(i18n.language || 'vi').split('-')[0]] || 'en-US';
+
+  const formattedClock = `${currentTime.toLocaleTimeString(activeLocale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })} — ${currentTime.toLocaleDateString(activeLocale)}`;
+
   const handleLogout = () => {
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
     logout();
     notify.logout();
     navigate('/');
   };
 
+  const isToursActive =
+    location.pathname.startsWith('/services') && location.search.includes('type=tour');
+  const isServicesActive =
+    location.pathname.startsWith('/services') && !location.search.includes('type=tour');
+
   return (
-    <nav className="navbar">
-      <div className="container nav-container">
-        <Link to="/" className="nav-logo" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <img
-            src="/logo.png"
-            alt="Vietual Logo"
-            style={{ height: '42px', width: 'auto', objectFit: 'contain', borderRadius: '6px' }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
-            <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary)', letterSpacing: '-0.5px' }}>
-              Vietual
-            </span>
-            <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.5px' }}>
-              COME VIET. GET VIET.
-            </span>
-          </div>
-        </Link>
-
-        <ul className="nav-links">
-          <li>
-            <Link to="/" className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}>
-              {t('nav.home')}
-            </Link>
-          </li>
-          <li>
-            <Link to="/categories" className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}>
-              {t('nav.handbook')}
-            </Link>
-          </li>
-          <li>
-            <Link to="/services" className={`nav-link ${location.pathname.startsWith('/services') ? 'active' : ''}`}>
-              {t('nav.services', 'Dịch vụ')}
-            </Link>
-          </li>
-          <li>
-            <Link to="/chat" className={`nav-link ${location.pathname === '/chat' ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Bot size={16} />
-              <span>{t('nav.chat', 'Trợ lý AI')}</span>
-            </Link>
-          </li>
-          {isAuthenticated && (
-            <li>
-              <Link to="/my-bookings" className={`nav-link ${location.pathname === '/my-bookings' ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                <Receipt size={16} />
-                <span>{t('nav.my_bookings', 'Đơn của tôi')}</span>
-              </Link>
-            </li>
-          )}
-          <li>
-            <Link to="/emergency" className={`nav-link ${location.pathname === '/emergency' ? 'active' : ''}`}>
-              {t('nav.emergency')}
-            </Link>
-          </li>
-        </ul>
-
-        <div className="nav-actions">
-          <button
-            onClick={onOpenEmergency}
-            className="btn btn-emergency pulse-emergency"
-            style={{ padding: '0.45rem 0.9rem', fontSize: '0.85rem' }}
-          >
-            <ShieldAlert size={16} />
-            <span>SOS 115/113</span>
-          </button>
-
-          <LanguageSwitcher />
-
-          <button
-            onClick={toggleTheme}
-            className="btn-icon"
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          >
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-
-          {isAuthenticated ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              {user?.role === 'provider' && <WalletWidget user={user} />}
-
-              {/* Chuông thông báo & Lịch nhắc nhở tự động (Chức năng #14) */}
-              <NotificationBell />
-
-              <Link
-                to={user?.role === 'provider' ? '/provider/dashboard' : '/profile'}
-                className="btn btn-outline"
-                style={{
-                  padding: '0.45rem 0.9rem',
-                  gap: '0.45rem',
-                  borderColor: 'var(--primary)',
-                  background: 'var(--primary-light)',
-                  color: 'var(--primary)',
-                  fontWeight: 700,
-                  fontSize: '0.9rem',
-                }}
-                title={user?.role === 'provider' ? 'Quản lý doanh nghiệp' : t('nav.profile')}
-              >
-                <UserIcon size={16} />
-                <span>{t('nav.greeting')}, {user?.username || user?.email?.split('@')[0]}!</span>
-              </Link>
-              <button
-                onClick={handleLogout}
-                className="btn-icon"
-                title={t('nav.logout')}
-                style={{ color: 'var(--accent-red)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
-              >
-                <LogOut size={16} />
-              </button>
+    <>
+      {/* Tier 1: Compact Utility Strip (Real-time Clock & Contact Us) */}
+      <div className="wt-topbar">
+        <div className="container wt-topbar-inner">
+          <div className="wt-topbar-left">
+            <div className="wt-info-item wt-hours-item" title={t('nav.system_time_title')}>
+              <Clock size={15} className="wt-info-icon" />
+              <span className="wt-clock-time">{formattedClock}</span>
             </div>
-          ) : (
-            <Link to="/login" className="btn btn-primary" style={{ padding: '0.45rem 1rem', fontSize: '0.9rem' }}>
-              <LogIn size={16} />
-              <span>{t('nav.login')}</span>
-            </Link>
-          )}
+          </div>
+
+          <div className="wt-topbar-meta">
+            <a
+              href="tel:0358967246"
+              className="wt-info-item wt-contact-item"
+              title="Liên hệ trực tiếp: 0358967246"
+            >
+              <PhoneCall size={15} className="wt-info-icon" />
+              <span>Contact us: 0358967246</span>
+            </a>
+
+            {isAuthenticated && user?.role === 'provider' && (
+              <>
+                <div className="wt-divider" />
+                <WalletWidget user={user} />
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </nav>
+
+      {/* Tier 2: Streamlined Sticky Main Navigation Bar */}
+      <nav className="wt-navband" ref={navRef}>
+        <div className="container nav-container">
+          <Link to="/" className="wt-brand" aria-label="Vietual Trang chủ">
+            <img
+              src="/logo.png"
+              alt="Vietual Logo"
+              style={{ height: '34px', width: 'auto', objectFit: 'contain', borderRadius: '6px' }}
+            />
+            <span className="wt-brand-name">Vietual</span>
+          </Link>
+
+          <ul className="nav-links">
+            <li>
+              <Link to="/" className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}>
+                {t('nav.home')}
+              </Link>
+            </li>
+
+            {/* Mega-Menu: Khám phá Tour theo danh mục trải nghiệm */}
+            <li
+              className="nav-dropdown-item"
+              onMouseEnter={() => openDropdown('tours')}
+              onMouseLeave={scheduleCloseDropdown}
+            >
+              <button
+                type="button"
+                className={`nav-link ${isToursActive ? 'active' : ''}`}
+                aria-expanded={activeMenu === 'tours'}
+                onClick={() => setActiveMenu((prev) => (prev === 'tours' ? null : 'tours'))}
+              >
+                <span>{t('nav.explore_tours', 'Khám phá Tour')}</span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: activeMenu === 'tours' ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                />
+              </button>
+
+              {activeMenu === 'tours' && (
+                <div className="wt-megamenu" role="menu">
+                  <div className="wt-megamenu-header">
+                    <div>
+                      <div className="wt-megamenu-kicker">{t('nav.explore_tours_sub')}</div>
+                      <div className="wt-megamenu-title">{t('nav.explore_tours_title')}</div>
+                    </div>
+                    <Link
+                      to="/services?type=tour"
+                      className="wt-megamenu-all"
+                      onClick={() => setActiveMenu(null)}
+                    >
+                      <span>{t('nav.view_all_tours')}</span>
+                      <ArrowRight size={14} />
+                    </Link>
+                  </div>
+
+                  <div className="wt-megamenu-grid">
+                    {TOUR_EXPERIENCES.map((item) => (
+                      <Link
+                        key={item.key}
+                        to={item.to}
+                        className="wt-megamenu-card"
+                        onClick={() => setActiveMenu(null)}
+                      >
+                        <img
+                          src={item.image}
+                          alt={t(item.shortKey)}
+                          className="wt-megamenu-thumb"
+                          loading="lazy"
+                        />
+                        <div className="wt-megamenu-info">
+                          <span className="wt-megamenu-badge">{t(item.badgeKey)}</span>
+                          <div className="wt-megamenu-label">{t(item.shortKey)}</div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </li>
+
+            {/* Dropdown: Dịch vụ khác */}
+            <li
+              className="nav-dropdown-item"
+              onMouseEnter={() => openDropdown('services')}
+              onMouseLeave={scheduleCloseDropdown}
+            >
+              <button
+                type="button"
+                className={`nav-link ${isServicesActive ? 'active' : ''}`}
+                aria-expanded={activeMenu === 'services'}
+                onClick={() => setActiveMenu((prev) => (prev === 'services' ? null : 'services'))}
+              >
+                <span>{t('nav.services', 'Dịch vụ')}</span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: activeMenu === 'services' ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                />
+              </button>
+
+              {activeMenu === 'services' && (
+                <div className="wt-service-dropdown" role="menu">
+                  {QUICK_SERVICE_LINKS.map((svc) => {
+                    const ServiceIcon = SERVICE_ICON_MAP[svc.iconKey] || Layers;
+                    return (
+                      <Link
+                        key={svc.to}
+                        to={svc.to}
+                        className="wt-service-drop-item"
+                        onClick={() => setActiveMenu(null)}
+                      >
+                        <span className="wt-service-drop-icon">
+                          <ServiceIcon size={18} />
+                        </span>
+                        <div className="wt-service-drop-text">
+                          <div className="wt-service-drop-title">{t(svc.labelKey)}</div>
+                          <div className="wt-service-drop-desc">{t(svc.descKey)}</div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </li>
+
+            <li>
+              <Link
+                to="/categories"
+                className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}
+              >
+                {t('nav.handbook')}
+              </Link>
+            </li>
+          </ul>
+
+          <div className="nav-actions">
+            <LanguageSwitcher />
+
+            <button
+              onClick={toggleTheme}
+              className="btn-icon"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+
+            {isAuthenticated ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <NotificationBell dark={theme === 'dark'} />
+
+                {/* User Account Dropdown (Gộp Hồ sơ, Đơn của tôi & Đăng xuất) */}
+                <div style={{ position: 'relative' }} ref={userMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                    className="btn btn-outline wt-user-trigger"
+                    aria-expanded={userMenuOpen}
+                    title={user?.username || user?.email}
+                  >
+                    <span className="wt-user-avatar">
+                      {(user?.username || user?.email || 'U').charAt(0).toUpperCase()}
+                    </span>
+                    <span className="nav-user-label">
+                      {user?.username || user?.email?.split('@')[0]}
+                    </span>
+                    <ChevronDown size={13} style={{ opacity: 0.7 }} />
+                  </button>
+
+                  {userMenuOpen && (
+                    <div className="wt-user-dropdown" role="menu">
+                      <div className="wt-user-dropdown-head">
+                        <div className="wt-user-dropdown-name">
+                          {user?.username || user?.email?.split('@')[0]}
+                        </div>
+                        <div className="wt-user-dropdown-role">
+                          {user?.role === 'provider' ? t('nav.role_provider') : t('nav.role_customer')}
+                        </div>
+                      </div>
+
+                      <Link
+                        to={user?.role === 'provider' ? '/provider/dashboard' : '/profile'}
+                        className="wt-user-dropdown-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        {user?.role === 'provider' ? (
+                          <LayoutDashboard size={15} />
+                        ) : (
+                          <UserIcon size={15} />
+                        )}
+                        <span>
+                          {user?.role === 'provider'
+                            ? t('nav.provider_dashboard')
+                            : t('nav.profile')}
+                        </span>
+                      </Link>
+
+                      <Link
+                        to="/my-bookings"
+                        className="wt-user-dropdown-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <Receipt size={15} />
+                        <span>{t('nav.my_bookings', 'Đơn của tôi')}</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="wt-user-dropdown-item danger"
+                      >
+                        <LogOut size={15} />
+                        <span>{t('nav.logout', 'Đăng xuất')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                className="btn btn-primary"
+                style={{ padding: '0.38rem 0.95rem', minHeight: '38px', fontSize: '0.86rem' }}
+              >
+                <LogIn size={15} />
+                <span>{t('nav.login')}</span>
+              </Link>
+            )}
+
+            <button
+              type="button"
+              className="nav-mobile-toggle"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+
+        <div className={`nav-mobile-menu ${mobileMenuOpen ? 'open' : ''}`}>
+          <ul className="nav-mobile-links">
+            <li>
+              <Link
+                to="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`nav-link ${location.pathname === '/' ? 'active' : ''}`}
+              >
+                {t('nav.home')}
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={() => setMobileToursOpen((prev) => !prev)}
+                className={`nav-link ${isToursActive ? 'active' : ''}`}
+                style={{ width: '100%', justifyContent: 'space-between' }}
+              >
+                <span>{t('nav.explore_tours', 'Khám phá Tour')}</span>
+                <ChevronDown
+                  size={15}
+                  style={{
+                    transform: mobileToursOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                />
+              </button>
+              {mobileToursOpen && (
+                <div className="wt-mobile-sublist">
+                  {TOUR_EXPERIENCES.map((item) => (
+                    <Link
+                      key={item.key}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="wt-mobile-sublink"
+                    >
+                      <span>{t(item.shortKey)}</span>
+                      <ArrowRight size={13} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </li>
+            <li>
+              <Link
+                to="/services"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`nav-link ${isServicesActive ? 'active' : ''}`}
+              >
+                {t('nav.services', 'Dịch vụ')}
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/categories"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}
+              >
+                {t('nav.handbook')}
+              </Link>
+            </li>
+            {isAuthenticated && (
+              <li>
+                <Link
+                  to="/my-bookings"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`nav-link ${location.pathname === '/my-bookings' ? 'active' : ''}`}
+                >
+                  <Receipt size={16} />
+                  <span>{t('nav.my_bookings', 'Đơn của tôi')}</span>
+                </Link>
+              </li>
+            )}
+          </ul>
+        </div>
+      </nav>
+    </>
   );
 }

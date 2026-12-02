@@ -8,15 +8,16 @@ import {
   CheckCircle2, Tag
 } from 'lucide-react';
 import { getPublicServices, getPublicServicesMeta, getMediaUrl } from '../api/publicServices';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 // Cau hinh danh muc & bieu tuong
 const CATEGORY_CONFIG = {
-  all: { name: 'Tất cả dịch vụ', icon: Layers, color: '#0284c7', bg: '#e0f2fe' },
-  tour: { name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
-  house: { name: 'Căn hộ & Nhà ở', icon: Home, color: '#7c3aed', bg: '#f3e8ff' },
-  vehicle: { name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
-  sim: { name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
-  job: { name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
+  all: { nameKey: 'nav.services_all', name: 'Tất cả dịch vụ', icon: Layers, color: '#01b3a7', bg: '#e6f7f6' },
+  tour: { nameKey: 'hero.chip_tour', name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
+  house: { nameKey: 'nav.services_house', name: 'Căn hộ & Nhà ở', icon: Home, color: '#01b3a7', bg: '#e6f7f6' },
+  vehicle: { nameKey: 'nav.services_vehicle', name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
+  sim: { nameKey: 'nav.services_sim', name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
+  job: { nameKey: 'nav.services_job', name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
 };
 
 const CATEGORY_FALLBACKS = {
@@ -29,15 +30,15 @@ const CATEGORY_FALLBACKS = {
 };
 
 // Dinh dang tien te VND
-const formatPrice = (price, serviceType) => {
-  if (price === undefined || price === null) return 'Liên hệ';
+const formatPrice = (price, serviceType, t) => {
+  if (price === undefined || price === null) return t ? t('common.contact_price') : 'Liên hệ';
   const num = Number(price);
-  if (isNaN(num)) return 'Liên hệ';
+  if (isNaN(num)) return t ? t('common.contact_price') : 'Liên hệ';
   const formatted = num.toLocaleString('vi-VN') + ' đ';
-  
-  if (serviceType === 'tour') return `${formatted} / khách`;
-  if (serviceType === 'house') return `${formatted} / tháng`;
-  if (serviceType === 'vehicle') return `${formatted} / ngày`;
+
+  if (serviceType === 'tour') return `${formatted} ${t ? t('common.per_guest') : '/ khách'}`;
+  if (serviceType === 'house') return `${formatted} ${t ? t('common.per_month') : '/ tháng'}`;
+  if (serviceType === 'vehicle') return `${formatted} ${t ? t('common.per_day') : '/ ngày'}`;
   return formatted;
 };
 
@@ -102,6 +103,19 @@ export default function ServicesPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+
+  const { tr } = useAutoTranslate(
+    [
+      ...services.map((s) => s.title),
+      ...services.map((s) => s.tour_category),
+      ...services.map((s) => s.extra_attributes?.vehicle_transmission?.split('(')[0]?.trim()),
+      ...services.map((s) => s.extra_attributes?.vehicle_seats?.split('(')[0]?.trim()),
+      ...services.map((s) => s.extra_attributes?.vehicle_fuel?.split('(')[0]?.trim()),
+      ...services.map((s) => s.extra_attributes?.language_required?.split('/')[0]?.trim()),
+      ...services.map((s) => s.extra_attributes?.job_position),
+    ],
+    services.flatMap((s) => [s.region_name, s.provider_business_name])
+  );
 
   // 1. Tai metadata khi mount
   useEffect(() => {
@@ -348,12 +362,13 @@ export default function ServicesPage() {
   };
 
   return (
-    <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', paddingBottom: '80px' }}>
-      {/* HERO SECTION / BANNER HEADER */}
+    <div className="wt-services-page" style={{ backgroundColor: 'var(--bg-main)', minHeight: '100vh', paddingBottom: '80px' }}>
+      {/* HERO SECTION / BANNER HEADER - AIRY WHITE & SOFT SKY BLUE */}
       <section style={{
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0369a1 100%)',
-        color: '#ffffff',
-        padding: '50px 20px 40px',
+        background: 'var(--gradient-soft-blue)',
+        borderBottom: '1px solid var(--border-color)',
+        color: 'var(--heading-color)',
+        padding: '54px 20px 46px',
         textAlign: 'center',
         position: 'relative',
         overflow: 'hidden'
@@ -363,50 +378,54 @@ export default function ServicesPage() {
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            backgroundColor: 'rgba(255, 255, 255, 0.12)',
-            padding: '6px 16px',
-            borderRadius: '20px',
-            fontSize: '13px',
-            fontWeight: '600',
-            marginBottom: '16px',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255, 255, 255, 0.2)'
+            backgroundColor: 'var(--primary-light)',
+            color: 'var(--primary)',
+            padding: '5px 14px',
+            borderRadius: '999px',
+            fontSize: '12px',
+            fontWeight: '700',
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            marginBottom: '14px',
+            border: '1px solid var(--border-color)'
           }}>
-            <Sparkles size={16} color="#38bdf8" />
-            <span>Nền tảng Dịch vụ & Trải nghiệm Du lịch Xác thực</span>
+            <Sparkles size={15} color="var(--primary)" />
+            <span>{t('services.hero_badge')}</span>
           </div>
 
-          <h1 style={{ fontSize: '2.5rem', fontWeight: 800, margin: '0 0 14px', letterSpacing: '-0.5px' }}>
-            Khám phá Dịch vụ Đã Kiểm Duyệt tại Việt Nam
+          <h1 style={{ fontSize: 'clamp(1.9rem, 4vw, 2.65rem)', fontWeight: 800, color: 'var(--heading-color)', margin: '0 0 14px', letterSpacing: '-0.5px' }}>
+            {t('services.hero_title')}
           </h1>
-          <p style={{ fontSize: '1.05rem', color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 30px', lineHeight: 1.5 }}>
-            Tour du lịch đặc sắc, căn hộ nghỉ dưỡng, phương tiện tự lái, SIM du lịch và cơ hội việc làm — toàn bộ đều được xác minh danh tính và kiểm duyệt nội dung an toàn.
+          <p style={{ fontSize: '1.04rem', color: 'var(--text-secondary)', maxWidth: '680px', margin: '0 auto 28px', lineHeight: 1.6 }}>
+            {t('services.hero_desc')}
           </p>
 
           {/* O TIM KIEM CHINH */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
-            backgroundColor: '#ffffff',
-            borderRadius: '14px',
+            backgroundColor: 'var(--bg-surface)',
+            border: '1.5px solid var(--border-color)',
+            borderRadius: '12px',
             padding: '6px 12px',
-            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.25)',
+            boxShadow: '0 12px 30px rgba(2, 132, 199, 0.1)',
             maxWidth: '680px',
             margin: '0 auto'
           }}>
-            <Search size={22} color="#0284c7" style={{ marginLeft: '8px' }} />
+            <Search size={22} color="var(--primary)" style={{ marginLeft: '8px' }} />
             <input
               type="text"
-              placeholder="Tìm kiếm theo tên tour, chỗ ở, địa điểm, từ khóa..."
+              placeholder={t('services.search_placeholder')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               style={{
                 flex: 1,
                 border: 'none',
                 outline: 'none',
+                backgroundColor: 'transparent',
                 padding: '12px 14px',
                 fontSize: '15px',
-                color: '#0f172a'
+                color: 'var(--text-primary)'
               }}
             />
             {searchInput && (
@@ -433,12 +452,12 @@ export default function ServicesPage() {
 
       {/* DANH MUC TABS (SERVICE TYPE SWITCHER) */}
       <div style={{
-        backgroundColor: '#ffffff',
-        borderBottom: '1px solid #e2e8f0',
+        backgroundColor: 'var(--bg-surface)',
+        borderBottom: '1px solid var(--border-color)',
         position: 'sticky',
-        top: 0,
+        top: '56px',
         zIndex: 20,
-        boxShadow: '0 4px 12px rgba(0,0,0,0.03)'
+        boxShadow: '0 4px 12px rgba(22, 46, 68, 0.05)'
       }}>
         <div style={{
           maxWidth: '1240px',
@@ -474,7 +493,7 @@ export default function ServicesPage() {
                 }}
               >
                 <Icon size={18} color={isActive ? '#0284c7' : '#94a3b8'} />
-                <span>{item.name}</span>
+                <span>{t(item.nameKey, item.name)}</span>
               </button>
             );
           })}
@@ -485,11 +504,11 @@ export default function ServicesPage() {
       <div style={{ maxWidth: '1240px', margin: '30px auto 0', padding: '0 20px' }}>
         
         {/* THANH BO LOC CHI TIET (FILTER BAR) */}
-        <div style={{
-          backgroundColor: '#ffffff',
+        <div className="wt-filter-bar" style={{
+          backgroundColor: 'var(--bg-surface)',
           borderRadius: '12px',
           padding: '16px 20px',
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--border-color)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -515,7 +534,7 @@ export default function ServicesPage() {
                   outline: 'none'
                 }}
               >
-                <option value="">Toàn bộ Địa điểm</option>
+                <option value="">{t('services.all_regions')}</option>
                 {meta.regions.map((reg) => (
                   <option key={reg.id} value={reg.id}>{reg.name}</option>
                 ))}
@@ -539,11 +558,11 @@ export default function ServicesPage() {
                   outline: 'none'
                 }}
               >
-                <option value="">Mọi mức giá</option>
-                <option value="under_1m">Dưới 1 triệu đ</option>
-                <option value="1m_5m">Từ 1 - 5 triệu đ</option>
-                <option value="5m_15m">Từ 5 - 15 triệu đ</option>
-                <option value="above_15m">Trên 15 triệu đ</option>
+                <option value="">{t('services.all_prices')}</option>
+                <option value="under_1m">{t('services.price_under_1m')}</option>
+                <option value="1m_5m">{t('services.price_1m_5m')}</option>
+                <option value="5m_15m">{t('services.price_5m_15m')}</option>
+                <option value="above_15m">{t('services.price_above_15m')}</option>
               </select>
             </div>
 
@@ -566,13 +585,13 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Tất cả loại hình Tour</option>
-                    <option value="eco_garden">🌿 Du lịch miệt vườn & Sinh thái</option>
-                    <option value="cultural">🏛 Du lịch văn hóa & Lịch sử</option>
-                    <option value="beach_resort">🏖 Du lịch biển đảo & Nghỉ dưỡng</option>
-                    <option value="food_street">🍜 Du lịch ẩm thực & Phố cổ</option>
-                    <option value="adventure">⛰ Du lịch mạo hiểm & Khám phá</option>
-                    <option value="city_experience">🏙 City Tour & Trải nghiệm địa phương</option>
+                    <option value="">{t('services.all_tour_types')}</option>
+                    <option value="eco_garden">{t('tour_exp.eco_short')}</option>
+                    <option value="cultural">{t('tour_exp.cult_short')}</option>
+                    <option value="beach_resort">{t('tour_exp.beach_short')}</option>
+                    <option value="food_street">{t('tour_exp.food_short')}</option>
+                    <option value="adventure">{t('tour_exp.adv_short')}</option>
+                    <option value="city_experience">{t('tour_exp.city_short')}</option>
                   </select>
                 </div>
 
@@ -635,11 +654,11 @@ export default function ServicesPage() {
                     outline: 'none'
                   }}
                 >
-                  <option value="">Mọi diện tích</option>
-                  <option value="under_30">Dưới 30 m²</option>
-                  <option value="30_60">Từ 30 - 60 m²</option>
-                  <option value="60_100">Từ 60 - 100 m²</option>
-                  <option value="above_100">Trên 100 m²</option>
+                  <option value="">{t('services.all_areas')}</option>
+                  <option value="under_30">{t('services.area_under_30')}</option>
+                  <option value="30_60">{t('services.area_30_60')}</option>
+                  <option value="60_100">{t('services.area_60_100')}</option>
+                  <option value="above_100">{t('services.area_above_100')}</option>
                 </select>
               </div>
             )}
@@ -663,11 +682,11 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Số phòng ngủ</option>
-                    <option value="0">Studio (0 phòng ngủ)</option>
-                    <option value="1">1 Phòng ngủ</option>
-                    <option value="2">2 Phòng ngủ</option>
-                    <option value="3+">3+ Phòng ngủ</option>
+                    <option value="">{t('services.all_bedrooms')}</option>
+                    <option value="0">{t('services.studio_0br')}</option>
+                    <option value="1">{t('services.br_1')}</option>
+                    <option value="2">{t('services.br_2')}</option>
+                    <option value="3+">{t('services.br_3_plus')}</option>
                   </select>
                 </div>
 
@@ -687,10 +706,10 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi nội thất</option>
-                    <option value="full">Full nội thất</option>
-                    <option value="basic">Nội thất cơ bản</option>
-                    <option value="none">Nhà trống</option>
+                    <option value="">{t('services.all_furnishing')}</option>
+                    <option value="full">{t('services.furnishing_full')}</option>
+                    <option value="basic">{t('services.furnishing_basic')}</option>
+                    <option value="none">{t('services.furnishing_none')}</option>
                   </select>
                 </div>
 
@@ -710,11 +729,11 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Kỳ hạn thuê tối đa</option>
-                    <option value="1">Cho thuê từ 1 tháng</option>
-                    <option value="3">Cho thuê từ ≤ 3 tháng</option>
-                    <option value="6">Cho thuê từ ≤ 6 tháng</option>
-                    <option value="12">Cho thuê từ ≤ 12 tháng</option>
+                    <option value="">{t('services.all_lease')}</option>
+                    <option value="1">{t('services.lease_1m')}</option>
+                    <option value="3">{t('services.lease_3m')}</option>
+                    <option value="6">{t('services.lease_6m')}</option>
+                    <option value="12">{t('services.lease_12m')}</option>
                   </select>
                 </div>
               </>
@@ -739,10 +758,10 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi loại hộp số</option>
-                    <option value="auto">Tự động / Tay ga</option>
-                    <option value="manual">Số sàn (Manual)</option>
-                    <option value="semi_auto">Số côn tay (Clutch)</option>
+                    <option value="">{t('services.all_transmissions')}</option>
+                    <option value="auto">{t('services.trans_auto')}</option>
+                    <option value="manual">{t('services.trans_manual')}</option>
+                    <option value="semi_auto">{t('services.trans_semi')}</option>
                   </select>
                 </div>
 
@@ -762,11 +781,11 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi số chỗ ngồi</option>
-                    <option value="2">2 chỗ (Xe máy)</option>
-                    <option value="4">4 - 5 chỗ (Sedan/Hatchback)</option>
-                    <option value="7">7 chỗ (SUV/MPV)</option>
-                    <option value="16">16 chỗ (Xe du lịch)</option>
+                    <option value="">{t('services.all_seats')}</option>
+                    <option value="2">{t('services.seats_2')}</option>
+                    <option value="4">{t('services.seats_4')}</option>
+                    <option value="7">{t('services.seats_7')}</option>
+                    <option value="16">{t('services.seats_16')}</option>
                   </select>
                 </div>
 
@@ -786,10 +805,10 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi nhiên liệu</option>
-                    <option value="gasoline">Xăng (Gasoline)</option>
-                    <option value="electric">Xe điện (Electric)</option>
-                    <option value="diesel">Dầu Diesel</option>
+                    <option value="">{t('services.all_fuels')}</option>
+                    <option value="gasoline">{t('services.fuel_gasoline')}</option>
+                    <option value="electric">{t('services.fuel_electric')}</option>
+                    <option value="diesel">{t('services.fuel_diesel')}</option>
                   </select>
                 </div>
               </>
@@ -814,9 +833,9 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi loại SIM</option>
-                    <option value="esim">eSIM Kỹ thuật số (QR)</option>
-                    <option value="physical">SIM Thẻ vật lý truyền thống</option>
+                    <option value="">{t('services.all_sim_types')}</option>
+                    <option value="esim">{t('services.sim_esim')}</option>
+                    <option value="physical">{t('services.sim_physical')}</option>
                   </select>
                 </div>
 
@@ -836,7 +855,7 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi nhà mạng</option>
+                    <option value="">{t('services.all_telcos')}</option>
                     <option value="viettel">Viettel 4G</option>
                     <option value="vinaphone">Vinaphone 4G</option>
                     <option value="mobifone">Mobifone 4G</option>
@@ -887,11 +906,11 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi hình thức làm việc</option>
-                    <option value="full_time">Toàn thời gian (Full-time)</option>
-                    <option value="part_time">Bán thời gian (Part-time)</option>
-                    <option value="remote">Làm từ xa (Remote / Hybrid)</option>
-                    <option value="contract">Hợp đồng (Contract / Project)</option>
+                    <option value="">{t('services.all_job_types')}</option>
+                    <option value="full_time">{t('services.job_full_time')}</option>
+                    <option value="part_time">{t('services.job_part_time')}</option>
+                    <option value="remote">{t('services.job_remote')}</option>
+                    <option value="contract">{t('services.job_contract')}</option>
                   </select>
                 </div>
 
@@ -911,10 +930,10 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi cấp bậc kinh nghiệm</option>
-                    <option value="1">1 - 2 năm kinh nghiệm</option>
-                    <option value="3">3 - 5 năm kinh nghiệm</option>
-                    <option value="senior">Senior / Trưởng nhóm</option>
+                    <option value="">{t('services.all_experience')}</option>
+                    <option value="1">{t('services.exp_1_2')}</option>
+                    <option value="3">{t('services.exp_3_5')}</option>
+                    <option value="senior">{t('services.exp_senior')}</option>
                   </select>
                 </div>
 
@@ -934,9 +953,9 @@ export default function ServicesPage() {
                       outline: 'none'
                     }}
                   >
-                    <option value="">Mọi yêu cầu ngôn ngữ</option>
-                    <option value="native">Tiếng Anh bản xứ (Native English)</option>
-                    <option value="fluent">Tiếng Anh lưu loát (Fluent English)</option>
+                    <option value="">{t('services.all_languages')}</option>
+                    <option value="native">{t('services.lang_native')}</option>
+                    <option value="fluent">{t('services.lang_fluent')}</option>
                   </select>
                 </div>
               </>
@@ -959,12 +978,12 @@ export default function ServicesPage() {
                   outline: 'none'
                 }}
               >
-                <option value="-created_at">Mới đăng nhất</option>
-                <option value="price_asc">Giá tăng dần</option>
-                <option value="price_desc">Giá giảm dần</option>
-                <option value="area_asc">Diện tích tăng dần</option>
-                <option value="area_desc">Diện tích giảm dần</option>
-                <option value="oldest">Cũ nhất</option>
+                <option value="-created_at">{t('services.sort_newest')}</option>
+                <option value="price_asc">{t('services.sort_price_asc')}</option>
+                <option value="price_desc">{t('services.sort_price_desc')}</option>
+                <option value="area_asc">{t('services.sort_area_asc')}</option>
+                <option value="area_desc">{t('services.sort_area_desc')}</option>
+                <option value="oldest">{t('services.sort_oldest')}</option>
               </select>
             </div>
 
@@ -1012,14 +1031,14 @@ export default function ServicesPage() {
                   cursor: 'pointer'
                 }}
               >
-                <RefreshCw size={14} /> Đặt lại bộ lọc
+                <RefreshCw size={14} /> {t('services.reset_filters')}
               </button>
             )}
           </div>
 
           {/* Thong so tong so luong */}
-          <div style={{ fontSize: '13.5px', color: '#64748b', fontWeight: '500' }}>
-            Tìm thấy <strong style={{ color: '#0f172a' }}>{totalItems}</strong> dịch vụ phù hợp
+          <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '500' }}>
+            {t('services.found_count', { count: totalItems })}
           </div>
 
           {/* THANH BỘ LỌC TIỆN ÍCH EXPAT DÀNH RIÊNG CHO NHÀ Ở (🐾 Thú cưng, 🛂 Tạm trú, ⚡ Điện nước giá nhà nước) */}
@@ -1234,27 +1253,27 @@ export default function ServicesPage() {
         {/* EMPTY STATE */}
         {!loading && services.length === 0 && (
           <div style={{
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--bg-surface)',
             borderRadius: '16px',
             padding: '60px 20px',
             textAlign: 'center',
-            border: '1px solid #e2e8f0'
+            border: '1px solid var(--border-color)'
           }}>
             <div style={{
               width: '64px',
               height: '64px',
               borderRadius: '50%',
-              backgroundColor: '#f1f5f9',
+              backgroundColor: 'var(--bg-subtle)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 16px'
             }}>
-              <Search size={28} color="#94a3b8" />
+              <Search size={28} color="var(--text-muted)" />
             </div>
-            <h3 style={{ margin: '0 0 8px', fontSize: '18px', color: '#1e293b' }}>Không tìm thấy dịch vụ nào phù hợp</h3>
-            <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#64748b', maxWidth: '450px', marginLeft: 'auto', marginRight: 'auto' }}>
-              Hãy thử thay đổi từ khóa tìm kiếm, mở rộng khoảng giá hoặc chọn lại địa điểm khác.
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px', color: 'var(--text-primary)' }}>{t('services.empty_title')}</h3>
+            <p style={{ margin: '0 0 20px', fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '450px', marginLeft: 'auto', marginRight: 'auto' }}>
+              {t('services.empty_desc')}
             </p>
             <button
               type="button"
@@ -1273,7 +1292,7 @@ export default function ServicesPage() {
                 cursor: 'pointer'
               }}
             >
-              Xem tất cả dịch vụ
+              {t('home.view_all_services')}
             </button>
           </div>
         )}
@@ -1294,40 +1313,19 @@ export default function ServicesPage() {
                 <div
                   key={svc.id}
                   onClick={() => navigate(`/services/${svc.id}`)}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '14px',
-                    overflow: 'hidden',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    cursor: 'pointer',
-                    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-4px)';
-                    e.currentTarget.style.boxShadow = '0 12px 24px rgba(0,0,0,0.08)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
-                  }}
+                  className="service-card"
+                  style={{ cursor: 'pointer' }}
                 >
                   {/* ANH DICH VU */}
-                  <div style={{ position: 'relative', height: '190px', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                  <div style={{ position: 'relative', height: '195px', backgroundColor: 'var(--border-color)', overflow: 'hidden' }}>
                     <img
                       src={displayImg}
-                      alt={svc.title}
+                      alt={tr(svc.title)}
+                      className="service-card-img"
                       onError={(e) => {
                         if (e.target.src !== fallbackImg) {
                           e.target.src = fallbackImg;
                         }
-                      }}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover'
                       }}
                     />
 
@@ -1340,15 +1338,15 @@ export default function ServicesPage() {
                       alignItems: 'center',
                       gap: '4px',
                       padding: '4px 10px',
-                      borderRadius: '20px',
+                      borderRadius: '4px',
                       backgroundColor: typeItem.bg,
                       color: typeItem.color,
-                      fontSize: '12px',
+                      fontSize: '11.5px',
                       fontWeight: '700',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.1)'
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.12)'
                     }}>
                       <typeItem.icon size={13} />
-                      <span>{typeItem.name}</span>
+                      <span>{t(typeItem.nameKey, typeItem.name)}</span>
                     </div>
 
                     {/* Badge Dia diem */}
@@ -1360,39 +1358,29 @@ export default function ServicesPage() {
                       alignItems: 'center',
                       gap: '4px',
                       padding: '3px 8px',
-                      borderRadius: '6px',
-                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                      borderRadius: '4px',
+                      backgroundColor: 'rgba(22, 46, 68, 0.82)',
                       color: '#ffffff',
                       fontSize: '11.5px',
                       fontWeight: '600',
                       backdropFilter: 'blur(4px)'
                     }}>
-                      <MapPin size={12} color="#38bdf8" />
-                      <span>{svc.region_name || 'Toàn quốc'}</span>
+                      <MapPin size={12} color="#5eead4" />
+                      <span>{svc.region_name || t('common.all_locations')}</span>
                     </div>
                   </div>
 
                   {/* THONG TIN NOI DUNG */}
                   <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                     {/* Nha cung cap */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>
-                      <CheckCircle2 size={13} color="#0284c7" />
-                      <span style={{ fontWeight: '600', color: '#475569' }}>{svc.provider_business_name}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                      <CheckCircle2 size={13} color="#01b3a7" />
+                      <span style={{ fontWeight: '600' }}>{svc.provider_business_name}</span>
                     </div>
 
                     {/* Tieu de */}
-                    <h3 style={{
-                      margin: '0 0 8px',
-                      fontSize: '15.5px',
-                      fontWeight: '700',
-                      color: '#0f172a',
-                      lineHeight: 1.35,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden'
-                    }}>
-                      {svc.title}
+                    <h3 className="service-card-title" style={{ fontSize: '15.5px', marginBottom: '8px' }}>
+                      {tr(svc.title)}
                     </h3>
 
                     {/* Thuoc tinh dac thu theo loai */}
@@ -1406,7 +1394,7 @@ export default function ServicesPage() {
                                 backgroundColor: '#eff6ff', color: '#1d4ed8',
                                 fontSize: '11px', fontWeight: 700
                               }}>
-                                🧭 {svc.tour_category}
+                                🧭 {tr(svc.tour_category)}
                               </span>
                             )}
                             {svc.has_child_pricing ? (
@@ -1423,7 +1411,7 @@ export default function ServicesPage() {
                                 backgroundColor: '#f0fdf4', color: '#166534',
                                 fontSize: '11px', fontWeight: 600
                               }}>
-                                👶 Trẻ &lt;{svc.child_free_under_age ?? 5}t miễn phí
+                                {t('services.child_free_under', { age: svc.child_free_under_age ?? 5 })}
                               </span>
                             )}
                           </div>
@@ -1431,18 +1419,18 @@ export default function ServicesPage() {
                             {svc.next_departure ? (
                               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Calendar size={13} color="#0284c7" />
-                                Khởi hành: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
+                                {t('services.departure_label')}: {new Date(svc.next_departure).toLocaleDateString('vi-VN')}
                                 {svc.default_departure_time ? ` • ${svc.default_departure_time}` : ''}
                               </span>
                             ) : (
                               <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b45309', fontWeight: 600 }}>
-                                🔒 Đã đóng nhận đặt / Chờ lịch mới
+                                {t('services.closed_booking')}
                               </span>
                             )}
                             {svc.seats_available !== null && svc.seats_available > 0 && (
                               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Users size={13} color="#059669" />
-                                Còn {svc.seats_available} chỗ
+                                {t('services.seats_left', { count: svc.seats_available })}
                               </span>
                             )}
                           </div>
@@ -1464,10 +1452,10 @@ export default function ServicesPage() {
                             )}
                             {svc.allows_short_term && Number(svc.daily_price) > 0 ? (
                               <span style={{ color: '#059669', fontWeight: 700 }}>
-                                ⚡ Ngắn ngày: {Number(svc.daily_price).toLocaleString('vi-VN')}đ/ngày
+                                {t('services.short_stay', { price: `${Number(svc.daily_price).toLocaleString('vi-VN')}đ` })}
                               </span>
                             ) : (
-                              svc.min_lease_months && <span>🗓 Tối thiểu: {svc.min_lease_months} tháng</span>
+                              svc.min_lease_months && <span>{t('services.min_lease', { count: svc.min_lease_months })}</span>
                             )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
@@ -1482,7 +1470,7 @@ export default function ServicesPage() {
                               fontSize: '11px',
                               fontWeight: '700'
                             }}>
-                              🛡 Hỗ trợ cọc Escrow
+                              {t('services.tag_escrow_deposit')}
                             </span>
 
                             {(svc.extra_attributes?.pet_friendly || svc.extra_attributes?.house_rules?.pet_friendly) && (
@@ -1494,7 +1482,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                🐾 Thú cưng
+                                {t('services.tag_pet')}
                               </span>
                             )}
 
@@ -1509,7 +1497,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                🛂 Hỗ trợ TRC
+                                {t('services.tag_trc')}
                               </span>
                             )}
 
@@ -1524,7 +1512,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                ⚡ Giá nhà nước
+                                {t('services.tag_utility')}
                               </span>
                             )}
                           </div>
@@ -1541,17 +1529,17 @@ export default function ServicesPage() {
                             )}
                             {svc.extra_attributes?.vehicle_transmission && (
                               <span>
-                                ⚙️ {svc.extra_attributes.vehicle_transmission.split('(')[0].trim()}
+                                ⚙️ {tr(svc.extra_attributes.vehicle_transmission.split('(')[0].trim())}
                               </span>
                             )}
                             {svc.extra_attributes?.vehicle_seats && (
                               <span>
-                                💺 {svc.extra_attributes.vehicle_seats.split('(')[0].trim()}
+                                💺 {tr(svc.extra_attributes.vehicle_seats.split('(')[0].trim())}
                               </span>
                             )}
                             {svc.extra_attributes?.vehicle_fuel && (
                               <span>
-                                ⛽ {svc.extra_attributes.vehicle_fuel.split('(')[0].trim()}
+                                ⛽ {tr(svc.extra_attributes.vehicle_fuel.split('(')[0].trim())}
                               </span>
                             )}
                           </div>
@@ -1567,7 +1555,7 @@ export default function ServicesPage() {
                               fontSize: '11px',
                               fontWeight: '700'
                             }}>
-                              🛡 Thuê xe Escrow
+                              {t('services.tag_escrow_vehicle')}
                             </span>
 
                             {svc.extra_attributes?.delivery_available && (
@@ -1579,7 +1567,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                🚚 Giao tận nơi
+                                {t('services.tag_delivery')}
                               </span>
                             )}
 
@@ -1592,7 +1580,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                ⛑️ Kèm mũ BH
+                                {t('services.tag_helmet')}
                               </span>
                             )}
 
@@ -1605,7 +1593,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '600'
                               }}>
-                                🗓 Tối thiểu {svc.extra_attributes.min_rental_days} ngày
+                                {t('services.min_rental', { count: svc.extra_attributes.min_rental_days })}
                               </span>
                             )}
                           </div>
@@ -1616,7 +1604,7 @@ export default function ServicesPage() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                             <span style={{ fontWeight: '700', color: '#0f172a' }}>
-                              📶 {svc.extra_attributes?.telco?.toUpperCase() || 'VIỄN THÔNG 4G'}
+                              📶 {svc.extra_attributes?.telco?.toUpperCase() || '4G'}
                             </span>
                             {svc.extra_attributes?.data_plan && (
                               <span style={{ fontWeight: '600', color: '#0369a1' }}>
@@ -1625,7 +1613,7 @@ export default function ServicesPage() {
                             )}
                             {svc.extra_attributes?.validity_days && (
                               <span style={{ color: '#475569' }}>
-                                🗓 {svc.extra_attributes.validity_days} ngày
+                                🗓 {t('services.days_unit', { count: svc.extra_attributes.validity_days })}
                               </span>
                             )}
                           </div>
@@ -1641,7 +1629,7 @@ export default function ServicesPage() {
                               fontSize: '11px',
                               fontWeight: '700'
                             }}>
-                              🛡 Mua SIM Escrow
+                              {t('services.tag_escrow_sim')}
                             </span>
 
                             {(svc.extra_attributes?.sim_type === 'esim' || svc.title?.toLowerCase()?.includes('esim')) ? (
@@ -1653,7 +1641,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                ⚡ Nhận QR tức thì
+                                {t('services.tag_qr_instant')}
                               </span>
                             ) : (
                               <span style={{
@@ -1664,7 +1652,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                ✈️ Nhận tại Sân bay
+                                {t('services.tag_airport_pickup')}
                               </span>
                             )}
 
@@ -1677,7 +1665,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                📞 Kèm nghe gọi
+                                {t('services.tag_voice_call')}
                               </span>
                             )}
 
@@ -1701,7 +1689,7 @@ export default function ServicesPage() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                             <span style={{ fontWeight: '700', color: '#0f172a' }}>
-                              💼 {svc.extra_attributes?.job_position || svc.title}
+                              💼 {tr(svc.extra_attributes?.job_position || svc.title)}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '5px', marginTop: '2px' }}>
@@ -1717,7 +1705,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                🛂 Bảo lãnh Work Permit & TRC
+                                {t('services.tag_work_permit')}
                               </span>
                             )}
 
@@ -1730,7 +1718,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '700'
                               }}>
-                                {svc.extra_attributes.job_type === 'remote' ? '🏠 Làm từ xa (Remote)' : (svc.extra_attributes.job_type === 'part_time' ? '⏱ Bán thời gian' : '🏢 Toàn thời gian')}
+                                {svc.extra_attributes.job_type === 'remote' ? t('services.job_remote') : (svc.extra_attributes.job_type === 'part_time' ? t('services.job_part_time') : t('services.job_full_time'))}
                               </span>
                             )}
 
@@ -1743,7 +1731,7 @@ export default function ServicesPage() {
                                 fontSize: '11px',
                                 fontWeight: '600'
                               }}>
-                                🗣 {svc.extra_attributes.language_required.split('/')[0].trim()}
+                                🗣 {tr(svc.extra_attributes.language_required.split('/')[0].trim())}
                               </span>
                             )}
                           </div>
@@ -1760,9 +1748,9 @@ export default function ServicesPage() {
                       borderTop: '1px solid #f1f5f9'
                     }}>
                       <div>
-                        <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '700' }}>Giá niêm yết</div>
-                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#0284c7' }}>
-                          {formatPrice(svc.price, svc.service_type)}
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: '700' }}>{t('services.listed_price')}</div>
+                        <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--primary)' }}>
+                          {formatPrice(svc.price, svc.service_type, t)}
                         </div>
                       </div>
 
@@ -1783,7 +1771,7 @@ export default function ServicesPage() {
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        Chi tiết <ArrowRight size={14} />
+                        {t('common.view_now')} <ArrowRight size={14} />
                       </button>
                     </div>
                   </div>
@@ -1814,20 +1802,20 @@ export default function ServicesPage() {
                 alignItems: 'center',
                 gap: '4px',
                 padding: '8px 14px',
-                backgroundColor: '#ffffff',
-                border: '1px solid #cbd5e1',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
                 borderRadius: '8px',
                 fontSize: '13px',
                 fontWeight: '600',
-                color: currentPage <= 1 ? '#94a3b8' : '#334155',
+                color: currentPage <= 1 ? 'var(--text-muted)' : 'var(--text-primary)',
                 cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
               }}
             >
-              <ChevronLeft size={16} /> Trang trước
+              <ChevronLeft size={16} /> {t('common.prev_page')}
             </button>
 
-            <span style={{ fontSize: '13.5px', color: '#64748b', fontWeight: '600', padding: '0 8px' }}>
-              Trang {currentPage} / {totalPages}
+            <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '600', padding: '0 8px' }}>
+              {t('common.page_of', { current: currentPage, total: totalPages })}
             </span>
 
             <button
@@ -1842,16 +1830,16 @@ export default function ServicesPage() {
                 alignItems: 'center',
                 gap: '4px',
                 padding: '8px 14px',
-                backgroundColor: '#ffffff',
-                border: '1px solid #cbd5e1',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
                 borderRadius: '8px',
                 fontSize: '13px',
                 fontWeight: '600',
-                color: currentPage >= totalPages ? '#94a3b8' : '#334155',
+                color: currentPage >= totalPages ? 'var(--text-muted)' : 'var(--text-primary)',
                 cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
               }}
             >
-              Trang sau <ChevronRight size={16} />
+              {t('common.next_page')} <ChevronRight size={16} />
             </button>
           </div>
         )}

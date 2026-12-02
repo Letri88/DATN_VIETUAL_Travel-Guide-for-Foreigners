@@ -18,6 +18,7 @@ import VehicleRentalModal from '../components/VehicleRentalModal';
 import SimPurchaseModal from '../components/SimPurchaseModal';
 import JobApplicationModal from '../components/JobApplicationModal';
 import { useAuth } from '../context/AuthContext';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const CATEGORY_CONFIG = {
   tour: { name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
@@ -58,6 +59,11 @@ export default function ServiceDetailPage() {
   const [service, setService] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const { tr } = useAutoTranslate(
+    service ? [service.title, service.description, service.tour_detail?.itinerary] : [],
+    service ? [service.region_name, service.provider_business_name] : []
+  );
 
   // Gallery Active Image
   const [activeImage, setActiveImage] = useState('');
@@ -319,16 +325,16 @@ export default function ServiceDetailPage() {
         
         {/* BREADCRUMB NAVIGATION */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', marginBottom: '24px' }}>
-          <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>Trang chủ</Link>
+          <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>{t('nav.home')}</Link>
           <ChevronRight size={14} />
-          <Link to="/services" style={{ color: '#64748b', textDecoration: 'none' }}>Dịch vụ</Link>
+          <Link to="/services" style={{ color: '#64748b', textDecoration: 'none' }}>{t('nav.services')}</Link>
           <ChevronRight size={14} />
           <Link to={`/services?type=${service.service_type}`} style={{ color: '#0284c7', textDecoration: 'none', fontWeight: '600' }}>
             {typeConf.name}
           </Link>
           <ChevronRight size={14} />
           <span style={{ color: '#0f172a', fontWeight: '600', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {service.title}
+            {tr(service.title)}
           </span>
         </div>
 
@@ -428,7 +434,7 @@ export default function ServiceDetailPage() {
           </div>
 
           <h1 style={{ fontSize: '26px', fontWeight: '800', color: '#0f172a', margin: '0 0 16px', lineHeight: 1.35 }}>
-            {service.title}
+            {tr(service.title)}
           </h1>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '20px', fontSize: '13.5px', color: '#64748b' }}>
@@ -533,7 +539,7 @@ export default function ServiceDetailPage() {
                 color: '#334155',
                 whiteSpace: 'pre-line'
               }}>
-                {service.description || 'Chưa có mô tả chi tiết cho dịch vụ này.'}
+                {tr(service.description) || 'Chưa có mô tả chi tiết cho dịch vụ này.'}
               </div>
             </div>
 

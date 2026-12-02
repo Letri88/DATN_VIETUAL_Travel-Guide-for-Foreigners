@@ -1,33 +1,115 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles, ArrowRight, ShieldAlert, BookOpen } from 'lucide-react';
+import { ArrowRight, MapPin, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import HeroBanner from '../components/HeroBanner';
-import CategoryCard from '../components/CategoryCard';
 import ArticleCard from '../components/ArticleCard';
 import { handbookAPI } from '../api/handbook';
 import { getPublicServices } from '../api/publicServices';
-import { MapPin, Compass } from 'lucide-react';
+import { TOUR_EXPERIENCES } from '../constants/tourExperiences';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
-export default function HomePage({ onOpenEmergency }) {
+export default function HomePage() {
   const { t, i18n } = useTranslation();
-  const [categories, setCategories] = useState([]);
   const [featuredArticles, setFeaturedArticles] = useState([]);
   const [featuredServices, setFeaturedServices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isDraggingTour, setIsDraggingTour] = useState(false);
+
+  const tourTrackRef = useRef(null);
+  const isHoveringTourRef = useRef(false);
+  const isPointerDownTourRef = useRef(false);
+  const dragStartXRef = useRef(0);
+  const dragStartScrollRef = useRef(0);
+  const hasDraggedTourRef = useRef(false);
+
+  const { tr } = useAutoTranslate(
+    featuredServices.map((svc) => svc.title),
+    featuredServices.flatMap((svc) => [svc.region_name, svc.provider_business_name])
+  );
+
+  useEffect(() => {
+    const track = tourTrackRef.current;
+    if (!track) return undefined;
+
+    let rafId;
+    let lastTime = performance.now();
+
+    const step = (now) => {
+      const dt = Math.min(now - lastTime, 40);
+      lastTime = now;
+
+      if (!isHoveringTourRef.current && !isPointerDownTourRef.current) {
+        const halfWidth = track.scrollWidth / 2;
+        if (halfWidth > 0) {
+          track.scrollLeft += dt * 0.045;
+          if (track.scrollLeft >= halfWidth) {
+            track.scrollLeft -= halfWidth;
+          }
+        }
+      }
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleTourPointerDown = (e) => {
+    if (e.pointerType === 'touch') {
+      isPointerDownTourRef.current = true;
+      return;
+    }
+    const track = tourTrackRef.current;
+    if (!track) return;
+    isPointerDownTourRef.current = true;
+    hasDraggedTourRef.current = false;
+    dragStartXRef.current = e.clientX;
+    dragStartScrollRef.current = track.scrollLeft;
+    setIsDraggingTour(true);
+  };
+
+  const handleTourPointerMove = (e) => {
+    if (!isPointerDownTourRef.current || e.pointerType === 'touch') return;
+    const track = tourTrackRef.current;
+    if (!track) return;
+    const deltaX = e.clientX - dragStartXRef.current;
+    if (Math.abs(deltaX) > 6) {
+      hasDraggedTourRef.current = true;
+    }
+    const halfWidth = track.scrollWidth / 2;
+    let nextScroll = dragStartScrollRef.current - deltaX;
+    if (halfWidth > 0) {
+      if (nextScroll < 0) nextScroll += halfWidth;
+      else if (nextScroll >= halfWidth) nextScroll -= halfWidth;
+    }
+    track.scrollLeft = nextScroll;
+  };
+
+  const handleTourPointerUpOrCancel = () => {
+    isPointerDownTourRef.current = false;
+    setIsDraggingTour(false);
+    setTimeout(() => {
+      hasDraggedTourRef.current = false;
+    }, 60);
+  };
+
+  const handleTourCardClick = (e) => {
+    if (hasDraggedTourRef.current) {
+      e.preventDefault();
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
     async function loadHomeData() {
       setLoading(true);
       try {
-        const [cats, arts, servicesRes] = await Promise.all([
-          handbookAPI.getCategories(i18n.language),
+        const [arts, servicesRes] = await Promise.all([
           handbookAPI.getArticles({ featured: true, lang: i18n.language }),
           getPublicServices({ page_size: 4 }).catch(() => ({ results: [] }))
         ]);
         if (isMounted) {
-          setCategories(cats);
           setFeaturedArticles(arts);
           setFeaturedServices(servicesRes.results || []);
         }
@@ -45,30 +127,76 @@ export default function HomePage({ onOpenEmergency }) {
     <div>
       <HeroBanner />
 
-      {/* Categories Section */}
-      <section className="section">
+      {/* Khám phá Trải nghiệm Tour theo danh mục (Tự động chuyển động mượt & vuốt/kéo ngang) */}
+      <section className="wt-tour-strip-section" aria-label="Khám phá trải nghiệm tour">
         <div className="container">
-          <div className="section-header">
+          <div className="wt-tour-strip-head">
             <div>
-              <h2 className="section-title">{t('categories.section_title')}</h2>
-              <p className="section-subtitle">{t('categories.section_subtitle')}</p>
+              <div className="wt-tour-strip-kicker">{t('tour_exp.kicker')}</div>
+              <h2 className="wt-tour-strip-title">{t('tour_exp.section_title')}</h2>
             </div>
-            <Link to="/categories/visa-legal" className="btn btn-outline" style={{ gap: '0.4rem' }}>
-              <span>{t('categories.view_all')}</span>
-              <ArrowRight size={16} />
-            </Link>
+
+            <div className="wt-tour-strip-controls">
+              <Link
+                to="/services?type=tour"
+                className="btn btn-outline"
+                style={{ padding: '0.45rem 0.95rem', fontSize: '0.84rem', minHeight: '38px' }}
+              >
+                <span>{t('tour_exp.all_tours')}</span>
+                <ArrowRight size={14} />
+              </Link>
+            </div>
           </div>
 
-          <div className="grid-categories">
-            {categories.map((category) => (
-              <CategoryCard key={category.id || category.slug} category={category} />
+          <div
+            className={`wt-tour-track ${isDraggingTour ? 'dragging' : ''}`}
+            ref={tourTrackRef}
+            onMouseEnter={() => { isHoveringTourRef.current = true; }}
+            onMouseLeave={() => {
+              isHoveringTourRef.current = false;
+              handleTourPointerUpOrCancel();
+            }}
+            onPointerDown={handleTourPointerDown}
+            onPointerMove={handleTourPointerMove}
+            onPointerUp={handleTourPointerUpOrCancel}
+            onPointerCancel={handleTourPointerUpOrCancel}
+          >
+            {[...TOUR_EXPERIENCES, ...TOUR_EXPERIENCES].map((exp, idx) => (
+              <Link
+                key={`${exp.key}-${idx}`}
+                to={exp.to}
+                className="wt-tour-card"
+                draggable={false}
+                onClick={handleTourCardClick}
+              >
+                <img
+                  src={exp.image}
+                  alt={t(exp.shortKey)}
+                  className="wt-tour-card-img"
+                  loading="lazy"
+                  draggable={false}
+                />
+                <div className="wt-tour-card-scrim">
+                  <span className="wt-tour-card-pill">
+                    <Compass size={12} />
+                    <span>{t(exp.badgeKey)}</span>
+                  </span>
+
+                  <div>
+                    <h3 className="wt-tour-card-title" style={{ color: exp.accent }}>
+                      {t(exp.titleKey)}
+                    </h3>
+                    <p className="wt-tour-card-desc">{t(exp.descKey)}</p>
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </div>
       </section>
 
       {/* Featured Articles Section */}
-      <section className="section" style={{ backgroundColor: 'rgba(13, 148, 136, 0.03)' }}>
+      <section className="section" style={{ backgroundColor: 'var(--bg-subtle)' }}>
         <div className="container">
           <div className="section-header">
             <div>
@@ -87,110 +215,52 @@ export default function HomePage({ onOpenEmergency }) {
 
       {/* Featured Approved Services Section */}
       {featuredServices.length > 0 && (
-        <section className="section" style={{ backgroundColor: '#ffffff' }}>
+        <section className="section" style={{ backgroundColor: 'var(--bg-surface)' }}>
           <div className="container">
             <div className="section-header">
               <div>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  color: '#0284c7',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                  marginBottom: '6px'
-                }}>
-                  <Sparkles size={16} /> Dịch vụ & Trải nghiệm chọn lọc
-                </div>
-                <h2 className="section-title">Khám phá Dịch vụ Đã Kiểm Duyệt</h2>
-                <p className="section-subtitle">Các tour du lịch, căn hộ và tiện ích được xác minh danh tính và kiểm duyệt chất lượng nghiêm ngặt.</p>
+                <h2 className="section-title">{t('home.approved_services_title')}</h2>
+                <p className="section-subtitle">{t('home.approved_services_subtitle')}</p>
               </div>
               <Link to="/services" className="btn btn-outline" style={{ gap: '0.4rem' }}>
-                <span>Xem tất cả dịch vụ</span>
+                <span>{t('home.view_all_services')}</span>
                 <ArrowRight size={16} />
               </Link>
             </div>
 
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-              gap: '24px'
-            }}>
+            <div className="grid-services">
               {featuredServices.map((svc) => (
                 <Link
                   key={svc.id}
                   to={`/services/${svc.id}`}
-                  style={{
-                    textDecoration: 'none',
-                    backgroundColor: '#ffffff',
-                    borderRadius: '14px',
-                    overflow: 'hidden',
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 4px 15px rgba(0, 0, 0, 0.04)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    transition: 'transform 0.2s, box-shadow 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-4px)';
-                    e.currentTarget.style.boxShadow = '0 10px 25px rgba(0,0,0,0.08)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = '0 4px 15px rgba(0,0,0,0.04)';
-                  }}
+                  className="service-card"
                 >
-                  <div style={{ height: '170px', position: 'relative', overflow: 'hidden', backgroundColor: '#e2e8f0' }}>
+                  <div className="service-card-media">
                     <img
                       src={svc.primary_image}
-                      alt={svc.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      alt={tr(svc.title)}
+                      className="service-card-img"
                       loading="lazy"
                     />
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '8px',
-                      left: '8px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
-                      color: '#ffffff',
-                      fontSize: '11px',
-                      fontWeight: 600
-                    }}>
+                    <div className="service-card-badge">
                       <MapPin size={11} color="#38bdf8" />
-                      <span>{svc.region_name || 'Toàn quốc'}</span>
+                      <span>{svc.region_name || t('common.all_locations')}</span>
                     </div>
                   </div>
 
-                  <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                    <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600, marginBottom: '4px' }}>
+                  <div className="service-card-body">
+                    <div className="service-card-provider">
                       {svc.provider_business_name}
                     </div>
-                    <h4 style={{
-                      margin: '0 0 10px',
-                      fontSize: '14.5px',
-                      fontWeight: 700,
-                      color: '#0f172a',
-                      lineHeight: 1.4,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden'
-                    }}>
-                      {svc.title}
+                    <h4 className="service-card-title">
+                      {tr(svc.title)}
                     </h4>
-                    <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 800, color: '#0284c7' }}>
+                    <div className="service-card-footer">
+                      <span className="service-card-price">
                         {Number(svc.price).toLocaleString('vi-VN')} ₫
                       </span>
-                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#0284c7' }}>
-                        Xem ngay →
+                      <span className="service-card-cta">
+                        {t('common.view_now')} →
                       </span>
                     </div>
                   </div>
@@ -200,56 +270,6 @@ export default function HomePage({ onOpenEmergency }) {
           </div>
         </section>
       )}
-
-      {/* 24/7 Emergency Support Section */}
-      <section className="section">
-        <div className="container">
-          <div className="emergency-banner" style={{
-            background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(220, 38, 38, 0.15) 100%)',
-            border: '1.5px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '3rem 2.5rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1.5rem',
-            textAlign: 'center',
-            alignItems: 'center',
-          }}>
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              background: '#fee2e2',
-              color: '#dc2626',
-              padding: '0.35rem 1rem',
-              borderRadius: 'var(--radius-full)',
-              fontWeight: 700,
-              fontSize: '0.85rem',
-            }}>
-              <ShieldAlert size={18} />
-              <span>{t('emergency_hub.badge')}</span>
-            </div>
-
-            <h2 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
-              {t('emergency_hub.title')}
-            </h2>
-
-            <p style={{ maxWidth: '650px', color: 'var(--text-secondary)', fontSize: '1.05rem', margin: 0, lineHeight: 1.6 }}>
-              {t('emergency_hub.desc')}
-            </p>
-
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Link to="/emergency" className="btn btn-emergency" style={{ padding: '0.75rem 1.75rem', fontSize: '1rem' }}>
-                <ShieldAlert size={18} />
-                <span>{t('emergency_hub.btn_view_directory')}</span>
-              </Link>
-              <a href="tel:115" className="btn btn-outline" style={{ padding: '0.75rem 1.5rem', fontSize: '1rem' }}>
-                <span>{t('emergency_hub.btn_call_medical')}</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

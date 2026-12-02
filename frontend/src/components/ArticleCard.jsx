@@ -8,7 +8,7 @@ export default function ArticleCard({ article }) {
 
   return (
     <article className="article-card">
-      <Link to={`/articles/${article.slug}`}>
+      <Link to={`/articles/${article.slug}`} className="article-thumb-wrap">
         <img
           src={article.thumbnail || 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80'}
           alt={article.title}
@@ -33,7 +33,7 @@ export default function ArticleCard({ article }) {
         <div className="article-footer">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
             <Eye size={14} />
-            <span>{article.views_count || 0} lượt xem</span>
+            <span>{article.views_count || 0} {t('featured.views', 'views')}</span>
           </div>
           <Link
             to={`/articles/${article.slug}`}

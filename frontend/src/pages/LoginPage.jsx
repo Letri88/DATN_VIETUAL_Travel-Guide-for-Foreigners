@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LogIn, User, Lock, Loader2 } from 'lucide-react';
+import { LogIn, User, Lock, Loader2, MapPin } from 'lucide-react';
 import { authAPI } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
@@ -182,7 +182,27 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <div className="auth-shell">
+        <aside
+          className="auth-showcase"
+          style={{
+            backgroundImage:
+              "url('https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&w=1200&q=85')",
+          }}
+        >
+          <div className="auth-showcase-content">
+            <div className="auth-showcase-pill">
+              <MapPin size={14} style={{ color: '#7dd3fc' }} />
+              <span>{t('auth.login_showcase_pill')}</span>
+            </div>
+            <h2 className="auth-showcase-title">{t('auth.login_showcase_title')}</h2>
+            <p className="auth-showcase-desc">
+              {t('auth.login_showcase_desc')}
+            </p>
+          </div>
+        </aside>
+
+        <div className="auth-card">
         <div className="auth-header">
           <div className="auth-icon-wrapper">
             <LogIn size={28} />
@@ -312,11 +332,12 @@ export default function LoginPage() {
             </Link>
           </p>
           <p style={{ marginTop: '0.5rem' }}>
-            Bạn là Nhà cung cấp?{' '}
+            {t('auth.provider_prompt')}{' '}
             <Link to="/register-provider" className="auth-link" style={{ color: '#0891b2' }}>
-              Đăng ký Provider
+              {t('auth.register_provider')}
             </Link>
           </p>
+        </div>
         </div>
       </div>
     </div>

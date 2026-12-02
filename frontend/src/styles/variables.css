@@ -1,67 +1,84 @@
 :root {
-  /* Color Palette - Premium Warm & Tropical Modernism */
-  --primary: #0d9488;          /* Teal 600 */
-  --primary-hover: #0f766e;    /* Teal 700 */
-  --primary-light: #ccfbf1;    /* Teal 100 */
-  --primary-glow: rgba(13, 148, 136, 0.25);
+  /* Color Palette - Airy White & Soft Sky Blue Theme */
+  --primary: #0284c7;          /* Sky Ocean Blue */
+  --primary-hover: #0369a1;    /* Deep Sky Blue */
+  --primary-light: #e0f2fe;    /* Soft Sky Tint */
+  --primary-glow: rgba(2, 132, 199, 0.2);
+
+  --cta-emerald: #0ea5e9;      /* Bright Sky Accent */
+  --cta-emerald-hover: #0284c7;
+  --nav-navy: #eaf4ff;         /* Soft White-Blue Nav Surface */
+  --nav-navy-hover: #d8ecff;
+  --badge-highlight: #e0f2fe;  /* Soft Sky Brand Tag */
 
   --accent-gold: #f59e0b;      /* Amber Gold */
-  --accent-red: #ef4444;       /* Vietnam Red */
-  --accent-blue: #3b82f6;
+  --accent-red: #ef4444;       /* Emergency Red */
+  --accent-blue: #38bdf8;
 
-  /* Neutrals (Light Mode) */
-  --bg-main: #f8fafc;
-  --bg-card: rgba(255, 255, 255, 0.85);
-  --bg-card-hover: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.7);
-  --border-color: rgba(226, 232, 240, 0.8);
-  --border-hover: rgba(13, 148, 136, 0.3);
+  /* Neutrals (White blended with Soft Light Blue) */
+  --bg-main: #f4f9ff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e8f3ff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fafdff;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --border-color: #d6e8fb;
+  --border-hover: rgba(2, 132, 199, 0.45);
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --heading-color: #0c2d48;
+  --text-primary: #0f2942;
+  --text-secondary: #4a6580;
+  --text-muted: #7e97b0;
   --text-inverse: #ffffff;
 
   /* Gradients */
-  --gradient-hero: linear-gradient(135deg, #0d9488 0%, #065f46 50%, #0f172a 100%);
-  --gradient-card: linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(248,250,252,0.95) 100%);
-  --gradient-badge: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  --gradient-hero: linear-gradient(90deg, rgba(12, 45, 72, 0.72) 0%, rgba(12, 45, 72, 0.38) 55%, rgba(2, 132, 199, 0.16) 100%);
+  --gradient-card: linear-gradient(180deg, #ffffff 0%, #f5faff 100%);
+  --gradient-badge: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  --gradient-soft-blue: linear-gradient(135deg, #ffffff 0%, #eaf4ff 55%, #dcf0ff 100%);
 
-  /* Typography */
-  --font-heading: 'Outfit', sans-serif;
-  --font-body: 'Plus Jakarta Sans', sans-serif;
+  /* Typography - Unified Plus Jakarta Sans */
+  --font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Shadows & Glass */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 25px -3px rgba(13, 148, 136, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
-  --shadow-card-hover: 0 20px 30px -10px rgba(13, 148, 136, 0.15);
+  --shadow-sm: 0 2px 8px rgba(2, 132, 199, 0.06);
+  --shadow-md: 0 6px 20px rgba(2, 132, 199, 0.09);
+  --shadow-lg: 0 14px 34px rgba(2, 132, 199, 0.12);
+  --shadow-card-hover: 0 18px 34px -8px rgba(2, 132, 199, 0.18);
   --blur-glass: blur(12px);
 
   /* Transitions & Border Radius */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-full: 9999px;
   --transition-fast: 0.18s ease;
-  --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Dark Mode Tokens */
 [data-theme='dark'] {
-  --bg-main: #090d16;
-  --bg-card: rgba(15, 23, 42, 0.75);
-  --bg-card-hover: rgba(30, 41, 59, 0.85);
-  --bg-glass: rgba(15, 23, 42, 0.65);
-  --border-color: rgba(51, 65, 85, 0.6);
-  --border-hover: rgba(13, 148, 136, 0.5);
+  color-scheme: dark;
+  --primary-light: rgba(56, 189, 248, 0.16);
+  --bg-main: #0b1520;
+  --bg-surface: #112030;
+  --bg-subtle: #142638;
+  --bg-card: #132436;
+  --bg-card-hover: #1a3047;
+  --bg-glass: rgba(17, 32, 48, 0.88);
+  --border-color: rgba(71, 95, 118, 0.45);
+  --border-hover: rgba(56, 189, 248, 0.55);
 
+  --heading-color: #f1f5f9;
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
-  --text-muted: #64748b;
+  --text-muted: #7c90a4;
   --text-inverse: #0f172a;
 
-  --gradient-card: linear-gradient(180deg, rgba(30,41,59,0.7) 0%, rgba(15,23,42,0.85) 100%);
-  --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.5);
-  --shadow-card-hover: 0 20px 35px -10px rgba(13, 148, 136, 0.25);
+  --gradient-card: linear-gradient(180deg, #15283c 0%, #101f30 100%);
+  --gradient-soft-blue: linear-gradient(135deg, #0f1f30 0%, #162e44 100%);
+  --shadow-lg: 0 14px 32px rgba(0, 0, 0, 0.45);
+  --shadow-card-hover: 0 18px 35px -8px rgba(0, 0, 0, 0.55);
 }
