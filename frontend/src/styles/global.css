@@ -25,8 +25,8 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
-  color: var(--text-primary);
-  line-height: 1.25;
+  color: var(--heading-color, var(--text-primary));
+  line-height: 1.22;
   font-weight: 700;
 }
 
@@ -36,13 +36,27 @@ a {
   transition: color var(--transition-fast);
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font-family: var(--font-body);
+}
+
+button {
   cursor: pointer;
   border: none;
   background: none;
-  outline: none;
   transition: all var(--transition-fast);
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 img {
@@ -59,8 +73,62 @@ img {
   padding: 0 1.5rem;
 }
 
+.section {
+  padding: 4.5rem 0;
+}
+
+.section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+
+.section-title {
+  font-size: clamp(1.65rem, 2.8vw, 2.15rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin: 0 0 0.45rem;
+}
+
+.section-subtitle {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  max-width: 640px;
+  line-height: 1.6;
+  margin: 0;
+}
+
 .section-py {
   padding: 4.5rem 0;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 0 1rem;
+  }
+  .section,
+  .section-py {
+    padding: 3rem 0;
+  }
+  .section-header {
+    align-items: flex-start;
+    margin-bottom: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Custom Scrollbar */

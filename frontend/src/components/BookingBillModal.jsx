@@ -60,7 +60,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           flexDirection: 'column',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
           overflow: 'hidden',
-          fontFamily: 'system-ui, -apple-system, sans-serif'
+          fontFamily: 'var(--font-body)'
         }}
       >
         {/* MODAL HEADER */}

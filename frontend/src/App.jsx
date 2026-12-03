@@ -125,8 +125,8 @@ export default function App() {
 
         <Footer />
 
-        {/* Global AI Assistant Floating Widget for Foreigner */}
-        <FloatingChatWidget />
+        {/* Global AI Assistant & Emergency SOS Floating Dock for Foreigner */}
+        <FloatingChatWidget onOpenEmergency={() => setIsEmergencyOpen(true)} />
 
         {/* Emergency Quick Hub Modal */}
         <EmergencyModal

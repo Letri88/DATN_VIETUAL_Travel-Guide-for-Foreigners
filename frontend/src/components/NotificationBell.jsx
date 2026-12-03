@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Bell,
   CheckCheck,
@@ -13,34 +14,35 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { getMyNotifications, markNotificationsRead, checkMyReminders } from '../api/bookings';
 import notify from '../utils/notify';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const TYPE_META = {
   tour_reminder: {
-    label: 'Lịch Tour',
+    labelKey: 'notifications.type_tour',
     color: '#0284c7',
     bg: '#e0f2fe',
     Icon: Compass,
   },
   visa_reminder: {
-    label: 'Hạn Visa',
+    labelKey: 'notifications.type_visa',
     color: '#ea580c',
     bg: '#ffedd5',
     Icon: ShieldAlert,
   },
   lease_reminder: {
-    label: 'Thuê nhà',
+    labelKey: 'notifications.type_lease',
     color: '#7c3aed',
     bg: '#ede9fe',
     Icon: Home,
   },
   booking_update: {
-    label: 'Giao dịch',
+    labelKey: 'notifications.type_booking',
     color: '#059669',
     bg: '#d1fae5',
     Icon: CreditCard,
   },
   system_alert: {
-    label: 'Hệ thống',
+    labelKey: 'notifications.type_system',
     color: '#2563eb',
     bg: '#dbeafe',
     Icon: MessageSquare,
@@ -63,6 +65,7 @@ function resolveTargetUrl(notif) {
 }
 
 export default function NotificationBell({ dark = false }) {
+  const { t } = useTranslation();
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -73,6 +76,10 @@ export default function NotificationBell({ dark = false }) {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'reminders' | 'unread'
   const [syncing, setSyncing] = useState(false);
   const containerRef = useRef(null);
+
+  const { tr } = useAutoTranslate(
+    notifications.flatMap((n) => [n.title, n.content])
+  );
 
   const fetchList = useCallback(async (withSync = false) => {
     if (!isAuthenticated) return;
@@ -284,7 +291,7 @@ export default function NotificationBell({ dark = false }) {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                  Thông báo & Nhắc nhở
+                  {t('notifications.title')}
                 </span>
                 {unreadCount > 0 && (
                   <span
@@ -297,7 +304,7 @@ export default function NotificationBell({ dark = false }) {
                       fontWeight: 800,
                     }}
                   >
-                    {unreadCount} mới
+                    {t('notifications.new_badge', { count: unreadCount })}
                   </span>
                 )}
               </div>
@@ -306,7 +313,7 @@ export default function NotificationBell({ dark = false }) {
                 <button
                   type="button"
                   onClick={handleManualSync}
-                  title="Kiểm tra nhắc nhở mới"
+                  title={t('notifications.sync_title')}
                   style={{
                     border: 'none',
                     background: 'transparent',
@@ -334,7 +341,7 @@ export default function NotificationBell({ dark = false }) {
                       gap: '4px',
                     }}
                   >
-                    <CheckCheck size={14} /> Đọc tất cả
+                    <CheckCheck size={14} /> {t('notifications.mark_all_read')}
                   </button>
                 )}
               </div>
@@ -343,9 +350,9 @@ export default function NotificationBell({ dark = false }) {
             {/* Filter Pills */}
             <div style={{ display: 'flex', gap: '6px', marginTop: '10px' }}>
               {[
-                { key: 'all', label: 'Tất cả' },
-                { key: 'reminders', label: 'Nhắc lịch / Visa' },
-                { key: 'unread', label: 'Chưa đọc' },
+                { key: 'all', label: t('notifications.tab_all') },
+                { key: 'reminders', label: t('notifications.tab_reminders') },
+                { key: 'unread', label: t('notifications.tab_unread') },
               ].map((tab) => {
                 const active = activeTab === tab.key;
                 return (
@@ -376,7 +383,7 @@ export default function NotificationBell({ dark = false }) {
           <div style={{ overflowY: 'auto', maxHeight: '370px' }}>
             {filteredItems.length === 0 ? (
               <div style={{ padding: '32px 18px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                Không có thông báo nào trong mục này.
+                {t('notifications.empty')}
               </div>
             ) : (
               filteredItems.map((n) => {
@@ -434,7 +441,7 @@ export default function NotificationBell({ dark = false }) {
                             color: meta.color,
                           }}
                         >
-                          {meta.label}
+                          {t(meta.labelKey)}
                         </span>
                         <span style={{ fontSize: '11px', color: '#94a3b8' }}>
                           {n.scheduled_at ? new Date(n.scheduled_at).toLocaleString('vi-VN') : ''}
@@ -450,7 +457,7 @@ export default function NotificationBell({ dark = false }) {
                             marginBottom: '2px',
                           }}
                         >
-                          {n.title}
+                          {tr(n.title)}
                         </div>
                       )}
 
@@ -462,7 +469,7 @@ export default function NotificationBell({ dark = false }) {
                           lineHeight: 1.45,
                         }}
                       >
-                        {n.content}
+                        {tr(n.content)}
                       </div>
                     </div>
 

@@ -13,6 +13,8 @@ import {
   X,
   ArrowRight,
 } from 'lucide-react';
+import i18n from '../i18n';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const VARIANT_STYLES = {
   success: {
@@ -56,6 +58,11 @@ const VARIANT_STYLES = {
 function ToastCard({ id, variant = 'info', title, description, badge, actionLabel, onAction, customIcon }) {
   const cfg = VARIANT_STYLES[variant] || VARIANT_STYLES.info;
   const IconComp = customIcon || cfg.Icon;
+  const { tr } = useAutoTranslate([title, description, badge, actionLabel]);
+  const displayTitle = tr(title);
+  const displayDescription = tr(description);
+  const displayBadge = tr(badge);
+  const displayActionLabel = tr(actionLabel);
 
   return (
     <div
@@ -71,7 +78,7 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
         display: 'flex',
         alignItems: 'flex-start',
         gap: '12px',
-        fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        fontFamily: 'var(--font-body)',
         pointerEvents: 'auto',
       }}
     >
@@ -101,9 +108,9 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
               lineHeight: 1.35,
             }}
           >
-            {title}
+            {displayTitle}
           </span>
-          {badge && (
+          {displayBadge && (
             <span
               style={{
                 fontSize: '10.5px',
@@ -116,12 +123,12 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
                 color: cfg.accent,
               }}
             >
-              {badge}
+              {displayBadge}
             </span>
           )}
         </div>
 
-        {description && (
+        {displayDescription && (
           <p
             style={{
               margin: '4px 0 0',
@@ -131,11 +138,11 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
               wordBreak: 'break-word',
             }}
           >
-            {description}
+            {displayDescription}
           </p>
         )}
 
-        {actionLabel && onAction && (
+        {displayActionLabel && onAction && (
           <button
             type="button"
             onClick={() => {
@@ -157,7 +164,7 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
               cursor: 'pointer',
             }}
           >
-            <span>{actionLabel}</span>
+            <span>{displayActionLabel}</span>
             <ArrowRight size={13} />
           </button>
         )}
@@ -222,16 +229,21 @@ export const notify = {
   },
 
   authSuccess(user, customTitle) {
-    const displayName = user?.full_name || user?.username || user?.email?.split('@')[0] || 'bạn';
-    const roleBadge = ROLE_LABELS[user?.role] || 'Vietual';
+    const displayName = user?.full_name || user?.username || user?.email?.split('@')[0] || '';
+    const roleKeyMap = {
+      admin: 'toasts.role_admin',
+      provider: 'toasts.role_provider',
+      foreigner: 'toasts.role_foreigner',
+    };
+    const roleBadge = roleKeyMap[user?.role] ? i18n.t(roleKeyMap[user.role]) : 'Vietual';
     return toast.custom(
       (id) => (
         <ToastCard
           id={id}
           variant="auth"
-          title={customTitle || 'Đăng nhập thành công!'}
+          title={customTitle || i18n.t('toasts.login_success')}
           badge={roleBadge}
-          description={`Chào mừng ${displayName} quay trở lại hệ sinh thái Vietual.`}
+          description={i18n.t('toasts.welcome_back', { name: displayName })}
         />
       ),
       { duration: 4000 }
@@ -244,8 +256,8 @@ export const notify = {
         <ToastCard
           id={id}
           variant="logout"
-          title="Đã đăng xuất tài khoản"
-          description={message || 'Phiên làm việc của bạn đã kết thúc an toàn. Hẹn gặp lại!'}
+          title={i18n.t('toasts.logout_title')}
+          description={message || i18n.t('toasts.logout_desc')}
         />
       ),
       { duration: 3200 }
@@ -254,11 +266,11 @@ export const notify = {
 
   reminder(notif, onNavigate) {
     const typeMap = {
-      tour_reminder: { variant: 'info', badge: 'Lịch Tour', Icon: Compass },
-      visa_reminder: { variant: 'warning', badge: 'Hạn Visa', Icon: ShieldAlert },
-      lease_reminder: { variant: 'info', badge: 'Thuê nhà', Icon: Home },
+      tour_reminder: { variant: 'info', badge: i18n.t('notifications.type_tour'), Icon: Compass },
+      visa_reminder: { variant: 'warning', badge: i18n.t('notifications.type_visa'), Icon: ShieldAlert },
+      lease_reminder: { variant: 'info', badge: i18n.t('notifications.type_lease'), Icon: Home },
     };
-    const meta = typeMap[notif?.type] || { variant: 'info', badge: 'Nhắc nhở', Icon: Info };
+    const meta = typeMap[notif?.type] || { variant: 'info', badge: i18n.t('toasts.reminder_badge'), Icon: Info };
 
     return toast.custom(
       (id) => (
@@ -267,9 +279,9 @@ export const notify = {
           variant={meta.variant}
           customIcon={meta.Icon}
           badge={meta.badge}
-          title={notif?.title || notif?.type_display || 'Nhắc nhở quan trọng'}
+          title={notif?.title || notif?.type_display || i18n.t('toasts.reminder_default')}
           description={notif?.content}
-          actionLabel={onNavigate ? 'Xem chi tiết' : undefined}
+          actionLabel={onNavigate ? i18n.t('toasts.view_detail') : undefined}
           onAction={onNavigate}
         />
       ),

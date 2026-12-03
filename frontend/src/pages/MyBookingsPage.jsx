@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   Calendar, Users, MapPin, Building2, Clock, CheckCircle2, 
   XCircle, Receipt, CreditCard, AlertCircle, AlertTriangle, Compass, 
@@ -16,8 +17,10 @@ import BookingBillModal from '../components/BookingBillModal';
 import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import CustomerDisputeModal from '../components/CustomerDisputeModal';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function MyBookingsPage() {
+  const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
   const dialog = useDialog();
   const navigate = useNavigate();
@@ -201,19 +204,19 @@ export default function MyBookingsPage() {
   const respondedInquiriesCount = inquiries.filter((i) => i.status === 'responded').length;
 
   return (
-    <div style={{ backgroundColor: '#f8fafc', minHeight: '85vh', padding: '36px 16px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div style={{ backgroundColor: 'var(--bg-main)', minHeight: '85vh', padding: '36px 16px', fontFamily: 'var(--font-body)' }}>
       <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
         {/* PAGE HEADER */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', marginBottom: '22px' }}>
           <div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '4px 10px', borderRadius: '20px', backgroundColor: '#e0f2fe', color: '#0284c7', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
-              <ShieldCheck size={14} /> GIAO DỊCH BẢO HỘ TRUNG GIAN ESCROW
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '4px 10px', borderRadius: '20px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+              <ShieldCheck size={14} /> {t('bookings.escrow_badge')}
             </div>
-            <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: '#0f172a' }}>
-              Quản lý Đơn đặt chỗ & Hộp thư Hỏi đáp
+            <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: 'var(--heading-color)' }}>
+              {t('bookings.page_title')}
             </h1>
-            <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: '#64748b' }}>
-              Theo dõi tình trạng đặt Tour, Đặt cọc giữ chỗ căn hộ và xem phản hồi tư vấn từ Chủ nhà trên Sàn.
+            <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+              {t('bookings.page_subtitle')}
             </p>
           </div>
 
@@ -228,16 +231,16 @@ export default function MyBookingsPage() {
                 alignItems: 'center',
                 gap: '6px',
                 padding: '9px 16px',
-                backgroundColor: '#ffffff',
-                border: '1px solid #cbd5e1',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
                 borderRadius: '8px',
-                color: '#334155',
+                color: 'var(--text-primary)',
                 fontSize: '0.85rem',
                 fontWeight: 600,
                 cursor: 'pointer'
               }}
             >
-              <RefreshCw size={15} className={loading || inquiriesLoading ? 'animate-spin' : ''} /> Làm mới
+              <RefreshCw size={15} className={loading || inquiriesLoading ? 'animate-spin' : ''} /> {t('common.refresh')}
             </button>
             <Link
               to="/services"
@@ -254,7 +257,7 @@ export default function MyBookingsPage() {
                 fontWeight: 700
               }}
             >
-              <Compass size={16} /> Khám phá dịch vụ
+              <Compass size={16} /> {t('home.view_all_services')}
             </Link>
           </div>
         </div>
@@ -264,7 +267,7 @@ export default function MyBookingsPage() {
           display: 'flex',
           gap: '12px',
           marginBottom: '22px',
-          borderBottom: '2px solid #e2e8f0',
+          borderBottom: '2px solid var(--border-color)',
           paddingBottom: '12px',
           flexWrap: 'wrap'
         }}>
@@ -274,9 +277,9 @@ export default function MyBookingsPage() {
             style={{
               padding: '11px 20px',
               borderRadius: '12px',
-              border: activeSection === 'bookings' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-              backgroundColor: activeSection === 'bookings' ? '#f0f9ff' : '#ffffff',
-              color: activeSection === 'bookings' ? '#0284c7' : '#475569',
+              border: activeSection === 'bookings' ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+              backgroundColor: activeSection === 'bookings' ? 'var(--primary-light)' : 'var(--bg-surface)',
+              color: activeSection === 'bookings' ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.92rem',
               fontWeight: 800,
               cursor: 'pointer',
@@ -287,7 +290,7 @@ export default function MyBookingsPage() {
             }}
           >
             <Receipt size={18} />
-            <span>Đơn đặt dịch vụ & Đặt cọc ({counts.all || 0})</span>
+            <span>{t('bookings.section_bookings', { count: counts.all || 0 })}</span>
           </button>
 
           <button
@@ -296,9 +299,9 @@ export default function MyBookingsPage() {
             style={{
               padding: '11px 20px',
               borderRadius: '12px',
-              border: activeSection === 'inquiries' ? '2px solid #0284c7' : '1px solid #cbd5e1',
-              backgroundColor: activeSection === 'inquiries' ? '#f0f9ff' : '#ffffff',
-              color: activeSection === 'inquiries' ? '#0284c7' : '#475569',
+              border: activeSection === 'inquiries' ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+              backgroundColor: activeSection === 'inquiries' ? 'var(--primary-light)' : 'var(--bg-surface)',
+              color: activeSection === 'inquiries' ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.92rem',
               fontWeight: 800,
               cursor: 'pointer',
@@ -309,7 +312,7 @@ export default function MyBookingsPage() {
             }}
           >
             <MessageSquare size={18} />
-            <span>Hộp thư Hỏi đáp Dịch vụ ({inquiries.length})</span>
+            <span>{t('bookings.section_inquiries', { count: inquiries.length })}</span>
             {respondedInquiriesCount > 0 && (
               <span style={{
                 padding: '2px 8px',
@@ -344,12 +347,12 @@ export default function MyBookingsPage() {
               {/* Tabs */}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {[
-                  { id: 'all', label: 'Tất cả đơn', count: counts.all },
-                  { id: 'awaiting_payment', label: 'Chờ thanh toán', count: (counts.awaiting_payment || 0) + (counts.pending || 0) },
-                  { id: 'confirmed', label: 'Đã xác nhận', count: counts.confirmed },
-                  { id: 'completed', label: 'Hoàn tất', count: counts.completed },
-                  { id: 'refunded', label: 'Đã hoàn tiền', count: counts.refunded },
-                  { id: 'cancelled', label: 'Đã hủy', count: counts.cancelled },
+                  { id: 'all', label: t('bookings.tab_all'), count: counts.all },
+                  { id: 'awaiting_payment', label: t('bookings.tab_awaiting'), count: (counts.awaiting_payment || 0) + (counts.pending || 0) },
+                  { id: 'confirmed', label: t('bookings.tab_confirmed'), count: counts.confirmed },
+                  { id: 'completed', label: t('bookings.tab_completed'), count: counts.completed },
+                  { id: 'refunded', label: t('bookings.tab_refunded'), count: counts.refunded },
+                  { id: 'cancelled', label: t('bookings.tab_cancelled'), count: counts.cancelled },
                 ].map((tab) => (
                   <button
                     key={tab.id}

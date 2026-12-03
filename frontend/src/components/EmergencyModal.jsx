@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, PhoneCall, X, MapPin } from 'lucide-react';
+import { ShieldAlert, PhoneCall, X, MapPin, ArrowRight } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
 
 export default function EmergencyModal({ isOpen, onClose }) {
@@ -20,13 +22,13 @@ export default function EmergencyModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   const hotlines = [
-    { name: 'Cấp cứu y tế', number: '115', color: '#ef4444', desc: 'Bệnh viện & Xe cấp cứu khẩn cấp' },
-    { name: 'Cảnh sát / Công an', number: '113', color: '#3b82f6', desc: 'An ninh trật tự & Tai nạn giao thông' },
-    { name: 'Cứu nạn & Cứu hỏa', number: '114', color: '#f59e0b', desc: 'Hỏa hoạn & Cứu nạn khẩn cấp' },
+    { name: t('emergency_hub.medical_name'), number: '115', color: '#ef4444', desc: t('emergency_hub.medical_desc') },
+    { name: t('emergency_hub.police_name'), number: '113', color: '#3b82f6', desc: t('emergency_hub.police_desc') },
+    { name: t('emergency_hub.fire_name'), number: '114', color: '#f59e0b', desc: t('emergency_hub.fire_desc') },
   ];
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
+  return createPortal(
+    <div className="modal-overlay" style={{ zIndex: 9999 }} onClick={onClose}>
       <div className="modal-content animate-fade-in" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -87,7 +89,7 @@ export default function EmergencyModal({ isOpen, onClose }) {
         </h4>
         <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {loading ? (
-            <p style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)' }}>Đang tải danh bạ...</p>
+            <p style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)' }}>{t('emergency_hub.loading_contacts')}</p>
           ) : (
             contacts
               .filter((c) => c.contact_type === 'embassy' || c.contact_type === 'helpline')
@@ -125,7 +127,20 @@ export default function EmergencyModal({ isOpen, onClose }) {
               ))
           )}
         </div>
+
+        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end' }}>
+          <Link
+            to="/emergency"
+            onClick={onClose}
+            className="btn btn-outline"
+            style={{ fontSize: '0.88rem', padding: '0.5rem 1rem' }}
+          >
+            <span>{t('emergency_hub.btn_view_directory', 'Xem đầy đủ Danh bạ Khẩn cấp')}</span>
+            <ArrowRight size={15} />
+          </Link>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -43,55 +43,63 @@ export default function CategoryPage() {
   }, [slug, searchKeyword, i18n.language]);
 
   return (
-    <div className="section">
-      <div className="container">
-        {/* Category Header */}
-        <div style={{ marginBottom: '2.5rem' }}>
-          <Link to="/" className="btn btn-outline" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
-            <ArrowLeft size={16} />
+    <div>
+      {/* Subpage White & Soft Sky-Blue Banner */}
+      <section className="wt-page-banner">
+        <div className="container">
+          <Link
+            to="/"
+            className="btn btn-outline"
+            style={{ padding: '0.4rem 0.9rem', fontSize: '0.84rem', marginBottom: '1.25rem', backgroundColor: '#ffffff' }}
+          >
+            <ArrowLeft size={15} />
             <span>{t('nav.home')}</span>
           </Link>
 
-          <h1 style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.75rem' }}>
+          <h1 style={{ fontSize: 'clamp(1.9rem, 3.8vw, 2.6rem)', fontWeight: 800, color: 'var(--heading-color)', marginBottom: '0.65rem' }}>
             {activeCategory ? activeCategory.name : t('nav.handbook')}
           </h1>
-          <p style={{ fontSize: '1.1rem', color: 'var(--text-secondary)', maxWidth: '750px', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', maxWidth: '720px', lineHeight: 1.6, margin: 0 }}>
             {activeCategory?.description}
           </p>
         </div>
+      </section>
 
-        {/* Category Tabs */}
-        <div style={{ display: 'flex', gap: '0.6rem', overflowX: 'auto', paddingBottom: '1rem', marginBottom: '2.5rem' }}>
-          {categories.map((cat) => (
-            <Link
-              key={cat.id || cat.slug}
-              to={`/categories/${cat.slug}`}
-              className={`btn ${cat.slug === slug ? 'btn-primary' : 'btn-outline'}`}
-              style={{ padding: '0.5rem 1.1rem', whiteSpace: 'nowrap', fontSize: '0.92rem' }}
-            >
-              {cat.name}
-            </Link>
-          ))}
-        </div>
-
-        {/* Articles Grid */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
-            Đang tải dữ liệu...
-          </div>
-        ) : articles.length > 0 ? (
-          <div className="grid-articles">
-            {articles.map((article) => (
-              <ArticleCard key={article.id || article.slug} article={article} />
+      <div className="section" style={{ paddingTop: '2.5rem' }}>
+        <div className="container">
+          {/* Category Tabs */}
+          <div style={{ display: 'flex', gap: '0.6rem', overflowX: 'auto', paddingBottom: '1rem', marginBottom: '2.25rem' }}>
+            {categories.map((cat) => (
+              <Link
+                key={cat.id || cat.slug}
+                to={`/categories/${cat.slug}`}
+                className={`btn ${cat.slug === (slug || activeCategory?.slug) ? 'btn-primary' : 'btn-outline'}`}
+                style={{ padding: '0.5rem 1.15rem', whiteSpace: 'nowrap', fontSize: '0.92rem' }}
+              >
+                {cat.name}
+              </Link>
             ))}
           </div>
-        ) : (
-          <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-            <Search size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px auto' }} />
-            <h3 style={{ color: 'var(--text-primary)', fontSize: '1.2rem', marginBottom: '0.5rem' }}>Không tìm thấy bài viết phù hợp</h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục khác.</p>
-          </div>
-        )}
+
+          {/* Articles Grid */}
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
+              Đang tải dữ liệu...
+            </div>
+          ) : articles.length > 0 ? (
+            <div className="grid-articles">
+              {articles.map((article) => (
+                <ArticleCard key={article.id || article.slug} article={article} />
+              ))}
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+              <Search size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px auto' }} />
+              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.2rem', marginBottom: '0.5rem' }}>Không tìm thấy bài viết phù hợp</h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục khác.</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -40,40 +40,38 @@ export default function EmergencyPage() {
   });
 
   return (
-    <div className="section">
-      <div className="container">
-        <Link to="/" className="btn btn-outline" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
-          <ArrowLeft size={16} />
-          <span>{t('nav.home')}</span>
-        </Link>
-
-        {/* Emergency Header */}
-        <div style={{ textAlign: 'center', maxWidth: '750px', margin: '0 auto 3rem auto' }}>
+    <div>
+      {/* Emergency White & Soft Sky-Blue Banner */}
+      <section className="wt-page-banner">
+        <div className="container" style={{ textAlign: 'center', maxWidth: '800px' }}>
           <div style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '0.5rem',
             backgroundColor: '#fee2e2',
+            border: '1px solid #fecaca',
             color: '#dc2626',
-            padding: '0.4rem 1.25rem',
+            padding: '0.35rem 1rem',
             borderRadius: 'var(--radius-full)',
             fontWeight: 700,
-            fontSize: '0.9rem',
+            fontSize: '0.82rem',
+            textTransform: 'uppercase',
+            letterSpacing: '0.06em',
             marginBottom: '1rem',
           }}>
-            <ShieldAlert size={18} />
+            <ShieldAlert size={17} />
             <span>{t('emergency_hub.badge')}</span>
           </div>
 
-          <h1 style={{ fontSize: '2.4rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '1rem' }}>
+          <h1 style={{ fontSize: 'clamp(1.95rem, 4vw, 2.6rem)', fontWeight: 800, color: 'var(--heading-color)', marginBottom: '0.85rem' }}>
             {t('emergency_hub.title')}
           </h1>
-          <p style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '1.04rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '1.75rem' }}>
             {t('emergency_hub.desc')}
           </p>
 
           {/* Quick Search */}
-          <div style={{ marginTop: '2rem', position: 'relative' }}>
+          <div style={{ position: 'relative', maxWidth: '620px', margin: '0 auto' }}>
             <input
               type="text"
               placeholder={t('emergency_hub.search_placeholder')}
@@ -82,38 +80,41 @@ export default function EmergencyPage() {
               style={{
                 width: '100%',
                 padding: '0.85rem 1.25rem 0.85rem 3rem',
-                borderRadius: 'var(--radius-full)',
+                borderRadius: 'var(--radius-md)',
                 border: '1.5px solid var(--border-color)',
-                background: 'var(--bg-card)',
+                background: 'var(--bg-surface)',
                 color: 'var(--text-primary)',
-                fontSize: '1rem',
+                fontSize: '0.98rem',
                 outline: 'none',
-                boxShadow: 'var(--shadow-sm)',
+                boxShadow: '0 10px 26px rgba(2, 132, 199, 0.1)',
               }}
             />
-            <Search size={18} color="var(--text-muted)" style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)' }} />
+            <Search size={18} color="#0284c7" style={{ position: 'absolute', left: '1.1rem', top: '50%', transform: 'translateY(-50%)' }} />
           </div>
         </div>
+      </section>
 
-        {/* Filter Pills */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '2.5rem' }}>
-          {[
-            { key: 'all', label: t('emergency_hub.filter_all') },
-            { key: 'medical', label: t('emergency_hub.filter_medical') },
-            { key: 'police', label: t('emergency_hub.filter_police') },
-            { key: 'embassy', label: t('emergency_hub.filter_embassy') },
-            { key: 'helpline', label: t('emergency_hub.filter_helpline') },
-          ].map((item) => (
-            <button
-              key={item.key}
-              onClick={() => setFilterType(item.key)}
-              className={`btn ${filterType === item.key ? 'btn-primary' : 'btn-outline'}`}
-              style={{ padding: '0.45rem 1rem', fontSize: '0.9rem', borderRadius: 'var(--radius-full)' }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+      <div className="section" style={{ paddingTop: '2.5rem' }}>
+        <div className="container">
+          {/* Filter Pills */}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '2.5rem' }}>
+            {[
+              { key: 'all', label: t('emergency_hub.filter_all') },
+              { key: 'medical', label: t('emergency_hub.filter_medical') },
+              { key: 'police', label: t('emergency_hub.filter_police') },
+              { key: 'embassy', label: t('emergency_hub.filter_embassy') },
+              { key: 'helpline', label: t('emergency_hub.filter_helpline') },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setFilterType(item.key)}
+                className={`btn ${filterType === item.key ? 'btn-primary' : 'btn-outline'}`}
+                style={{ padding: '0.45rem 1.1rem', fontSize: '0.9rem' }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
 
         {/* Emergency Contacts Cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
@@ -170,6 +171,7 @@ export default function EmergencyPage() {
               </a>
             </div>
           ))}
+          </div>
         </div>
       </div>
     </div>

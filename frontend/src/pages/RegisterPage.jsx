@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { UserPlus, User, Mail, Lock, Check, X, CheckCircle2 } from 'lucide-react';
+import { UserPlus, User, Mail, Lock, Check, X, CheckCircle2, MapPin } from 'lucide-react';
 import { authAPI } from '../api/auth';
 import notify from '../utils/notify';
 
@@ -85,7 +85,27 @@ export default function RegisterPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <div className="auth-shell">
+        <aside
+          className="auth-showcase"
+          style={{
+            backgroundImage:
+              "url('https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1200&q=85')",
+          }}
+        >
+          <div className="auth-showcase-content">
+            <div className="auth-showcase-pill">
+              <MapPin size={14} style={{ color: '#7dd3fc' }} />
+              <span>{t('auth.register_showcase_pill')}</span>
+            </div>
+            <h2 className="auth-showcase-title">{t('auth.register_showcase_title')}</h2>
+            <p className="auth-showcase-desc">
+              {t('auth.register_showcase_desc')}
+            </p>
+          </div>
+        </aside>
+
+        <div className="auth-card">
         <div className="auth-header">
           <div className="auth-icon-wrapper">
             <UserPlus size={28} />
@@ -242,6 +262,7 @@ export default function RegisterPage() {
               {t('auth.btn_login')}
             </Link>
           </p>
+        </div>
         </div>
       </div>
     </div>
