@@ -33,7 +33,13 @@
     "close_menu": "Close navigation menu",
     "system_time_title": "Current local time",
     "services": "Services",
-    "my_bookings": "My Bookings"
+    "my_bookings": "My Bookings",
+    "handbook_articles": "Handbook Articles",
+    "handbook_articles_desc": "Visa, housing, culture & expat tips",
+    "food_map": "Food Heatmap",
+    "food_map_desc": "Authentic local eats & Google Maps directions",
+    "videos": "Promo Videos",
+    "videos_desc": "Real-life Vietnam Reels from locals & hosts"
   },
   "hero": {
     "badge": "Vietual - #1 Digital Handbook in Vietnam",
@@ -446,5 +452,46 @@
     "reminder_default": "Important Reminder",
     "reminder_badge": "Reminder",
     "view_detail": "View details"
+  },
+  "food_map": {
+    "badge": "VIETUAL FOOD HEATMAP",
+    "title": "Authentic Local Food Heatmap",
+    "home_banner_title": "Local Food Heatmap & One-Tap Google Maps Directions",
+    "home_banner_desc": "Spot bustling street food alleys, hidden specialty cafes, and night markets across Vietnam — open turn-by-turn Google Maps directions in one click.",
+    "explore_btn": "Open Food Heatmap",
+    "search_placeholder": "Search Pho, Mi Quang, Banh Mi...",
+    "all_cities": "All cities",
+    "near_me": "Near me",
+    "directions": "Google Maps Directions",
+    "mode_both": "Combined",
+    "mode_heat": "Heatmap",
+    "mode_pins": "Pins",
+    "satellite": "Satellite",
+    "roadmap": "Roadmap",
+    "heat_low": "Warm",
+    "heat_high": "Hotspot 🔥",
+    "cat_all": "All Spots",
+    "cat_street_food": "Street Food",
+    "cat_local_specialty": "Local Specialties",
+    "cat_hidden_cafe": "Hidden Cafes",
+    "cat_seafood": "Fresh Seafood",
+    "cat_night_market": "Night Markets",
+    "cat_vegan": "Vegan & Healthy"
+  },
+  "videos": {
+    "badge": "VIETNAM IN MOTION • REELS",
+    "title": "Vietnam Real-Life Video Reels",
+    "home_title": "Vietnam in Motion",
+    "home_subtitle": "Preview local dishes, stays, and destinations through short authentic clips",
+    "view_all": "Watch All Videos",
+    "search_placeholder": "Search places, dishes, experiences...",
+    "cat_all": "All Videos",
+    "cat_food": "Local Food",
+    "cat_tour": "Tours & Sights",
+    "cat_culture": "Culture & Life",
+    "cat_stay": "Stays & Living",
+    "cat_tips": "Travel Tips",
+    "share": "Share",
+    "view_linked_service": "View Linked Service"
   }
 }

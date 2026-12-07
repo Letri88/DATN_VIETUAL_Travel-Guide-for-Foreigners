@@ -33,7 +33,13 @@
     "close_menu": "关闭导航菜单",
     "system_time_title": "当前系统时间",
     "services": "服务",
-    "my_bookings": "我的订单"
+    "my_bookings": "我的订单",
+    "handbook_articles": "指南文章",
+    "handbook_articles_desc": "签证、租房、文化与生活攻略",
+    "food_map": "美食热力图",
+    "food_map_desc": "地道越南美食坐标与 Google 地图导航",
+    "videos": "探索短视频",
+    "videos_desc": "真实直观的越南当地体验视频"
   },
   "hero": {
     "badge": "Vietual - 越南排名第一的数字手册",
@@ -446,5 +452,46 @@
     "reminder_default": "重要提醒",
     "reminder_badge": "提醒",
     "view_detail": "查看详情"
+  },
+  "food_map": {
+    "badge": "VIETUAL 美食热力图",
+    "title": "越南地道美食热力地图",
+    "home_banner_title": "地道美食热力图 & Google 地图一键导航",
+    "home_banner_desc": "探索越南人气街头小吃、隐藏咖啡馆与热闹夜市，一键开启 Google Maps 路线导航。",
+    "explore_btn": "打开美食热力图",
+    "search_placeholder": "搜索河粉、广南面、法棍...",
+    "all_cities": "全部城市",
+    "near_me": "附近美食",
+    "directions": "Google 地图导航",
+    "mode_both": "热力+标记",
+    "mode_heat": "仅热力图",
+    "mode_pins": "仅店铺标记",
+    "satellite": "卫星图",
+    "roadmap": "街道图",
+    "heat_low": "温和",
+    "heat_high": "超人气 🔥",
+    "cat_all": "全部",
+    "cat_street_food": "街头小吃",
+    "cat_local_specialty": "当地特色",
+    "cat_hidden_cafe": "宝藏咖啡馆",
+    "cat_seafood": "鲜活海鲜",
+    "cat_night_market": "夜市小吃",
+    "cat_vegan": "素食轻食"
+  },
+  "videos": {
+    "badge": "越南实景短视频",
+    "title": "越南真实体验短视频",
+    "home_title": "实景视频探索",
+    "home_subtitle": "提前预览餐厅、公寓与热门行程的真实画面",
+    "view_all": "查看全部视频",
+    "search_placeholder": "搜索地点、美食、体验...",
+    "cat_all": "全部视频",
+    "cat_food": "地道美食",
+    "cat_tour": "景点与行程",
+    "cat_culture": "人文生活",
+    "cat_stay": "住宿空间",
+    "cat_tips": "实用贴士",
+    "share": "分享",
+    "view_linked_service": "查看关联服务"
   }
 }

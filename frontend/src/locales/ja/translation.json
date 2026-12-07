@@ -33,7 +33,13 @@
     "close_menu": "メニューを閉じる",
     "system_time_title": "現在時刻",
     "services": "サービス",
-    "my_bookings": "マイ予約"
+    "my_bookings": "マイ予約",
+    "handbook_articles": "ガイド記事",
+    "handbook_articles_desc": "ビザ・住まい・文化・生活ノウハウ",
+    "food_map": "グルメヒートマップ",
+    "food_map_desc": "地元名店マップ＆Googleマップ経路案内",
+    "videos": "ショート動画",
+    "videos_desc": "現地のリアルな体験リール動画"
   },
   "hero": {
     "badge": "Vietual - ベトナムNo.1デジタルハンドブック",
@@ -446,5 +452,46 @@
     "reminder_default": "重要なお知らせ",
     "reminder_badge": "リマインダー",
     "view_detail": "詳細を見る"
+  },
+  "food_map": {
+    "badge": "VIETUAL グルメヒートマップ",
+    "title": "ベトナム現地グルメヒートマップ",
+    "home_banner_title": "現地グルメヒートマップ＆Googleマップ経路案内",
+    "home_banner_desc": "屋台グルメ、隠れ家カフェ、ナイトマーケットの人気エリアを可視化。ワンタップでGoogleマップのナビを起動できます。",
+    "explore_btn": "ヒートマップを開く",
+    "search_placeholder": "フォー、ミークアン、バインミーを検索...",
+    "all_cities": "すべての都市",
+    "near_me": "現在地周辺",
+    "directions": "Googleマップで経路案内",
+    "mode_both": "ヒート＋ピン",
+    "mode_heat": "ヒートマップ",
+    "mode_pins": "ピンのみ",
+    "satellite": "航空写真",
+    "roadmap": "地図",
+    "heat_low": "注目",
+    "heat_high": "大人気 🔥",
+    "cat_all": "すべて",
+    "cat_street_food": "屋台グルメ",
+    "cat_local_specialty": "郷土料理",
+    "cat_hidden_cafe": "隠れ家カフェ",
+    "cat_seafood": "海鮮料理",
+    "cat_night_market": "ナイトマーケット",
+    "cat_vegan": "ヴィーガン"
+  },
+  "videos": {
+    "badge": "VIETNAM IN MOTION • リール",
+    "title": "ベトナム体験ショート動画",
+    "home_title": "動画で見るリアルなベトナム",
+    "home_subtitle": "グルメ・滞在先・ツアーの雰囲気をショート動画で事前チェック",
+    "view_all": "すべての動画を見る",
+    "search_placeholder": "スポット、料理、体験を検索...",
+    "cat_all": "すべての動画",
+    "cat_food": "ローカルグルメ",
+    "cat_tour": "観光＆ツアー",
+    "cat_culture": "文化＆暮らし",
+    "cat_stay": "滞在スペース",
+    "cat_tips": "旅のヒント",
+    "share": "共有",
+    "view_linked_service": "関連サービスを見る"
   }
 }

@@ -33,7 +33,13 @@
     "close_menu": "Закрыть меню",
     "system_time_title": "Текущее время",
     "services": "Услуги",
-    "my_bookings": "Мои заказы"
+    "my_bookings": "Мои заказы",
+    "handbook_articles": "Статьи гида",
+    "handbook_articles_desc": "Визы, жильё, культура и советы экспатам",
+    "food_map": "Тепловая карта еды",
+    "food_map_desc": "Аутентичные кафе и маршруты в Google Maps",
+    "videos": "Видеообзоры",
+    "videos_desc": "Короткие Reels о жизни и отдыхе во Вьетнаме"
   },
   "hero": {
     "badge": "Vietual — Цифровой гид №1 во Вьетнаме",
@@ -446,5 +452,46 @@
     "reminder_default": "Важное напоминание",
     "reminder_badge": "Напоминание",
     "view_detail": "Подробнее"
+  },
+  "food_map": {
+    "badge": "ТЕПЛОВАЯ КАРТА ЕДЫ VIETUAL",
+    "title": "Тепловая карта местной кухни Вьетнама",
+    "home_banner_title": "Тепловая карта гастрономии и маршруты Google Maps",
+    "home_banner_desc": "Находите популярные уличные кафе, скрытые кофейни и ночные рынки Вьетнама с навигацией Google Maps в один клик.",
+    "explore_btn": "Открыть карту еды",
+    "search_placeholder": "Поиск Фо, Ми Куанг, Бань Ми...",
+    "all_cities": "Все города",
+    "near_me": "Рядом со мной",
+    "directions": "Маршрут в Google Maps",
+    "mode_both": "Тепло + Метки",
+    "mode_heat": "Теплокарта",
+    "mode_pins": "Метки",
+    "satellite": "Спутник",
+    "roadmap": "Карта",
+    "heat_low": "Тепло",
+    "heat_high": "Топ место 🔥",
+    "cat_all": "Все места",
+    "cat_street_food": "Уличная еда",
+    "cat_local_specialty": "Местные блюда",
+    "cat_hidden_cafe": "Скрытые кофейни",
+    "cat_seafood": "Морепродукты",
+    "cat_night_market": "Ночные рынки",
+    "cat_vegan": "Веган и ЗОЖ"
+  },
+  "videos": {
+    "badge": "ВЬЕТНАМ В ДВИЖЕНИИ • REELS",
+    "title": "Короткие видеообзоры Вьетнама",
+    "home_title": "Видеообзоры с мест",
+    "home_subtitle": "Смотрите живые видео блюд, апартаментов и экскурсий перед бронированием",
+    "view_all": "Все видео",
+    "search_placeholder": "Поиск локаций, блюд, туров...",
+    "cat_all": "Все видео",
+    "cat_food": "Гастрономия",
+    "cat_tour": "Туры и места",
+    "cat_culture": "Культура и быт",
+    "cat_stay": "Жильё",
+    "cat_tips": "Советы туристам",
+    "share": "Поделиться",
+    "view_linked_service": "Перейти к услуге"
   }
 }

@@ -33,7 +33,13 @@
     "close_menu": "메뉴 닫기",
     "system_time_title": "현재 시간",
     "services": "서비스",
-    "my_bookings": "내 예약"
+    "my_bookings": "내 예약",
+    "handbook_articles": "가이드 아티클",
+    "handbook_articles_desc": "비자, 주거, 문화 및 현지 생활 팁",
+    "food_map": "맛집 히트맵",
+    "food_map_desc": "현지인 찐맛집 및 구글맵 길찾기",
+    "videos": "프로모션 비디오",
+    "videos_desc": "생생한 베트남 현지 릴스 영상"
   },
   "hero": {
     "badge": "Vietual - 베트남 No.1 디지털 핸드북",
@@ -446,5 +452,46 @@
     "reminder_default": "중요 알림",
     "reminder_badge": "리마인더",
     "view_detail": "자세히 보기"
+  },
+  "food_map": {
+    "badge": "VIETUAL 맛집 히트맵",
+    "title": "베트남 로컬 맛집 히트맵",
+    "home_banner_title": "로컬 맛집 히트맵 & 구글맵 원클릭 길찾기",
+    "home_banner_desc": "현지인이 사랑하는 길거리 음식, 숨은 카페, 야시장 핫플을 확인하고 구글맵 길찾기로 바로 이동하세요.",
+    "explore_btn": "맛집 히트맵 열기",
+    "search_placeholder": "쌀국수, 미꽝, 반미 검색...",
+    "all_cities": "모든 도시",
+    "near_me": "내 주변",
+    "directions": "Google 지도 길찾기",
+    "mode_both": "통합 보기",
+    "mode_heat": "히트맵",
+    "mode_pins": "핀 보기",
+    "satellite": "위성",
+    "roadmap": "지도",
+    "heat_low": "보통",
+    "heat_high": "인기 폭발 🔥",
+    "cat_all": "전체",
+    "cat_street_food": "길거리 음식",
+    "cat_local_specialty": "향토 별미",
+    "cat_hidden_cafe": "히든 카페",
+    "cat_seafood": "신선 해산물",
+    "cat_night_market": "야시장",
+    "cat_vegan": "비건 & 헬시"
+  },
+  "videos": {
+    "badge": "VIETNAM IN MOTION • 릴스",
+    "title": "생생한 베트남 체험 영상",
+    "home_title": "영상으로 보는 베트남",
+    "home_subtitle": "맛집, 숙소, 투어 현장을 짧은 영상으로 미리 확인하세요",
+    "view_all": "전체 영상 보기",
+    "search_placeholder": "장소, 음식, 투어 검색...",
+    "cat_all": "전체 영상",
+    "cat_food": "로컬 미식",
+    "cat_tour": "명소 & 투어",
+    "cat_culture": "문화 & 일상",
+    "cat_stay": "숙소 공간",
+    "cat_tips": "여행 꿀팁",
+    "share": "공유",
+    "view_linked_service": "연결된 서비스 보기"
   }
 }

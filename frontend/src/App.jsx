@@ -22,6 +22,8 @@ import FloatingChatWidget from './components/FloatingChatWidget';
 import CategoryPage from './pages/CategoryPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import EmergencyPage from './pages/EmergencyPage';
+import FoodMapPage from './pages/FoodMapPage';
+import PromoVideosPage from './pages/PromoVideosPage';
 import ServicesPage from './pages/ServicesPage';
 import ServiceDetailPage from './pages/ServiceDetailPage';
 import MyBookingsPage from './pages/MyBookingsPage';
@@ -112,10 +114,12 @@ export default function App() {
             {/* AI Chat Route */}
             <Route path="/chat" element={<ChatPage />} />
 
-            {/* Handbook & Category Routes */}
+            {/* Handbook, Food Heatmap & Promo Videos Routes */}
             <Route path="/categories" element={<CategoryPage />} />
             <Route path="/categories/:slug" element={<CategoryPage />} />
             <Route path="/articles/:slug" element={<ArticleDetailPage />} />
+            <Route path="/food-map" element={<FoodMapPage />} />
+            <Route path="/videos" element={<PromoVideosPage />} />
             <Route path="/emergency" element={<EmergencyPage />} />
 
             {/* Fallback to Home */}
