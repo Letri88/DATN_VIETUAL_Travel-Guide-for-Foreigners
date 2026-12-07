@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { DialogProvider } from './context/DialogContext';
@@ -9,24 +9,32 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 
 import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import ProviderRegisterPage from './pages/ProviderRegisterPage';
-import ProviderDashboard from './pages/provider/ProviderDashboard';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import VerifyEmailPage from './pages/VerifyEmailPage';
-import ResendVerificationPage from './pages/ResendVerificationPage';
-import ProfilePage from './pages/ProfilePage';
-import ChatPage from './pages/ChatPage';
-import FloatingChatWidget from './components/FloatingChatWidget';
-import CategoryPage from './pages/CategoryPage';
-import ArticleDetailPage from './pages/ArticleDetailPage';
-import EmergencyPage from './pages/EmergencyPage';
-import FoodMapPage from './pages/FoodMapPage';
-import PromoVideosPage from './pages/PromoVideosPage';
-import ServicesPage from './pages/ServicesPage';
-import ServiceDetailPage from './pages/ServiceDetailPage';
-import MyBookingsPage from './pages/MyBookingsPage';
+import NotFoundPage from './pages/NotFoundPage';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ProviderRegisterPage = lazy(() => import('./pages/ProviderRegisterPage'));
+const ProviderDashboard = lazy(() => import('./pages/provider/ProviderDashboard'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const ResendVerificationPage = lazy(() => import('./pages/ResendVerificationPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const FloatingChatWidget = lazy(() => import('./components/FloatingChatWidget'));
+const CategoryPage = lazy(() => import('./pages/CategoryPage'));
+const ArticleDetailPage = lazy(() => import('./pages/ArticleDetailPage'));
+const EmergencyPage = lazy(() => import('./pages/EmergencyPage'));
+const FoodMapPage = lazy(() => import('./pages/FoodMapPage'));
+const PromoVideosPage = lazy(() => import('./pages/PromoVideosPage'));
+const ServicesPage = lazy(() => import('./pages/ServicesPage'));
+const ServiceDetailPage = lazy(() => import('./pages/ServiceDetailPage'));
+const MyBookingsPage = lazy(() => import('./pages/MyBookingsPage'));
+
+const PageLoadingFallback = () => (
+  <div style={{ padding: '48px 24px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
+    Đang tải giao diện...
+  </div>
+);
 
 export default function App() {
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
@@ -39,37 +47,55 @@ export default function App() {
   let layoutContent;
 
   if (isAdminRoute) {
-    // Giao diện Admin tách biệt hoàn toàn khỏi Foreigner/Provider
+    // Giao diện Admin tách biệt hoàn toàn và bảo vệ bởi ProtectedRoute
     layoutContent = (
       <div className="admin-root-container">
-        <Routes>
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          <Route path="/admin/*" element={<AdminDashboard />} />
-        </Routes>
+        <Suspense fallback={<PageLoadingFallback />}>
+          <Routes>
+            <Route
+              path="/admin/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </Suspense>
       </div>
     );
   } else if (isProviderRoute) {
     // Giao diện Cổng Đối tác Nhà Cung Cấp (Provider Portal) tách biệt hoàn toàn
     layoutContent = (
       <div className="provider-root-container min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-        <Routes>
-          <Route
-            path="/provider/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['provider']}>
-                <ProviderDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/provider/*"
-            element={
-              <ProtectedRoute allowedRoles={['provider']}>
-                <ProviderDashboard />
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
+        <Suspense fallback={<PageLoadingFallback />}>
+          <Routes>
+            <Route
+              path="/provider/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['provider']}>
+                  <ProviderDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/provider/*"
+              element={
+                <ProtectedRoute allowedRoles={['provider']}>
+                  <ProviderDashboard />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </Suspense>
       </div>
     );
   } else {
@@ -79,58 +105,63 @@ export default function App() {
         <Navbar onOpenEmergency={() => setIsEmergencyOpen(true)} />
 
         <main className="main-content">
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/register-provider" element={<ProviderRegisterPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route path="/resend-verification" element={<ResendVerificationPage />} />
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/register-provider" element={<ProviderRegisterPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/resend-verification" element={<ResendVerificationPage />} />
 
-            {/* Protected Profile Route */}
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <ProfilePage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Protected Profile Route */}
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Customer Bookings Route */}
-            <Route
-              path="/my-bookings"
-              element={
-                <ProtectedRoute>
-                  <MyBookingsPage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Customer Bookings Route */}
+              <Route
+                path="/my-bookings"
+                element={
+                  <ProtectedRoute>
+                    <MyBookingsPage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Services Routes */}
-            <Route path="/services" element={<ServicesPage />} />
-            <Route path="/services/:id" element={<ServiceDetailPage />} />
+              {/* Services Routes */}
+              <Route path="/services" element={<ServicesPage />} />
+              <Route path="/services/:id" element={<ServiceDetailPage />} />
 
-            {/* AI Chat Route */}
-            <Route path="/chat" element={<ChatPage />} />
+              {/* AI Chat Route */}
+              <Route path="/chat" element={<ChatPage />} />
 
-            {/* Handbook, Food Heatmap & Promo Videos Routes */}
-            <Route path="/categories" element={<CategoryPage />} />
-            <Route path="/categories/:slug" element={<CategoryPage />} />
-            <Route path="/articles/:slug" element={<ArticleDetailPage />} />
-            <Route path="/food-map" element={<FoodMapPage />} />
-            <Route path="/videos" element={<PromoVideosPage />} />
-            <Route path="/emergency" element={<EmergencyPage />} />
+              {/* Handbook, Food Heatmap & Promo Videos Routes */}
+              <Route path="/categories" element={<CategoryPage />} />
+              <Route path="/categories/:slug" element={<CategoryPage />} />
+              <Route path="/articles/:slug" element={<ArticleDetailPage />} />
+              <Route path="/food-map" element={<FoodMapPage />} />
+              <Route path="/videos" element={<PromoVideosPage />} />
+              <Route path="/emergency" element={<EmergencyPage />} />
 
-            {/* Fallback to Home */}
-            <Route path="*" element={<HomePage />} />
-          </Routes>
+              {/* 404 & Fallback */}
+              <Route path="/404" element={<NotFoundPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
         </main>
 
         <Footer />
 
         {/* Global AI Assistant & Emergency SOS Floating Dock for Foreigner */}
-        <FloatingChatWidget onOpenEmergency={() => setIsEmergencyOpen(true)} />
+        <Suspense fallback={null}>
+          <FloatingChatWidget onOpenEmergency={() => setIsEmergencyOpen(true)} />
+        </Suspense>
 
         {/* Emergency Quick Hub Modal */}
         <EmergencyModal

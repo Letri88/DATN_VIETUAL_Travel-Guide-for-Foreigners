@@ -493,5 +493,15 @@
     "cat_tips": "实用贴士",
     "share": "分享",
     "view_linked_service": "查看关联服务"
+  },
+  "not_found": {
+    "badge": "404 错误",
+    "title": "未找到页面",
+    "description": "您访问的页面不存在、已被移动，或您没有权限访问此区域。",
+    "go_home": "返回首页",
+    "go_back": "返回上一页",
+    "explore_services": "探索服务",
+    "provider_portal": "商家管理后台",
+    "admin_portal": "管理员后台"
   }
 }

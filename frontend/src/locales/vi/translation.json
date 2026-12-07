@@ -493,5 +493,15 @@
     "cat_tips": "Mẹo du lịch",
     "share": "Chia sẻ",
     "view_linked_service": "Xem dịch vụ liên kết"
+  },
+  "not_found": {
+    "badge": "LỖI 404",
+    "title": "Không tìm thấy trang",
+    "description": "Trang bạn đang tìm kiếm không tồn tại, đã được di chuyển hoặc bạn không có quyền truy cập vào khu vực này.",
+    "go_home": "Về Trang chủ",
+    "go_back": "Quay lại",
+    "explore_services": "Khám phá dịch vụ",
+    "provider_portal": "Cổng Đối tác",
+    "admin_portal": "Trang Quản trị"
   }
 }

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Film, Plus, Edit3, Trash2, CheckCircle2, XCircle, Clock,
-  Play, Eye, Heart, Star, X, RefreshCw, AlertTriangle
+  Film, Plus, Edit3, Trash2, Play, Eye, Heart, Star, X, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { videosAPI } from '../api/videos';
 import { getProviderServices } from '../api/services';
@@ -172,7 +171,7 @@ export default function VideoPromoManager({ mode = 'provider' }) {
       else await videosAPI.deleteProviderVideo(vid.id);
       notify.success('Đã xóa video quảng bá.');
       fetchVideos();
-    } catch (_) {
+    } catch {
       notify.error('Không thể xóa video.');
     }
   };

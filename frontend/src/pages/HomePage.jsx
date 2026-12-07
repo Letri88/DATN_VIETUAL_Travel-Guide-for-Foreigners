@@ -7,7 +7,7 @@ import ArticleCard from '../components/ArticleCard';
 import VideoPlayerModal, { resolveVideoSource } from '../components/VideoPlayerModal';
 import { handbookAPI } from '../api/handbook';
 import { videosAPI } from '../api/videos';
-import { getPublicServices, getMediaUrl } from '../api/publicServices';
+import { getPublicServices } from '../api/publicServices';
 import { TOUR_EXPERIENCES } from '../constants/tourExperiences';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-  Flame, MapPin, Navigation, Search, Clock, DollarSign,
+  Flame, Navigation, Search, Clock, DollarSign,
   ExternalLink, Crosshair, Layers, Utensils
 } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
@@ -90,7 +90,7 @@ export default function FoodMapPage() {
       const list = res?.results || [];
       setSpots(list);
       if (res?.cities?.length) setCities(res.cities);
-    } catch (_) {
+    } catch {
       notify.error(t('food_map.load_error', 'Không thể tải dữ liệu Bản đồ nhiệt Ẩm thực.'));
     } finally {
       setLoading(false);

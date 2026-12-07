@@ -45,7 +45,7 @@ i18n
       lookupLocalStorage: 'i18nextLng',
     },
     // Requirement: Log warning (not error) when a translation key is missing
-    missingKeyHandler: (lngs, ns, key, res) => {
+    missingKeyHandler: (lngs, ns, key) => {
       console.warn(`[i18n] Missing translation key '${key}' for language(s):`, lngs);
     },
     saveMissing: true,

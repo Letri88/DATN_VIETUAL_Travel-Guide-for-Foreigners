@@ -2,15 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { 
-  ArrowLeft, MapPin, Calendar, Users, CheckCircle2, ShieldCheck, 
-  Clock, Share2, Tag, Compass, Home, Car, Smartphone, Briefcase, 
+  ArrowLeft, MapPin, CheckCircle2, ShieldCheck, 
+  Clock, Share2, Compass, Home, Car, Smartphone, Briefcase, 
   MessageSquare, CreditCard, ChevronRight, RefreshCw, AlertCircle,
   Sparkles, Check, ArrowRight
 } from 'lucide-react';
 import { toast } from 'sonner';
 import notify from '../utils/notify';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
-import { createBooking, getBookingPaymentQR, createContactRequest } from '../api/bookings';
+import { createBooking, createContactRequest } from '../api/bookings';
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';

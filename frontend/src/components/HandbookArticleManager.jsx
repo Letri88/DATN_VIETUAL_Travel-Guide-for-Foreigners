@@ -115,7 +115,7 @@ export default function HandbookArticleManager({ mode = 'provider' }) {
         const catsRes = await handbookAPI.getCategories('vi');
         currentCats = Array.isArray(catsRes) ? catsRes : (catsRes?.results || []);
         setCategories(currentCats);
-      } catch (_) {}
+      } catch {}
     }
     setFormCategory(currentCats[0]?.id ? String(currentCats[0].id) : '');
     setFormTitle('');

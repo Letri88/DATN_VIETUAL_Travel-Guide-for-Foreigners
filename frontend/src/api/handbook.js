@@ -381,7 +381,7 @@ export const handbookAPI = {
         params: { lang: locale }
       });
       return response.data.results || response.data;
-    } catch (err) {
+    } catch {
       return MULTILINGUAL_DATA.categories[locale] || MULTILINGUAL_DATA.categories.en;
     }
   },
@@ -392,7 +392,7 @@ export const handbookAPI = {
     try {
       const response = await apiClient.get('/api/v1/handbook/articles/', { params });
       return response.data.results || response.data;
-    } catch (err) {
+    } catch {
       const list = MULTILINGUAL_DATA.articles[locale] || MULTILINGUAL_DATA.articles.en;
       let result = [...list];
       if (params.category) {
@@ -416,7 +416,7 @@ export const handbookAPI = {
         params: { lang: locale }
       });
       return response.data;
-    } catch (err) {
+    } catch {
       const list = MULTILINGUAL_DATA.articles[locale] || MULTILINGUAL_DATA.articles.en;
       const found = list.find(a => a.slug === slug);
       if (found) return found;
@@ -435,7 +435,7 @@ export const handbookAPI = {
     try {
       const response = await apiClient.get('/api/v1/handbook/emergency/', { params });
       return response.data.results || response.data;
-    } catch (err) {
+    } catch {
       const list = MULTILINGUAL_DATA.emergency[locale] || MULTILINGUAL_DATA.emergency.en;
       let result = [...list];
       if (params.type && params.type !== 'all') {

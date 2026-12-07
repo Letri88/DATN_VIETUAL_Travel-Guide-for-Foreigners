@@ -4,8 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { 
   Search, MapPin, Filter, ArrowRight, Compass, Home, 
   Car, Smartphone, Briefcase, Calendar, Users, Layers,
-  ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, Eye,
-  CheckCircle2, Tag
+  ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, CheckCircle2, Tag
 } from 'lucide-react';
 import { getPublicServices, getPublicServicesMeta, getMediaUrl } from '../api/publicServices';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';

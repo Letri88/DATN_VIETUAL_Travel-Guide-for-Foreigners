@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Navigation, Maximize2, Compass } from 'lucide-react';
+import { Compass } from 'lucide-react';
 
 const GOOGLE_ROUTE_LAYERS = {
   roadmap: 'https://{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}&scale=2',

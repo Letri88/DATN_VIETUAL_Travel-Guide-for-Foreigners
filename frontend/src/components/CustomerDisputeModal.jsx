@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  AlertTriangle, X, UploadCloud, Image as ImageIcon, Trash2, 
-  CheckCircle2, Clock, ShieldAlert, DollarSign, FileText, Info
+  AlertTriangle, X, UploadCloud, Image as Clock, DollarSign, Info
 } from 'lucide-react';
 import { createBookingDispute } from '../api/bookings';
 import { notify } from '../utils/notify';

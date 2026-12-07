@@ -2,15 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Receipt, ShieldCheck, CheckCircle2, Clock, XCircle, 
-  Search, RefreshCw, Filter, DollarSign, Wallet, Building2, 
-  User, Calendar, Users, Eye, AlertCircle, AlertTriangle, ArrowUpRight, Check,
-  Copy, RotateCcw, X, Zap, Sparkles, ShieldAlert, Image as ImageIcon, MessageSquare 
+  Search, RefreshCw, Wallet, Building2, 
+  User, Eye, AlertTriangle, Check,
+  Copy, RotateCcw, X, Zap, ShieldAlert
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 
   getUserBookings, 
   confirmBookingPayment, 
-  payoutBooking, 
   refundBooking,
   batchPayoutProvider,
   getAdminDisputes,
@@ -182,7 +181,7 @@ export default function AdminBookingEscrowManagement() {
       setWithdrawalsLoading(true);
       const res = await getWithdrawalRequests();
       setWithdrawals(res.data || []);
-    } catch (err) {
+    } catch {
       toast.error('Không thể tải danh sách rút tiền.');
     } finally {
       setWithdrawalsLoading(false);
@@ -245,7 +244,7 @@ export default function AdminBookingEscrowManagement() {
       const res = await getAdminDisputes(params);
       setDisputes(res.results || []);
       if (res.counts) setDisputeCounts(res.counts);
-    } catch (err) {
+    } catch {
       toast.error('Không thể tải danh sách khiếu nại.');
     } finally {
       setDisputesLoading(false);

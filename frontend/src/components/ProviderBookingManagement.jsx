@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  Users, Calendar, CreditCard, DollarSign, Wallet, ShieldCheck, 
-  CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
-  AlertCircle, AlertTriangle, ChevronRight, User, MapPin, ArrowDownToLine, X, Check,
-  ShieldAlert, Image as ImageIcon, MessageSquare
+  Users, Wallet, CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
+  AlertTriangle, User, MapPin, ArrowDownToLine, X
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderBookings, providerCompleteService } from '../api/bookings';

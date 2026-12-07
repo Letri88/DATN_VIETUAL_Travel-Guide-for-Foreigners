@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   MessageSquare, Calendar, Phone, Mail, Clock, CheckCircle2, 
   Search, RefreshCw, X, Send, User, Lock, Unlock, ShieldCheck,
-  FileText, Briefcase, ExternalLink
+  ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderContactRequests, updateProviderContactRequest } from '../api/bookings';

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Database, Plus, Search, Filter, RefreshCw, Edit3, Trash2, 
-  X, Check, AlertCircle, FileText, Globe, Layers, CheckCircle2,
-  HelpCircle, ChevronRight, ChevronLeft, Eye
+  Database, Plus, Search, RefreshCw, Edit3, Trash2, 
+  X, AlertCircle, CheckCircle2,
+  HelpCircle, ChevronRight, ChevronLeft
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 

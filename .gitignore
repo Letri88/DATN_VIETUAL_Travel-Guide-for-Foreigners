@@ -29,4 +29,5 @@ Thumbs.db
 # Database & Uploads
 backend/media/
 backend/chroma_db/
+backend/vietual_db
 .gemini/
