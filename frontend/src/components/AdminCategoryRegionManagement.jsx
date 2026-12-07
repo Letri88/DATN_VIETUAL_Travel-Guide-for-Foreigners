@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
   FolderTree, MapPin, Plus, Search, RefreshCw, Edit3, Trash2, 
-  X, Check, AlertCircle, Layers, Building2, Map, ShieldAlert,
-  ChevronRight, ChevronLeft, CheckCircle2, Tag, ExternalLink,
-  Eye, FileText, AlertTriangle, Info, Clock, DollarSign,
-  Power, PowerOff, ShieldCheck, Flame
+  X, Check, AlertCircle, Layers, Map, ShieldAlert,
+  ChevronRight, ChevronLeft, CheckCircle2, Eye, FileText, Info, Power, PowerOff, Flame
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 

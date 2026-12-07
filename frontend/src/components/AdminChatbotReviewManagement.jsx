@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  BotOff, AlertTriangle, CheckCircle, Search, Filter, MessageSquare, 
-  Eye, Plus, Clock, User, Sparkles, RefreshCw, CheckCircle2, 
-  X, Check, AlertCircle, FileText, Globe, Layers, ArrowUpRight,
-  ShieldAlert, HelpCircle, ExternalLink, ChevronRight, ChevronLeft, Info
+  BotOff, AlertTriangle, CheckCircle, Search, MessageSquare, 
+  Eye, Plus, Clock, Sparkles, RefreshCw, CheckCircle2, 
+  X, Check, Layers, ArrowUpRight,
+  ChevronRight, ChevronLeft, Info
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 

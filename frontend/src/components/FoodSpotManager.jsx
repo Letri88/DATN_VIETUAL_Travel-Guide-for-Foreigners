@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Flame, Plus, Edit3, Trash2, CheckCircle2, XCircle, Clock,
-  Navigation, X, RefreshCw, AlertTriangle
+  Flame, Plus, Edit3, Trash2, Navigation, X, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
 import { getMediaUrl } from '../api/publicServices';
@@ -164,7 +163,7 @@ export default function FoodSpotManager({ mode = 'provider' }) {
       else await handbookAPI.deleteProviderFoodSpot(sp.id);
       notify.success('Đã xóa địa điểm.');
       fetchSpots();
-    } catch (_) {
+    } catch {
       notify.error('Không thể xóa địa điểm.');
     }
   };

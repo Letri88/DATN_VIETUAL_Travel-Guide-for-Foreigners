@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, PhoneCall, MapPin, Building2, Search, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ShieldAlert, PhoneCall, MapPin, Search } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
 
 export default function EmergencyPage() {
@@ -9,11 +8,9 @@ export default function EmergencyPage() {
   const [contacts, setContacts] = useState([]);
   const [filterType, setFilterType] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadContacts() {
-      setLoading(true);
       try {
         const data = await handbookAPI.getEmergencyContacts({
           type: filterType,
@@ -22,8 +19,6 @@ export default function EmergencyPage() {
         setContacts(data);
       } catch (err) {
         console.error('Failed to load emergency contacts', err);
-      } finally {
-        setLoading(false);
       }
     }
     loadContacts();

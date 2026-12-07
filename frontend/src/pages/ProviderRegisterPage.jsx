@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Building, Mail, Lock, FileText, CreditCard, Check, X, CheckCircle2 } from 'lucide-react';
+import { Building, Mail, Lock, FileText, Check, X, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authAPI } from '../api/auth';
 

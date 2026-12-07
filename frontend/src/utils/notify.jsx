@@ -193,12 +193,6 @@ function ToastCard({ id, variant = 'info', title, description, badge, actionLabe
   );
 }
 
-const ROLE_LABELS = {
-  admin: 'Quản trị viên',
-  provider: 'Đối tác dịch vụ',
-  foreigner: 'Thành viên',
-};
-
 export const notify = {
   success(title, description, options = {}) {
     return toast.custom(

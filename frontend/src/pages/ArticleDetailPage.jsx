@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Clock, Eye, Share2, Bookmark, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Clock, Eye, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { handbookAPI } from '../api/handbook';
 import { getMediaUrl } from '../api/publicServices';

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { 
-  X, Monitor, Smartphone, MapPin, Calendar, Users, DollarSign, 
-  CheckCircle, ArrowLeft, Star, Share2, Heart, ShieldCheck, Clock, Layers
+  X, Monitor, Smartphone, MapPin, CheckCircle, Star, ShieldCheck, Clock
 } from 'lucide-react';
 import TourRouteMap from './TourRouteMap';
 

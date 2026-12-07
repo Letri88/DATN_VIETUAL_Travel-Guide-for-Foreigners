@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { 
-  Building2, CreditCard, ShieldCheck, FileText, Phone, Mail, 
-  ExternalLink, CheckCircle2, Clock, XCircle, Plus, Save, RefreshCw, 
-  AlertCircle
+  Building2, CreditCard, ShieldCheck, Phone, ExternalLink, CheckCircle2, Clock, XCircle, Plus, Save, RefreshCw
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { updateProviderProfile, requestAddProviderCategories } from '../api/services';

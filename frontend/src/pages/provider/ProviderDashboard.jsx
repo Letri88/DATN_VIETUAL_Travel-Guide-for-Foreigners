@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Plus, MessageSquare, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
-  MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
+  MapPin, Users, Eye, X, RefreshCw, 
   UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter,
-  LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, Wallet, CheckCircle2,
-  BarChart3, UserCheck, TrendingUp, Briefcase, Search, Inbox, BookOpen, Film
+  LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, BarChart3, Search, Inbox, BookOpen, Film
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';

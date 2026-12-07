@@ -8,7 +8,7 @@ import {
   MessageSquare, Lock, Unlock, ExternalLink, Star
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getUserBookings, cancelBooking, completeBooking, customerConfirmBookingComplete, getMyContactRequests } from '../api/bookings';
+import { getUserBookings, cancelBooking, customerConfirmBookingComplete, getMyContactRequests } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import notify from '../utils/notify';
@@ -17,7 +17,6 @@ import BookingBillModal from '../components/BookingBillModal';
 import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import CustomerDisputeModal from '../components/CustomerDisputeModal';
-import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();

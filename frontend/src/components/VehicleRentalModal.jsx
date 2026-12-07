@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   X, ShieldCheck, CreditCard, 
-  RefreshCw, Lock, Car, MapPin, Check, Calendar, Info
+  RefreshCw, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createBooking } from '../api/bookings';

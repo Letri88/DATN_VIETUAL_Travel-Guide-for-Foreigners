@@ -20,10 +20,9 @@ import AdminUserManagement from '../../components/AdminUserManagement';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
-  LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
-  CreditCard, FileText, Check, AlertCircle, ArrowLeft,
-  Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox, BookOpen, Film, Users
+  LogOut, ExternalLink, RefreshCw, Building2, 
+  CreditCard, FileText, Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
+  Layers, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Inbox, BookOpen, Film, Users
 } from 'lucide-react';
 import { toast } from 'sonner';
 import NotificationBell from '../../components/NotificationBell';
@@ -185,7 +184,7 @@ export default function AdminDashboard() {
       setSelectedProvider(res.data);
       setRejectingCategory(null);
       setRejectionReason('');
-    } catch (err) {
+    } catch {
       toast.error('Không thể tải thông tin chi tiết nhà cung cấp.');
     }
   };
@@ -286,7 +285,7 @@ export default function AdminDashboard() {
       const detail = await getModerationServiceDetail(serviceItem.id);
       setReviewingService(detail);
       setIsReviewModalOpen(true);
-    } catch (err) {
+    } catch {
       toast.error('Không thể tải chi tiết dịch vụ.');
     } finally {
       setLoadingDetail(false);

@@ -214,7 +214,7 @@ export default function ChatPage() {
       if (res && res.data && res.data.messages) {
         setMessages(res.data.messages);
       }
-    } catch (err) {
+    } catch {
       toast.error(t('chat.load_error_toast'));
     } finally {
       setIsLoading(false);

@@ -24,7 +24,7 @@ export function extractYouTubeId(rawUrl = '') {
       const vParam = u.searchParams.get('v');
       if (vParam) return vParam;
     }
-  } catch (_) {
+  } catch {
     const m = rawUrl.match(/(?:youtube\.com\/(?:shorts\/|embed\/|watch\?.*v=)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
     if (m) return m[1];
   }

@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Play, Heart, Eye, Search, MapPin, Film } from 'lucide-react';
 import { videosAPI } from '../api/videos';
-import { getMediaUrl } from '../api/publicServices';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 import VideoPlayerModal, { resolveVideoSource } from '../components/VideoPlayerModal';
 import notify from '../utils/notify';
@@ -41,7 +40,7 @@ export default function PromoVideosPage() {
         const found = list.find((v) => String(v.id) === String(watchId));
         if (found) setActiveVideo(found);
       }
-    } catch (_) {
+    } catch {
       notify.error(t('videos.load_error', 'Không thể tải danh sách video khám phá.'));
     } finally {
       setLoading(false);
