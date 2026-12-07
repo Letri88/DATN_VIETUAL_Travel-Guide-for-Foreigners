@@ -191,6 +191,13 @@ class VerifyEmailView(APIView):
                 "message": _("Invalid or non-existent verification code.")
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        if verification_token.user.is_locked_by_admin:
+            return Response({
+                "status": "error",
+                "code": "ACCOUNT_LOCKED",
+                "message": _("Your account has been locked by administrator. Please contact support.")
+            }, status=status.HTTP_403_FORBIDDEN)
+
         if verification_token.is_used:
             if verification_token.user.is_active:
                 tokens = get_tokens_for_user(verification_token.user)
@@ -262,11 +269,29 @@ class ResendVerificationEmailView(APIView):
                 "message": _("Account not found with this email.")
             }, status=status.HTTP_404_NOT_FOUND)
 
+        if user.is_locked_by_admin:
+            return Response({
+                "status": "error",
+                "code": "ACCOUNT_LOCKED",
+                "message": _("Your account has been locked by administrator. Please contact support.")
+            }, status=status.HTTP_403_FORBIDDEN)
+
         if user.is_active:
             return Response({
                 "status": "error",
                 "message": _("This account has already been activated. You can log in directly.")
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        if (
+            user.role != UserRole.FOREIGNER
+            or user.auth_provider != AuthProvider.EMAIL
+            or user.verification_tokens.filter(is_used=True).exists()
+        ):
+            return Response({
+                "status": "error",
+                "code": "ACCOUNT_LOCKED",
+                "message": _("Your account has been locked or cannot be activated via email. Please contact administrator.")
+            }, status=status.HTTP_403_FORBIDDEN)
 
         verification_token = EmailVerificationToken.objects.create(user=user)
         try:
@@ -314,6 +339,17 @@ class UnifiedLoginView(APIView):
             }, status=status.HTTP_401_UNAUTHORIZED)
 
         if not user_obj.is_active:
+            if (
+                user_obj.is_locked_by_admin
+                or user_obj.role != UserRole.FOREIGNER
+                or user_obj.auth_provider != AuthProvider.EMAIL
+                or user_obj.verification_tokens.filter(is_used=True).exists()
+            ):
+                return Response({
+                    "status": "error",
+                    "code": "ACCOUNT_LOCKED",
+                    "message": _("Your account has been locked by administrator. Please contact support.")
+                }, status=status.HTTP_403_FORBIDDEN)
             return Response({
                 "status": "error",
                 "code": "ACCOUNT_INACTIVE",

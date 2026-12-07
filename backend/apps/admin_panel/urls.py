@@ -25,10 +25,19 @@ from .analytics_views import (
     AdminPlatformRevenueAnalyticsView,
     AdminCommissionConfigListCreateView,
 )
+from .user_views import (
+    AdminUserListView,
+    AdminUserDetailView,
+    AdminUserToggleActiveView,
+)
 
 app_name = 'admin_panel'
 
 urlpatterns = [
+    # 0. Quản trị tài khoản người dùng toàn hệ thống (UC-18)
+    path('users/', AdminUserListView.as_view(), name='admin-user-list'),
+    path('users/<int:pk>/', AdminUserDetailView.as_view(), name='admin-user-detail'),
+    path('users/<int:pk>/toggle-active/', AdminUserToggleActiveView.as_view(), name='admin-user-toggle-active'),
     # 1. Quản lý hồ sơ Provider (Xác minh giấy tờ & danh mục)
     path('provider-verifications/', ProviderVerificationListView.as_view(), name='verification-list'),
     path('provider-verifications/<int:provider_id>/', ProviderVerificationDetailView.as_view(), name='verification-detail'),

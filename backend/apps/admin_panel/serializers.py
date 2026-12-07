@@ -475,3 +475,167 @@ class AdminBulkResolveReviewSerializer(serializers.Serializer):
         allow_empty=False,
         help_text="Danh sach cac ID tin nhan can danh dau da xu ly"
     )
+
+
+# ==========================================
+# SERIALIZERS QUẢN TRỊ NGƯỜI DÙNG (UC-18)
+# ==========================================
+
+from apps.users.models import User, UserRole, AuthProvider, ForeignerProfile
+
+
+class AdminUserListSerializer(serializers.ModelSerializer):
+    display_name = serializers.SerializerMethodField()
+    nationality_or_country = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+    role_display = serializers.CharField(source='get_role_display', read_only=True)
+    auth_provider_display = serializers.CharField(source='get_auth_provider_display', read_only=True)
+    bookings_count = serializers.IntegerField(read_only=True, default=0)
+    services_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = User
+        fields = [
+            'id',
+            'username',
+            'email',
+            'display_name',
+            'role',
+            'role_display',
+            'auth_provider',
+            'auth_provider_display',
+            'is_active',
+            'is_locked_by_admin',
+            'is_superuser',
+            'preferred_language',
+            'nationality_or_country',
+            'avatar_url',
+            'bookings_count',
+            'services_count',
+            'created_at',
+            'date_joined',
+            'last_login',
+        ]
+
+    def get_display_name(self, obj):
+        if obj.role == UserRole.PROVIDER and hasattr(obj, 'provider_profile'):
+            if obj.provider_profile.business_name:
+                return obj.provider_profile.business_name
+        if hasattr(obj, 'foreigner_profile') and obj.foreigner_profile.full_name:
+            return obj.foreigner_profile.full_name
+        full = f"{obj.first_name or ''} {obj.last_name or ''}".strip()
+        return full or obj.username
+
+    def get_nationality_or_country(self, obj):
+        if hasattr(obj, 'foreigner_profile') and obj.foreigner_profile.nationality:
+            return obj.foreigner_profile.nationality
+        return obj.country_of_origin or ''
+
+    def get_avatar_url(self, obj):
+        if obj.avatar:
+            return obj.avatar.url if hasattr(obj.avatar, 'url') else str(obj.avatar)
+        return None
+
+
+class AdminUserDetailSerializer(AdminUserListSerializer):
+    foreigner_profile = serializers.SerializerMethodField()
+    provider_profile = serializers.SerializerMethodField()
+    activity_stats = serializers.SerializerMethodField()
+
+    class Meta(AdminUserListSerializer.Meta):
+        fields = AdminUserListSerializer.Meta.fields + [
+            'first_name',
+            'last_name',
+            'country_of_origin',
+            'bio',
+            'foreigner_profile',
+            'provider_profile',
+            'activity_stats',
+        ]
+
+    def get_foreigner_profile(self, obj):
+        if hasattr(obj, 'foreigner_profile'):
+            fp = obj.foreigner_profile
+            return {
+                'full_name': fp.full_name,
+                'nationality': fp.nationality,
+                'visa_expiry_date': fp.visa_expiry_date,
+            }
+        return None
+
+    def get_provider_profile(self, obj):
+        if hasattr(obj, 'provider_profile'):
+            pp = obj.provider_profile
+            categories = list(
+                pp.service_categories.order_by('-requested_at').values(
+                    'id', 'category', 'status', 'requested_at'
+                )
+            )
+            doc_url = None
+            if pp.verification_document:
+                doc_url = (
+                    pp.verification_document.url
+                    if hasattr(pp.verification_document, 'url')
+                    else str(pp.verification_document)
+                )
+            data = {
+                'id': pp.id,
+                'business_name': pp.business_name,
+                'verification_document_url': doc_url,
+                'bank_code': pp.bank_code or '',
+                'bank_account_no': pp.bank_account_no or '',
+                'bank_account_holder': pp.bank_account_holder or '',
+                'categories': categories,
+            }
+            # Chỉ trả số dư Ví doanh thu (chỉ đọc) đối với vai trò Provider
+            if obj.role == UserRole.PROVIDER:
+                data['revenue_wallet_balance'] = str(obj.wallet_balance)
+            return data
+        return None
+
+    def get_activity_stats(self, obj):
+        bookings_cnt = getattr(obj, 'bookings_count', None)
+        if bookings_cnt is None:
+            bookings_cnt = obj.bookings.count()
+
+        services_cnt = getattr(obj, 'services_count', None)
+        if services_cnt is None:
+            services_cnt = (
+                obj.provider_profile.services.count()
+                if hasattr(obj, 'provider_profile')
+                else 0
+            )
+
+        articles_cnt = (
+            obj.authored_articles.count()
+            if hasattr(obj, 'authored_articles')
+            else 0
+        )
+
+        return {
+            'bookings_count': bookings_cnt,
+            'services_count': services_cnt,
+            'articles_count': articles_cnt,
+        }
+
+
+class AdminUserUpdateSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=UserRole.choices, required=False)
+    is_active = serializers.BooleanField(required=False)
+    preferred_language = serializers.ChoiceField(
+        choices=['vi', 'en', 'ko', 'ja', 'zh', 'ru'],
+        required=False,
+    )
+    country_of_origin = serializers.CharField(
+        max_length=100, required=False, allow_blank=True
+    )
+    full_name = serializers.CharField(
+        max_length=255, required=False, allow_blank=True
+    )
+    nationality = serializers.CharField(
+        max_length=100, required=False, allow_blank=True
+    )
+    business_name = serializers.CharField(
+        max_length=255, required=False, allow_blank=True
+    )
+
