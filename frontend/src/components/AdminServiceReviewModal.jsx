@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
-  X, CheckCircle, XCircle, MapPin, Calendar, Users, DollarSign, 
-  Building2, Mail, Phone, ShieldCheck, Car, Home, Smartphone, Briefcase, 
-  Compass, AlertTriangle, Eye, Check, Info, FileText, RotateCcw, AlertOctagon, Edit3, UserCheck, Clock
+  X, CheckCircle, XCircle, MapPin, Building2, Mail, Phone, ShieldCheck, Car, Home, Smartphone, Briefcase, 
+  Compass, AlertTriangle, Check, FileText, RotateCcw, AlertOctagon, Edit3, UserCheck, Clock
 } from 'lucide-react';
 import TourRouteMap from './TourRouteMap';
 import notify from '../utils/notify';
@@ -64,11 +63,17 @@ export default function AdminServiceReviewModal({
   onReject,
   actionLoading
 }) {
-  if (!isOpen || !service) return null;
-
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [showRejectForm, setShowRejectForm] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState(service.rejection_reason || '');
+  const [rejectionReason, setRejectionReason] = useState('');
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setShowRejectForm(false);
+    setRejectionReason(service?.rejection_reason || '');
+  }, [service?.id, service?.rejection_reason, isOpen]);
+
+  if (!isOpen || !service) return null;
 
   const typeConfig = SERVICE_TYPE_CONFIG[service.service_type] || {
     label: service.service_type,

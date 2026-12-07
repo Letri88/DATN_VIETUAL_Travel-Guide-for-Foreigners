@@ -493,5 +493,15 @@
     "cat_tips": "旅のヒント",
     "share": "共有",
     "view_linked_service": "関連サービスを見る"
+  },
+  "not_found": {
+    "badge": "エラー 404",
+    "title": "ページが見つかりません",
+    "description": "お探しのページは存在しないか、移動されたか、アクセス権限がありません。",
+    "go_home": "ホームへ戻る",
+    "go_back": "戻る",
+    "explore_services": "サービスを探す",
+    "provider_portal": "パートナーポータル",
+    "admin_portal": "管理ポータル"
   }
 }

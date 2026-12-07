@@ -42,11 +42,24 @@ const processQueue = (error, token = null) => {
   failedQueue = [];
 };
 
+const isHtmlPayload = (data) =>
+  typeof data === 'string' && /<\s*(!doctype|html|body|head)\b/i.test(data);
+
 // Response Interceptor: Handle 401 & Silent Refresh with Mutex
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    // Normalize HTML error responses (e.g. Django 404/500 debug page) so UI never renders raw HTML in toasts
+    if (error.response && isHtmlPayload(error.response.data)) {
+      error.response.data = {
+        detail:
+          error.response.status === 401
+            ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+            : 'Máy chủ phản hồi dữ liệu không hợp lệ. Vui lòng thử lại sau.',
+      };
+    }
 
     // Skip refresh logic for auth endpoints or if already retried
     if (
@@ -64,6 +77,7 @@ client.interceptors.response.use(
       localStorage.removeItem('vietual_access_token');
       localStorage.removeItem('vietual_refresh_token');
       localStorage.removeItem('vietual_user');
+      window.dispatchEvent(new Event('auth_state_changed'));
       return Promise.reject(error);
     }
 
@@ -95,6 +109,18 @@ client.interceptors.response.use(
       processQueue(null, newAccessToken);
       return client(originalRequest);
     } catch (refreshError) {
+      if (refreshError?.response && isHtmlPayload(refreshError.response.data)) {
+        refreshError.response.data = {
+          detail: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        };
+      } else if (refreshError?.response && !refreshError.response.data?.detail) {
+        refreshError.response.data = {
+          ...(typeof refreshError.response.data === 'object' ? refreshError.response.data : {}),
+          detail:
+            refreshError.response.data?.message ||
+            'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        };
+      }
       processQueue(refreshError, null);
       localStorage.removeItem('vietual_access_token');
       localStorage.removeItem('vietual_refresh_token');

@@ -493,5 +493,15 @@
     "cat_tips": "Travel Tips",
     "share": "Share",
     "view_linked_service": "View Linked Service"
+  },
+  "not_found": {
+    "badge": "ERROR 404",
+    "title": "Page Not Found",
+    "description": "The page you are looking for does not exist, has been moved, or you do not have permission to access this area.",
+    "go_home": "Back to Home",
+    "go_back": "Go Back",
+    "explore_services": "Explore Services",
+    "provider_portal": "Provider Portal",
+    "admin_portal": "Admin Portal"
   }
 }

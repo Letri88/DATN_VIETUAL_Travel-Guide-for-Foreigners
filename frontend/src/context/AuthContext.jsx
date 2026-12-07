@@ -8,11 +8,10 @@ export const AuthProvider = ({ children }) => {
     try {
       const savedUser = localStorage.getItem('vietual_user');
       return savedUser ? JSON.parse(savedUser) : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   });
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     // Đồng bộ thông tin profile mới nhất nếu đã có token
@@ -74,7 +73,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, loading, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, login, register, logout, loading: false, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );
