@@ -369,7 +369,7 @@ export const MULTILINGUAL_DATA = {
 const getLocaleKey = (lang) => {
   if (!lang) return 'en';
   const prefix = lang.substring(0, 2).toLowerCase();
-  return ['vi', 'en', 'zh', 'ko', 'ja'].includes(prefix) ? prefix : 'en';
+  return ['vi', 'en', 'zh', 'ko', 'ja', 'ru'].includes(prefix) ? prefix : 'en';
 };
 
 export const handbookAPI = {
@@ -446,5 +446,129 @@ export const handbookAPI = {
       }
       return result;
     }
+  },
+
+  // ===== PROVIDER HANDBOOK MANAGEMENT =====
+  async getProviderArticles(params = {}) {
+    const response = await apiClient.get('/api/v1/handbook/provider/articles/', { params });
+    return response.data;
+  },
+
+  async createProviderArticle(formData) {
+    const response = await apiClient.post('/api/v1/handbook/provider/articles/', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async updateProviderArticle(id, formData) {
+    const response = await apiClient.patch(`/api/v1/handbook/provider/articles/${id}/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async deleteProviderArticle(id) {
+    const response = await apiClient.delete(`/api/v1/handbook/provider/articles/${id}/`);
+    return response.data;
+  },
+
+  // ===== ADMIN HANDBOOK MANAGEMENT & MODERATION =====
+  async createAdminCategory(payload) {
+    const response = await apiClient.post('/api/v1/handbook/admin/categories/', payload);
+    return response.data;
+  },
+
+  async getAdminArticles(params = {}) {
+    const response = await apiClient.get('/api/v1/handbook/admin/articles/', { params });
+    return response.data;
+  },
+
+  async createAdminArticle(formData) {
+    const response = await apiClient.post('/api/v1/handbook/admin/articles/', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async updateAdminArticle(id, formData) {
+    const response = await apiClient.patch(`/api/v1/handbook/admin/articles/${id}/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async deleteAdminArticle(id) {
+    const response = await apiClient.delete(`/api/v1/handbook/admin/articles/${id}/`);
+    return response.data;
+  },
+
+  async moderateAdminArticle(id, payload) {
+    const response = await apiClient.post(`/api/v1/handbook/admin/articles/${id}/moderate/`, payload);
+    return response.data;
+  },
+
+  // ===== FOOD HEATMAP & CULINARY SPOTS =====
+  async getFoodSpots(params = {}) {
+    const response = await apiClient.get('/api/v1/handbook/food-spots/', { params });
+    return response.data;
+  },
+
+  async trackFoodSpotDirection(id) {
+    const response = await apiClient.post(`/api/v1/handbook/food-spots/${id}/track-direction/`);
+    return response.data;
+  },
+
+  async getProviderFoodSpots(params = {}) {
+    const response = await apiClient.get('/api/v1/handbook/provider/food-spots/', { params });
+    return response.data;
+  },
+
+  async createProviderFoodSpot(formData) {
+    const response = await apiClient.post('/api/v1/handbook/provider/food-spots/', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async updateProviderFoodSpot(id, formData) {
+    const response = await apiClient.patch(`/api/v1/handbook/provider/food-spots/${id}/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async deleteProviderFoodSpot(id) {
+    const response = await apiClient.delete(`/api/v1/handbook/provider/food-spots/${id}/`);
+    return response.data;
+  },
+
+  async getAdminFoodSpots(params = {}) {
+    const response = await apiClient.get('/api/v1/handbook/admin/food-spots/', { params });
+    return response.data;
+  },
+
+  async createAdminFoodSpot(formData) {
+    const response = await apiClient.post('/api/v1/handbook/admin/food-spots/', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async updateAdminFoodSpot(id, formData) {
+    const response = await apiClient.patch(`/api/v1/handbook/admin/food-spots/${id}/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async deleteAdminFoodSpot(id) {
+    const response = await apiClient.delete(`/api/v1/handbook/admin/food-spots/${id}/`);
+    return response.data;
+  },
+
+  async moderateAdminFoodSpot(id, payload) {
+    const response = await apiClient.post(`/api/v1/handbook/admin/food-spots/${id}/moderate/`, payload);
+    return response.data;
   },
 };

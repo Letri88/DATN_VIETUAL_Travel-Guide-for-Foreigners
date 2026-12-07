@@ -20,6 +20,9 @@ import {
   Car,
   Smartphone,
   Briefcase,
+  BookOpen,
+  Flame,
+  Film,
 } from 'lucide-react';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
@@ -296,13 +299,72 @@ export default function Navbar() {
               )}
             </li>
 
-            <li>
-              <Link
-                to="/categories"
-                className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}
+            <li
+              className="nav-dropdown-item"
+              onMouseEnter={() => openDropdown('handbook')}
+              onMouseLeave={scheduleCloseDropdown}
+            >
+              <button
+                type="button"
+                className={`nav-link ${(location.pathname.startsWith('/categories') || location.pathname.startsWith('/articles') || location.pathname.startsWith('/food-map') || location.pathname.startsWith('/videos')) ? 'active' : ''}`}
+                aria-expanded={activeMenu === 'handbook'}
+                onClick={() => setActiveMenu((prev) => (prev === 'handbook' ? null : 'handbook'))}
               >
-                {t('nav.handbook')}
-              </Link>
+                <span>{t('nav.handbook')}</span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: activeMenu === 'handbook' ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                />
+              </button>
+
+              {activeMenu === 'handbook' && (
+                <div className="wt-service-dropdown" role="menu">
+                  <Link
+                    to="/categories"
+                    className="wt-service-drop-item"
+                    onClick={() => setActiveMenu(null)}
+                  >
+                    <span className="wt-service-drop-icon">
+                      <BookOpen size={18} />
+                    </span>
+                    <div className="wt-service-drop-text">
+                      <div className="wt-service-drop-title">{t('nav.handbook_articles', 'Bài viết Cẩm nang')}</div>
+                      <div className="wt-service-drop-desc">{t('nav.handbook_articles_desc', 'Visa, nhà ở, văn hóa & kinh nghiệm sống')}</div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/food-map?cat=all"
+                    className="wt-service-drop-item"
+                    onClick={() => setActiveMenu(null)}
+                  >
+                    <span className="wt-service-drop-icon" style={{ color: '#ea580c', backgroundColor: '#ffedd5' }}>
+                      <Flame size={18} />
+                    </span>
+                    <div className="wt-service-drop-text">
+                      <div className="wt-service-drop-title">{t('nav.food_map', 'Bản đồ Nhiệt Ăn uống')}</div>
+                      <div className="wt-service-drop-desc">{t('nav.food_map_desc', 'Tọa độ quán ngon bản địa & chỉ đường Google Maps')}</div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/videos?cat=all"
+                    className="wt-service-drop-item"
+                    onClick={() => setActiveMenu(null)}
+                  >
+                    <span className="wt-service-drop-icon" style={{ color: '#0284c7', backgroundColor: '#e0f2fe' }}>
+                      <Film size={18} />
+                    </span>
+                    <div className="wt-service-drop-text">
+                      <div className="wt-service-drop-title">{t('nav.videos', 'Video Khám phá')}</div>
+                      <div className="wt-service-drop-desc">{t('nav.videos_desc', 'Reels trải nghiệm thực tế từ địa phương')}</div>
+                    </div>
+                  </Link>
+                </div>
+              )}
             </li>
           </ul>
 
@@ -471,6 +533,26 @@ export default function Navbar() {
                 className={`nav-link ${location.pathname.startsWith('/categories') ? 'active' : ''}`}
               >
                 {t('nav.handbook')}
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/food-map?cat=all"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`nav-link ${location.pathname.startsWith('/food-map') ? 'active' : ''}`}
+              >
+                <Flame size={16} />
+                <span>{t('nav.food_map', 'Bản đồ Nhiệt Ăn uống')}</span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/videos?cat=all"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`nav-link ${location.pathname.startsWith('/videos') ? 'active' : ''}`}
+              >
+                <Film size={16} />
+                <span>{t('nav.videos', 'Video Khám phá')}</span>
               </Link>
             </li>
             {isAuthenticated && (

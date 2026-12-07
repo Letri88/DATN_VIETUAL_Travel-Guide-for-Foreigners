@@ -14,13 +14,15 @@ import AdminCategoryRegionManagement from '../../components/AdminCategoryRegionM
 import AdminChatbotReviewManagement from '../../components/AdminChatbotReviewManagement';
 import AdminBookingEscrowManagement from '../../components/AdminBookingEscrowManagement';
 import AdminAnalyticsDashboard from '../../components/AdminAnalyticsDashboard';
+import HandbookArticleManager from '../../components/HandbookArticleManager';
+import VideoPromoManager from '../../components/VideoPromoManager';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox, BookOpen, Film
 } from 'lucide-react';
 import { toast } from 'sonner';
 import NotificationBell from '../../components/NotificationBell';
@@ -385,6 +387,20 @@ export default function AdminDashboard() {
       icon: BotOff,
       badge: botReviewUnresolvedCount || 0,
       badgeColor: '#ef4444',
+    },
+    {
+      id: 'handbook',
+      label: 'Quản lý Cẩm nang',
+      subLabel: 'Bài viết & Bản đồ ăn',
+      icon: BookOpen,
+      badge: 0,
+    },
+    {
+      id: 'videos',
+      label: 'Video Quảng bá',
+      subLabel: 'Reels & Kiểm duyệt',
+      icon: Film,
+      badge: 0,
     },
   ];
 
@@ -1694,6 +1710,18 @@ export default function AdminDashboard() {
       {activeTab === 'bookings_escrow' && (
         <div style={{ flex: 1, padding: '24px 32px' }}>
           <AdminBookingEscrowManagement />
+        </div>
+      )}
+
+      {activeTab === 'handbook' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <HandbookArticleManager mode="admin" />
+        </div>
+      )}
+
+      {activeTab === 'videos' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <VideoPromoManager mode="admin" />
         </div>
       )}
       </div>

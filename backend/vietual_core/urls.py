@@ -63,6 +63,7 @@ urlpatterns = [
     path('api/v1/core/', include('apps.core.urls')),
     path('api/v1/users/', include('apps.users.urls')),
     path('api/v1/handbook/', include('apps.handbook.urls')),
+    path('api/v1/videos/', include('apps.videos.urls')),
 ]
 
 if settings.DEBUG:

@@ -33,7 +33,13 @@
     "close_menu": "Đóng menu điều hướng",
     "system_time_title": "Giờ hiện tại theo hệ thống",
     "services": "Dịch vụ",
-    "my_bookings": "Đơn của tôi"
+    "my_bookings": "Đơn của tôi",
+    "handbook_articles": "Bài viết Cẩm nang",
+    "handbook_articles_desc": "Visa, nhà ở, văn hóa & kinh nghiệm sống",
+    "food_map": "Bản đồ Nhiệt Ăn uống",
+    "food_map_desc": "Tọa độ quán ngon bản địa & chỉ đường Google Maps",
+    "videos": "Video Khám phá",
+    "videos_desc": "Reels trải nghiệm thực tế từ địa phương"
   },
   "hero": {
     "badge": "Vietual - Cẩm nang số #1 tại Việt Nam",
@@ -446,5 +452,46 @@
     "reminder_default": "Nhắc nhở quan trọng",
     "reminder_badge": "Nhắc nhở",
     "view_detail": "Xem chi tiết"
+  },
+  "food_map": {
+    "badge": "VIETUAL FOOD HEATMAP",
+    "title": "Bản đồ Nhiệt Địa điểm Ăn uống Bản địa",
+    "home_banner_title": "Bản đồ Nhiệt Ẩm thực Bản địa & Chỉ đường Google Maps",
+    "home_banner_desc": "Khám phá các tọa độ ăn uống đông khách thật sự, quán cà phê ẩn mình và chợ đêm sôi động tại Việt Nam — bấm 1 chạm mở chỉ đường Google Maps.",
+    "explore_btn": "Mở Bản đồ Nhiệt",
+    "search_placeholder": "Tìm Phở, Mì Quảng, Bánh mì...",
+    "all_cities": "Tất cả thành phố",
+    "near_me": "Gần tôi",
+    "directions": "Chỉ đường Google Maps",
+    "mode_both": "Kết hợp",
+    "mode_heat": "Bản đồ nhiệt",
+    "mode_pins": "Ghim quán",
+    "satellite": "Vệ tinh",
+    "roadmap": "Bản đồ",
+    "heat_low": "Ấm",
+    "heat_high": "Rất Hot 🔥",
+    "cat_all": "Tất cả",
+    "cat_street_food": "Ẩm thực đường phố",
+    "cat_local_specialty": "Đặc sản bản địa",
+    "cat_hidden_cafe": "Hidden Cafe",
+    "cat_seafood": "Hải sản tươi sống",
+    "cat_night_market": "Chợ đêm & Ăn vặt",
+    "cat_vegan": "Chay & Healthy"
+  },
+  "videos": {
+    "badge": "VIETNAM IN MOTION • REELS",
+    "title": "Video Trải nghiệm Thực tế tại Việt Nam",
+    "home_title": "Video Trải nghiệm Thực tế",
+    "home_subtitle": "Xem trước không gian, món ngon và hành trình qua góc nhìn chân thực từ địa phương",
+    "view_all": "Xem tất cả Video",
+    "search_placeholder": "Tìm địa điểm, món ăn, trải nghiệm...",
+    "cat_all": "Tất cả Video",
+    "cat_food": "Ẩm thực bản địa",
+    "cat_tour": "Điểm đến & Tour",
+    "cat_culture": "Văn hóa & Đời sống",
+    "cat_stay": "Không gian Lưu trú",
+    "cat_tips": "Mẹo du lịch",
+    "share": "Chia sẻ",
+    "view_linked_service": "Xem dịch vụ liên kết"
   }
 }

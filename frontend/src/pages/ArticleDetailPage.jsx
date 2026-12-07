@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Clock, Eye, Share2, Bookmark, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { handbookAPI } from '../api/handbook';
+import { getMediaUrl } from '../api/publicServices';
 
 export default function ArticleDetailPage() {
   const { slug } = useParams();
@@ -55,9 +56,9 @@ export default function ArticleDetailPage() {
   return (
     <div className="section">
       <div className="container" style={{ maxWidth: '820px' }}>
-        <Link to={`/categories/${article.category_slug}`} className="btn btn-outline" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+        <Link to={`/categories/${article.category?.slug || article.category_slug || ''}`} className="btn btn-outline" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
           <ArrowLeft size={16} />
-          <span>{article.category_name}</span>
+          <span>{article.category?.name || article.category_name}</span>
         </Link>
 
         <h1 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.6rem)', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.3, marginBottom: '1.25rem' }}>
@@ -65,12 +66,17 @@ export default function ArticleDetailPage() {
         </h1>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', marginBottom: '2rem', color: 'var(--text-muted)', fontSize: '0.9rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexWrap: 'wrap' }}>
+            {article.author_name && (
+              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                {article.author_name}
+              </span>
+            )}
             <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <Clock size={16} /> 5 {t('featured.min_read')}
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Eye size={16} /> {article.views_count || 120} {t('featured.views')}
+              <Eye size={16} /> {article.views_count || 0} {t('featured.views')}
             </span>
           </div>
 
@@ -82,18 +88,20 @@ export default function ArticleDetailPage() {
 
         {article.thumbnail && (
           <img
-            src={article.thumbnail}
+            src={getMediaUrl(article.thumbnail)}
             alt={article.title}
             style={{ width: '100%', maxHeight: '420px', objectFit: 'cover', borderRadius: 'var(--radius-lg)', marginBottom: '2rem', boxShadow: 'var(--shadow-md)' }}
           />
         )}
 
-        <div style={{ background: 'var(--primary-light)', borderLeft: '4px solid var(--primary)', padding: '1.25rem 1.5rem', borderRadius: '0 var(--radius-md) var(--radius-md) 0', marginBottom: '2rem', fontSize: '1.05rem', lineHeight: 1.6, color: 'var(--text-primary)', fontWeight: 500 }}>
-          {article.summary}
-        </div>
+        {article.summary && (
+          <div style={{ background: 'var(--primary-light)', borderLeft: '4px solid var(--primary)', padding: '1.25rem 1.5rem', borderRadius: '0 var(--radius-md) var(--radius-md) 0', marginBottom: '2rem', fontSize: '1.05rem', lineHeight: 1.6, color: 'var(--text-primary)', fontWeight: 500 }}>
+            {article.summary}
+          </div>
+        )}
 
-        <div style={{ fontSize: '1.1rem', lineHeight: 1.8, color: 'var(--text-primary)' }}>
-          <p>{article.content}</p>
+        <div style={{ fontSize: '1.1rem', lineHeight: 1.8, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
+          {article.content}
         </div>
       </div>
     </div>

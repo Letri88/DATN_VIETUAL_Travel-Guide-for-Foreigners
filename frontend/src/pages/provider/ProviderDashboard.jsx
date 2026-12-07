@@ -5,7 +5,7 @@ import {
   MapPin, Tag, DollarSign, Calendar, Users, Eye, X, RefreshCw, 
   UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter,
   LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, Wallet, CheckCircle2,
-  BarChart3, UserCheck, TrendingUp, Briefcase, Search, Inbox
+  BarChart3, UserCheck, TrendingUp, Briefcase, Search, Inbox, BookOpen, Film
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +19,8 @@ import ProviderBookingManagement from '../../components/ProviderBookingManagemen
 import ProviderContactManagement from '../../components/ProviderContactManagement';
 import ProviderRevenueStats from '../../components/ProviderRevenueStats';
 import ProviderBusinessProfile from '../../components/ProviderBusinessProfile';
+import HandbookArticleManager from '../../components/HandbookArticleManager';
+import VideoPromoManager from '../../components/VideoPromoManager';
 import { 
   getProviderServices, 
   createProviderService, 
@@ -817,6 +819,22 @@ export default function ProviderDashboard() {
       badge: 0,
     },
     {
+      id: 'handbook',
+      label: 'Bài viết Cẩm nang',
+      subLabel: 'Bài viết & Quán ăn',
+      icon: BookOpen,
+      visible: true,
+      badge: 0,
+    },
+    {
+      id: 'videos',
+      label: 'Video Quảng bá',
+      subLabel: 'Reels & Trải nghiệm',
+      icon: Film,
+      visible: true,
+      badge: 0,
+    },
+    {
       id: 'profile',
       label: 'Hồ sơ Đại lý',
       subLabel: 'Giấy phép & STK Napas',
@@ -1288,6 +1306,10 @@ export default function ProviderDashboard() {
 
       {activeMainTab === 'revenue' ? (
         <ProviderRevenueStats providerProfile={profile} onNavigateTab={setActiveMainTab} />
+      ) : activeMainTab === 'handbook' ? (
+        <HandbookArticleManager mode="provider" />
+      ) : activeMainTab === 'videos' ? (
+        <VideoPromoManager mode="provider" />
       ) : activeMainTab === 'profile' ? (
         <ProviderBusinessProfile profile={profile} onProfileUpdated={fetchData} />
       ) : activeMainTab === 'bookings' ? (

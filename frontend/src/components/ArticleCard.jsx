@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Eye, ArrowRight, Clock } from 'lucide-react';
+import { getMediaUrl } from '../api/publicServices';
 
 export default function ArticleCard({ article }) {
   const { t } = useTranslation();
@@ -10,7 +11,7 @@ export default function ArticleCard({ article }) {
     <article className="article-card">
       <Link to={`/articles/${article.slug}`} className="article-thumb-wrap">
         <img
-          src={article.thumbnail || 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80'}
+          src={article.thumbnail ? getMediaUrl(article.thumbnail) : 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80'}
           alt={article.title}
           className="article-thumb"
           loading="lazy"
