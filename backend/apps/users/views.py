@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from google.oauth2 import id_token
@@ -918,3 +919,37 @@ class ProviderCategoryView(APIView):
             "added": created_categories,
             "categories": created_categories
         }, status=status.HTTP_201_CREATED)
+
+
+class SafeTokenRefreshView(APIView):
+    """
+    POST /api/auth/token/refresh/
+    Gia hạn Access Token từ Refresh Token, đồng thời từ chối nếu tài khoản đã bị khóa hoặc vô hiệu hóa.
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        refresh_str = request.data.get('refresh')
+        if not refresh_str:
+            return Response(
+                {'detail': 'Thiếu refresh token.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            refresh_token = RefreshToken(refresh_str)
+            user_id = refresh_token.payload.get('user_id')
+            user = User.objects.filter(pk=user_id).first()
+            if not user or not user.is_active or user.is_locked_by_admin:
+                return Response(
+                    {'detail': 'Tài khoản đã bị khóa hoặc chưa được kích hoạt. Vui lòng đăng nhập lại.'},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
+            access_token = str(refresh_token.access_token)
+            return Response({'access': access_token}, status=status.HTTP_200_OK)
+        except TokenError:
+            return Response(
+                {'detail': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
