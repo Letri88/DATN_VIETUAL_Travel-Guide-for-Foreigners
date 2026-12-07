@@ -66,6 +66,10 @@ class User(AbstractUser):
         default=Decimal('0.00'),
         verbose_name="Số dư ví điện tử nội bộ (VND)"
     )
+    is_locked_by_admin = models.BooleanField(
+        default=False,
+        verbose_name="Bị khóa bởi Quản trị viên"
+    )
 
     class Meta:
         verbose_name = "Người dùng"

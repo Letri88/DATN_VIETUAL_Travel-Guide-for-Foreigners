@@ -16,13 +16,14 @@ import AdminBookingEscrowManagement from '../../components/AdminBookingEscrowMan
 import AdminAnalyticsDashboard from '../../components/AdminAnalyticsDashboard';
 import HandbookArticleManager from '../../components/HandbookArticleManager';
 import VideoPromoManager from '../../components/VideoPromoManager';
+import AdminUserManagement from '../../components/AdminUserManagement';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, AlertTriangle, Building2, 
   CreditCard, FileText, Check, AlertCircle, ArrowLeft,
   Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox, BookOpen, Film
+  Layers, CheckCheck, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Settings, Inbox, BookOpen, Film, Users
 } from 'lucide-react';
 import { toast } from 'sonner';
 import NotificationBell from '../../components/NotificationBell';
@@ -358,6 +359,13 @@ export default function AdminDashboard() {
       icon: ShieldCheck,
       badge: verifications.length || 0,
       badgeColor: '#f59e0b',
+    },
+    {
+      id: 'users',
+      label: 'Quản lý Người dùng',
+      subLabel: 'Tài khoản & Phân quyền',
+      icon: Users,
+      badge: 0,
     },
     {
       id: 'bookings_escrow',
@@ -1722,6 +1730,12 @@ export default function AdminDashboard() {
       {activeTab === 'videos' && (
         <div style={{ flex: 1, padding: '24px 32px' }}>
           <VideoPromoManager mode="admin" />
+        </div>
+      )}
+
+      {activeTab === 'users' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminUserManagement />
         </div>
       )}
       </div>
