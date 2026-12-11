@@ -17,6 +17,7 @@ import BookingBillModal from '../components/BookingBillModal';
 import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import CustomerDisputeModal from '../components/CustomerDisputeModal';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();
@@ -52,6 +53,26 @@ export default function MyBookingsPage() {
 
   // Modal Đặt cọc trực tiếp từ phiếu Hỏi đáp Chủ nhà
   const [depositTargetInquiry, setDepositTargetInquiry] = useState(null);
+
+  const { tr } = useAutoTranslate(
+    [
+      ...bookings.flatMap((b) => [
+        b.tour_title,
+        b.meeting_point,
+        b.customer_pickup_address,
+        b.tour_region_name,
+      ]),
+      ...inquiries.flatMap((req) => [
+        req.service_title,
+        req.message,
+        req.provider_note,
+      ]),
+    ],
+    [
+      ...bookings.map((b) => b.provider_business_name),
+      ...inquiries.map((req) => req.provider_business_name),
+    ]
+  );
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -562,7 +583,7 @@ export default function MyBookingsPage() {
                         {booking.tour_image ? (
                           <img
                             src={booking.tour_image}
-                            alt={booking.tour_title}
+                            alt={tr(booking.tour_title)}
                             style={{ width: '90px', height: '90px', borderRadius: '10px', objectFit: 'cover' }}
                           />
                         ) : (
@@ -593,12 +614,12 @@ export default function MyBookingsPage() {
                               lineHeight: 1.35
                             }}
                           >
-                            {booking.tour_title}
+                            {tr(booking.tour_title)}
                           </Link>
 
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginTop: '8px', fontSize: '0.82rem', color: '#64748b' }}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <MapPin size={14} color="#e11d48" /> {booking.tour_region_name || 'Việt Nam'}
+                              <MapPin size={14} color="#e11d48" /> {tr(booking.tour_region_name || 'Việt Nam')}
                             </span>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <Building2 size={14} color="#0284c7" /> {booking.provider_business_name}
@@ -707,8 +728,8 @@ export default function MyBookingsPage() {
                                 {booking.pickup_type === 'customer_location' ? '🚕 Đón tận nơi tại:' : '🚌 Điểm tập trung:'}
                               </strong>{' '}
                               {booking.pickup_type === 'customer_location'
-                                ? booking.customer_pickup_address
-                                : booking.meeting_point}
+                                ? tr(booking.customer_pickup_address)
+                                : tr(booking.meeting_point)}
                             </div>
                           )}
 
@@ -1260,7 +1281,7 @@ export default function MyBookingsPage() {
                                 gap: '6px'
                               }}
                             >
-                              {req.service_title} <ExternalLink size={14} color="#0284c7" />
+                              {tr(req.service_title)} <ExternalLink size={14} color="#0284c7" />
                             </Link>
                             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px', fontSize: '0.82rem', color: '#475569' }}>
                               {req.move_in_date && (
@@ -1289,7 +1310,7 @@ export default function MyBookingsPage() {
                           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px', textTransform: 'uppercase' }}>
                             Câu hỏi của bạn gửi Đối tác:
                           </div>
-                          <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{req.message}</div>
+                          <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{tr(req.message)}</div>
                         </div>
 
                         {/* PHẢN HỒI TỪ CHỦ NHÀ / ĐỐI TÁC (PROVIDER NOTE) */}
@@ -1312,7 +1333,7 @@ export default function MyBookingsPage() {
                               )}
                             </div>
                             <div style={{ fontSize: '0.92rem', lineHeight: 1.55, whiteSpace: 'pre-line', fontWeight: 500 }}>
-                              {req.provider_note}
+                              {tr(req.provider_note)}
                             </div>
                           </div>
                         ) : (

@@ -247,7 +247,8 @@
     "contact_price": "Liên hệ",
     "prev_page": "Trang trước",
     "next_page": "Trang sau",
-    "page_of": "Trang {{current}} / {{total}}"
+    "page_of": "Trang {{current}} / {{total}}",
+    "contact": "Liên hệ"
   },
   "tour_exp": {
     "kicker": "Khám phá theo phong cách",
@@ -503,5 +504,34 @@
     "explore_services": "Khám phá dịch vụ",
     "provider_portal": "Cổng Đối tác",
     "admin_portal": "Trang Quản trị"
+  },
+  "handbook": {
+    "link_copied": "Đã sao chép liên kết bài viết!",
+    "loading_article": "Đang tải bài viết...",
+    "article_not_found": "Không tìm thấy bài viết",
+    "share": "Chia sẻ",
+    "no_articles_title": "Không tìm thấy bài viết phù hợp",
+    "no_articles_desc": "Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục khác."
+  },
+  "payment_modal": {
+    "title": "Thanh toán Thẻ Visa / Mastercard",
+    "order_prefix": "Đơn",
+    "loading": "Đang tải thông tin thanh toán đơn hàng...",
+    "instant_confirmed": "ĐÃ XÁC NHẬN THANH TOÁN TỨC THÌ",
+    "success_title": "Thanh toán thành công!",
+    "success_desc": "Khoản tiền {{amount}} (~${{usd}} USD) của đơn #{{id}} đã được ghi nhận vào Quỹ bảo lãnh Escrow Sàn Vietual.",
+    "done_view_trips": "Hoàn tất & Xem chuyến đi",
+    "hold_expired": "Đơn giữ chỗ đã hết thời gian (15 phút). Vui lòng đặt lại.",
+    "hold_remaining": "Thời gian giữ chỗ còn lại (chuẩn thanh toán thẻ)",
+    "escrow_total": "Tổng thanh toán bảo lãnh",
+    "stripe_usd": "Quy đổi Stripe USD",
+    "card_info": "Thông tin thẻ",
+    "sample_visa": "Mẫu Visa",
+    "sample_mastercard": "Mẫu Mastercard",
+    "cardholder_name": "Tên chủ thẻ (In trên thẻ)",
+    "security_note": "Bảo mật SSL 256-bit • Xác thực tức thì qua cổng quốc tế Stripe. Tiền được giữ an toàn trong Quỹ bảo lãnh Escrow Sàn.",
+    "btn_expired": "Đã hết thời gian giữ chỗ",
+    "btn_processing": "Đang xác thực thẻ Stripe...",
+    "btn_pay": "Thanh toán {{amount}} (~${{usd}})"
   }
 }

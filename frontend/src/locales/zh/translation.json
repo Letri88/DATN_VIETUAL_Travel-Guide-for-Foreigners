@@ -247,7 +247,8 @@
     "contact_price": "联系咨询",
     "prev_page": "上一页",
     "next_page": "下一页",
-    "page_of": "第 {{current}} / {{total}} 页"
+    "page_of": "第 {{current}} / {{total}} 页",
+    "contact": "联系咨询"
   },
   "tour_exp": {
     "kicker": "按风格探索",
@@ -503,5 +504,34 @@
     "explore_services": "探索服务",
     "provider_portal": "商家管理后台",
     "admin_portal": "管理员后台"
+  },
+  "handbook": {
+    "link_copied": "文章链接已复制！",
+    "loading_article": "正在加载文章...",
+    "article_not_found": "未找到文章",
+    "share": "分享",
+    "no_articles_title": "未找到相关文章",
+    "no_articles_desc": "请尝试其他关键词或切换至其他分类。"
+  },
+  "payment_modal": {
+    "title": "Visa / Mastercard 银行卡支付",
+    "order_prefix": "订单",
+    "loading": "正在加载订单支付信息...",
+    "instant_confirmed": "已即时确认支付",
+    "success_title": "支付成功！",
+    "success_desc": "订单 #{{id}} 的款项 {{amount}}（约 ${{usd}} USD）已安全存入 Vietual 平台担保托管账户（Escrow）。",
+    "done_view_trips": "完成并查看行程",
+    "hold_expired": "15 分钟预留时间已过期，请重新预订。",
+    "hold_remaining": "剩余预留支付时间",
+    "escrow_total": "担保支付总额",
+    "stripe_usd": "Stripe 美元折算",
+    "card_info": "银行卡信息",
+    "sample_visa": "测试 Visa",
+    "sample_mastercard": "测试 Mastercard",
+    "cardholder_name": "持卡人姓名",
+    "security_note": "256位 SSL 加密 • 通过 Stripe 国际网关即时验证。资金由平台 Escrow 安全托管。",
+    "btn_expired": "预留时间已过期",
+    "btn_processing": "正在验证 Stripe 银行卡...",
+    "btn_pay": "支付 {{amount}}（约 ${{usd}}）"
   }
 }

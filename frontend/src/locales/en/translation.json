@@ -247,7 +247,8 @@
     "contact_price": "Contact us",
     "prev_page": "Previous",
     "next_page": "Next",
-    "page_of": "Page {{current}} / {{total}}"
+    "page_of": "Page {{current}} / {{total}}",
+    "contact": "Contact"
   },
   "tour_exp": {
     "kicker": "Explore by style",
@@ -503,5 +504,34 @@
     "explore_services": "Explore Services",
     "provider_portal": "Provider Portal",
     "admin_portal": "Admin Portal"
+  },
+  "handbook": {
+    "link_copied": "Article link copied to clipboard!",
+    "loading_article": "Loading article...",
+    "article_not_found": "Article not found",
+    "share": "Share",
+    "no_articles_title": "No matching articles found",
+    "no_articles_desc": "Please try another keyword or switch to a different category."
+  },
+  "payment_modal": {
+    "title": "Visa / Mastercard Payment",
+    "order_prefix": "Order",
+    "loading": "Loading order payment details...",
+    "instant_confirmed": "INSTANT PAYMENT CONFIRMED",
+    "success_title": "Payment Successful!",
+    "success_desc": "Your payment of {{amount}} (~${{usd}} USD) for order #{{id}} is safely held in Vietual Escrow.",
+    "done_view_trips": "Done & View My Trips",
+    "hold_expired": "15-minute reservation hold has expired. Please book again.",
+    "hold_remaining": "Remaining reservation hold time",
+    "escrow_total": "Total Escrow Payment",
+    "stripe_usd": "Stripe USD Equivalent",
+    "card_info": "Card Details",
+    "sample_visa": "Test Visa",
+    "sample_mastercard": "Test Mastercard",
+    "cardholder_name": "Cardholder Name",
+    "security_note": "256-bit SSL Encrypted • Instant verification via Stripe. Funds are securely held in Vietual Escrow.",
+    "btn_expired": "Reservation Hold Expired",
+    "btn_processing": "Verifying Stripe card...",
+    "btn_pay": "Pay {{amount}} (~${{usd}})"
   }
 }

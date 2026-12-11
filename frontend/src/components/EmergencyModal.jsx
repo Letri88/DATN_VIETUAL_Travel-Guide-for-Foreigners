@@ -4,11 +4,16 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlert, PhoneCall, X, MapPin, ArrowRight } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function EmergencyModal({ isOpen, onClose }) {
   const { t } = useTranslation();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const { tr } = useAutoTranslate(
+    isOpen ? contacts.flatMap((c) => [c.title, c.address]) : []
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -107,11 +112,11 @@ export default function EmergencyModal({ isOpen, onClose }) {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{c.title}</div>
+                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{tr(c.title)}</div>
                     {c.address && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         <MapPin size={12} />
-                        <span>{c.address}</span>
+                        <span>{tr(c.address)}</span>
                       </div>
                     )}
                   </div>

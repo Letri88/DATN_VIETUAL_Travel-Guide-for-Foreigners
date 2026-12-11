@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Search } from 'lucide-react';
 import ArticleCard from '../components/ArticleCard';
 import { handbookAPI } from '../api/handbook';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function CategoryPage() {
   const { slug } = useParams();
@@ -15,6 +16,12 @@ export default function CategoryPage() {
   const [articles, setArticles] = useState([]);
   const [activeCategory, setActiveCategory] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const { tr } = useAutoTranslate([
+    activeCategory?.name,
+    activeCategory?.description,
+    ...categories.flatMap((c) => [c.name, c.description]),
+  ]);
 
   useEffect(() => {
     async function loadData() {
@@ -57,10 +64,10 @@ export default function CategoryPage() {
           </Link>
 
           <h1 style={{ fontSize: 'clamp(1.9rem, 3.8vw, 2.6rem)', fontWeight: 800, color: 'var(--heading-color)', marginBottom: '0.65rem' }}>
-            {activeCategory ? activeCategory.name : t('nav.handbook')}
+            {activeCategory ? tr(activeCategory.name) : t('nav.handbook')}
           </h1>
           <p style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', maxWidth: '720px', lineHeight: 1.6, margin: 0 }}>
-            {activeCategory?.description}
+            {tr(activeCategory?.description)}
           </p>
         </div>
       </section>
@@ -76,7 +83,7 @@ export default function CategoryPage() {
                 className={`btn ${cat.slug === (slug || activeCategory?.slug) ? 'btn-primary' : 'btn-outline'}`}
                 style={{ padding: '0.5rem 1.15rem', whiteSpace: 'nowrap', fontSize: '0.92rem' }}
               >
-                {cat.name}
+                {tr(cat.name)}
               </Link>
             ))}
           </div>
@@ -84,7 +91,7 @@ export default function CategoryPage() {
           {/* Articles Grid */}
           {loading ? (
             <div style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
-              Đang tải dữ liệu...
+              {t('common.loading', 'Đang tải dữ liệu...')}
             </div>
           ) : articles.length > 0 ? (
             <div className="grid-articles">
@@ -95,8 +102,8 @@ export default function CategoryPage() {
           ) : (
             <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
               <Search size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px auto' }} />
-              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.2rem', marginBottom: '0.5rem' }}>Không tìm thấy bài viết phù hợp</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục khác.</p>
+              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.2rem', marginBottom: '0.5rem' }}>{t('handbook.no_articles_title', 'Không tìm thấy bài viết phù hợp')}</h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{t('handbook.no_articles_desc', 'Vui lòng thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục khác.')}</p>
             </div>
           )}
         </div>

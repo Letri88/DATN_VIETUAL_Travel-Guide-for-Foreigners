@@ -5,7 +5,9 @@ import {
   RefreshCw, Sparkles, Lock, Clock, AlertTriangle
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { getBookingDetail, payBookingWithStripe } from '../api/bookings';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 function detectCardBrand(digits) {
   if (!digits) return 'UNKNOWN';
@@ -61,6 +63,7 @@ export default function BookingPaymentModal({
   booking,
   onPaymentConfirmed
 }) {
+  const { t } = useTranslation();
   const [bookingInfo, setBookingInfo] = useState(booking || initialPaymentData || null);
   const [loading, setLoading] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
@@ -130,13 +133,15 @@ export default function BookingPaymentModal({
   const mmStr = String(Math.floor(remainingSec / 60)).padStart(2, '0');
   const ssStr = String(remainingSec % 60).padStart(2, '0');
 
+  const serviceTitle = bookingInfo?.tour_title || bookingInfo?.service_title || initialPaymentData?.tour_title || '';
+  const { tr } = useAutoTranslate(isOpen && serviceTitle ? [serviceTitle] : []);
+
   if (!isOpen) return null;
 
   const targetId = bookingInfo?.id || bookingInfo?.booking_id || booking?.id || initialPaymentData?.booking_id;
   const bookingAmount = Number(bookingInfo?.total_amount ?? booking?.total_amount ?? initialPaymentData?.total_amount ?? 0);
   const formattedAmount = bookingAmount.toLocaleString('vi-VN') + ' ₫';
   const bookingAmountUSD = (bookingAmount / (liveRate || 25450)).toFixed(2);
-  const serviceTitle = bookingInfo?.tour_title || bookingInfo?.service_title || initialPaymentData?.tour_title || '';
 
   const cleanedDigits = cardNumber.replace(/\D/g, '');
   const detectedBrand = detectCardBrand(cleanedDigits);
@@ -233,10 +238,10 @@ export default function BookingPaymentModal({
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
-                Thanh toán Thẻ Visa / Mastercard
+                {t('payment_modal.title', 'Thanh toán Thẻ Visa / Mastercard')}
               </h3>
               <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>
-                Đơn #{targetId}{serviceTitle ? ` • ${serviceTitle}` : ''}
+                {t('payment_modal.order_prefix', 'Đơn')} #{targetId}{serviceTitle ? ` • ${tr(serviceTitle)}` : ''}
               </p>
             </div>
           </div>
@@ -263,7 +268,7 @@ export default function BookingPaymentModal({
         {loading ? (
           <div style={{ padding: '56px 20px', textAlign: 'center', color: '#64748b' }}>
             <RefreshCw size={28} className="animate-spin" style={{ margin: '0 auto 12px', display: 'block', color: '#2563eb' }} />
-            Đang tải thông tin thanh toán đơn hàng...
+            {t('payment_modal.loading', 'Đang tải thông tin thanh toán đơn hàng...')}
           </div>
         ) : isConfirmed ? (
           <div style={{ padding: '36px 28px', textAlign: 'center' }}>
@@ -286,14 +291,13 @@ export default function BookingPaymentModal({
               backgroundColor: '#dcfce7', color: '#15803d',
               padding: '4px 14px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: 700, marginBottom: '10px'
             }}>
-              <Sparkles size={14} /> ĐÃ XÁC NHẬN THANH TOÁN TỨC THÌ
+              <Sparkles size={14} /> {t('payment_modal.instant_confirmed', 'ĐÃ XÁC NHẬN THANH TOÁN TỨC THÌ')}
             </div>
             <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
-              Thanh toán thành công!
+              {t('payment_modal.success_title', 'Thanh toán thành công!')}
             </h3>
             <p style={{ margin: '10px auto 22px', fontSize: '0.92rem', color: '#475569', lineHeight: 1.6 }}>
-              Khoản tiền <strong style={{ color: '#059669' }}>{formattedAmount}</strong> (~${bookingAmountUSD} USD) của đơn{' '}
-              <strong>#{targetId}</strong> đã được ghi nhận vào Quỹ bảo lãnh Escrow Sàn Vietual.
+              {t('payment_modal.success_desc', 'Khoản tiền {{amount}} (~${{usd}} USD) của đơn #{{id}} đã được ghi nhận vào Quỹ bảo lãnh Escrow Sàn Vietual.', { amount: formattedAmount, usd: bookingAmountUSD, id: targetId })}
             </p>
             <button
               type="button"
@@ -310,7 +314,7 @@ export default function BookingPaymentModal({
                 cursor: 'pointer'
               }}
             >
-              Hoàn tất & Xem chuyến đi
+              {t('payment_modal.done_view_trips', 'Hoàn tất & Xem chuyến đi')}
             </button>
           </div>
         ) : (
@@ -332,8 +336,8 @@ export default function BookingPaymentModal({
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {isHoldExpired ? <AlertTriangle size={16} /> : <Clock size={16} />}
                 {isHoldExpired
-                  ? 'Đơn giữ chỗ đã hết thời gian (15 phút). Vui lòng đặt lại.'
-                  : 'Thời gian giữ chỗ còn lại (chuẩn thanh toán thẻ)'}
+                  ? t('payment_modal.hold_expired', 'Đơn giữ chỗ đã hết thời gian (15 phút). Vui lòng đặt lại.')
+                  : t('payment_modal.hold_remaining', 'Thời gian giữ chỗ còn lại (chuẩn thanh toán thẻ)')}
               </span>
               {!isHoldExpired && (
                 <span style={{
@@ -361,11 +365,11 @@ export default function BookingPaymentModal({
               alignItems: 'center'
             }}>
               <div>
-                <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>Tổng thanh toán bảo lãnh</div>
+                <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>{t('payment_modal.escrow_total', 'Tổng thanh toán bảo lãnh')}</div>
                 <div style={{ fontSize: '1.42rem', fontWeight: 800, marginTop: '2px' }}>{formattedAmount}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>Quy đổi Stripe USD</div>
+                <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>{t('payment_modal.stripe_usd', 'Quy đổi Stripe USD')}</div>
                 <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#93c5fd' }}>≈ ${bookingAmountUSD} USD</div>
               </div>
             </div>
@@ -374,7 +378,7 @@ export default function BookingPaymentModal({
               {/* Header + Accepted Card Logos + Quick Test Chips */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e293b' }}>Thông tin thẻ</span>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e293b' }}>{t('payment_modal.card_info', 'Thông tin thẻ')}</span>
                   <CardBrandLogo brand="VISA" />
                   <CardBrandLogo brand="MASTERCARD" />
                 </div>
@@ -387,7 +391,7 @@ export default function BookingPaymentModal({
                       border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: 700
                     }}
                   >
-                    Mẫu Visa
+                    {t('payment_modal.sample_visa', 'Mẫu Visa')}
                   </button>
                   <button
                     type="button"
@@ -397,7 +401,7 @@ export default function BookingPaymentModal({
                       border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', cursor: 'pointer', fontWeight: 700
                     }}
                   >
-                    Mẫu Mastercard
+                    {t('payment_modal.sample_mastercard', 'Mẫu Mastercard')}
                   </button>
                 </div>
               </div>
@@ -485,7 +489,7 @@ export default function BookingPaymentModal({
               {/* Cardholder Name */}
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '5px' }}>
-                  Tên chủ thẻ (In trên thẻ)
+                  {t('payment_modal.cardholder_name', 'Tên chủ thẻ (In trên thẻ)')}
                 </label>
                 <input
                   type="text"
@@ -515,7 +519,7 @@ export default function BookingPaymentModal({
               }}>
                 <ShieldCheck size={18} style={{ color: '#2563eb', flexShrink: 0 }} />
                 <span>
-                  Bảo mật SSL 256-bit • Xác thực tức thì qua cổng quốc tế <strong>Stripe</strong>. Tiền được giữ an toàn trong Quỹ bảo lãnh Escrow Sàn.
+                  {t('payment_modal.security_note', 'Bảo mật SSL 256-bit • Xác thực tức thì qua cổng quốc tế Stripe. Tiền được giữ an toàn trong Quỹ bảo lãnh Escrow Sàn.')}
                 </span>
               </div>
 
@@ -541,10 +545,10 @@ export default function BookingPaymentModal({
               >
                 <Lock size={17} />
                 {isHoldExpired
-                  ? 'Đã hết thời gian giữ chỗ'
+                  ? t('payment_modal.btn_expired', 'Đã hết thời gian giữ chỗ')
                   : paying
-                  ? 'Đang xác thực thẻ Stripe...'
-                  : `Thanh toán ${formattedAmount} (~$${bookingAmountUSD})`}
+                  ? t('payment_modal.btn_processing', 'Đang xác thực thẻ Stripe...')
+                  : t('payment_modal.btn_pay', 'Thanh toán {{amount}} (~${{usd}})', { amount: formattedAmount, usd: bookingAmountUSD })}
               </button>
             </form>
           </div>

@@ -247,7 +247,8 @@
     "contact_price": "문의",
     "prev_page": "이전",
     "next_page": "다음",
-    "page_of": "{{current}} / {{total}} 페이지"
+    "page_of": "{{current}} / {{total}} 페이지",
+    "contact": "문의하기"
   },
   "tour_exp": {
     "kicker": "스타일별 탐색",
@@ -503,5 +504,34 @@
     "explore_services": "서비스 탐색",
     "provider_portal": "파트너 포털",
     "admin_portal": "관리자 포털"
+  },
+  "handbook": {
+    "link_copied": "게시글 링크가 복사되었습니다!",
+    "loading_article": "게시글을 불러오는 중...",
+    "article_not_found": "게시글을 찾을 수 없습니다",
+    "share": "공유",
+    "no_articles_title": "일치하는 게시글이 없습니다",
+    "no_articles_desc": "다른 키워드로 검색하거나 다른 카테고리를 선택해 주세요."
+  },
+  "payment_modal": {
+    "title": "Visa / Mastercard 카드 결제",
+    "order_prefix": "주문",
+    "loading": "결제 정보를 불러오는 중...",
+    "instant_confirmed": "즉시 결제 확인 완료",
+    "success_title": "결제가 완료되었습니다!",
+    "success_desc": "주문 #{{id}}의 결제 금액 {{amount}}(약 ${{usd}} USD)이 Vietual 에스크로에 안전하게 보관되었습니다.",
+    "done_view_trips": "완료 및 예약 내역 보기",
+    "hold_expired": "15분 예약 유지 시간이 만료되었습니다. 다시 예약해 주세요.",
+    "hold_remaining": "남은 예약 유지 시간",
+    "escrow_total": "총 에스크로 결제 금액",
+    "stripe_usd": "Stripe USD 환산",
+    "card_info": "카드 정보",
+    "sample_visa": "테스트 Visa",
+    "sample_mastercard": "테스트 Mastercard",
+    "cardholder_name": "카드 소유자 이름",
+    "security_note": "256비트 SSL 보안 • Stripe 즉시 인증. 결제 대금은 Vietual 에스크로에 안전하게 보관됩니다.",
+    "btn_expired": "예약 유지 시간 만료",
+    "btn_processing": "Stripe 카드 인증 중...",
+    "btn_pay": "{{amount}} (약 ${{usd}}) 결제하기"
   }
 }

@@ -247,7 +247,8 @@
     "contact_price": "お問い合わせ",
     "prev_page": "前へ",
     "next_page": "次へ",
-    "page_of": "{{current}} / {{total}} ページ"
+    "page_of": "{{current}} / {{total}} ページ",
+    "contact": "お問い合わせ"
   },
   "tour_exp": {
     "kicker": "スタイルから選ぶ",
@@ -503,5 +504,34 @@
     "explore_services": "サービスを探す",
     "provider_portal": "パートナーポータル",
     "admin_portal": "管理ポータル"
+  },
+  "handbook": {
+    "link_copied": "記事のリンクをコピーしました！",
+    "loading_article": "記事を読み込んでいます...",
+    "article_not_found": "記事が見つかりません",
+    "share": "共有",
+    "no_articles_title": "該当する記事が見つかりません",
+    "no_articles_desc": "別のキーワードで検索するか、他のカテゴリーをお試しください。"
+  },
+  "payment_modal": {
+    "title": "Visa / Mastercard カード決済",
+    "order_prefix": "注文",
+    "loading": "お支払い情報を読み込んでいます...",
+    "instant_confirmed": "即時決済が確認されました",
+    "success_title": "お支払いが完了しました！",
+    "success_desc": "注文 #{{id}} のお支払い金額 {{amount}}（約${{usd}} USD）は Vietual エスクロー口座で安全に保護されています。",
+    "done_view_trips": "完了して予約一覧を見る",
+    "hold_expired": "15分間の仮予約時間が終了しました。再度ご予約ください。",
+    "hold_remaining": "仮予約の残り時間",
+    "escrow_total": "エスクローお支払い総額",
+    "stripe_usd": "Stripe USD換算",
+    "card_info": "カード情報",
+    "sample_visa": "テスト Visa",
+    "sample_mastercard": "テスト Mastercard",
+    "cardholder_name": "カード名義人",
+    "security_note": "256ビットSSL暗号化 • Stripeによる即時認証。代金はVietualエスクローで安全に保管されます。",
+    "btn_expired": "仮予約期限切れ",
+    "btn_processing": "Stripeカード認証中...",
+    "btn_pay": "{{amount}}（約${{usd}}）を支払う"
   }
 }

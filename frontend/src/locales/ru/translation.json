@@ -247,7 +247,8 @@
     "contact_price": "Уточнить",
     "prev_page": "Назад",
     "next_page": "Вперед",
-    "page_of": "Стр. {{current}} / {{total}}"
+    "page_of": "Стр. {{current}} / {{total}}",
+    "contact": "Связаться"
   },
   "tour_exp": {
     "kicker": "Выбор по стилю",
@@ -503,5 +504,34 @@
     "explore_services": "Обзор услуг",
     "provider_portal": "Портал партнёра",
     "admin_portal": "Панель администратора"
+  },
+  "handbook": {
+    "link_copied": "Ссылка на статью скопирована!",
+    "loading_article": "Загрузка статьи...",
+    "article_not_found": "Статья не найдена",
+    "share": "Поделиться",
+    "no_articles_title": "Подходящие статьи не найдены",
+    "no_articles_desc": "Попробуйте другой запрос или выберите другую категорию."
+  },
+  "payment_modal": {
+    "title": "Оплата картой Visa / Mastercard",
+    "order_prefix": "Заказ",
+    "loading": "Загрузка данных оплаты...",
+    "instant_confirmed": "МГНОВЕННАЯ ОПЛАТА ПОДТВЕРЖДЕНА",
+    "success_title": "Оплата прошла успешно!",
+    "success_desc": "Сумма {{amount}} (~${{usd}} USD) по заказу #{{id}} надежно защищена на эскроу-счете Vietual.",
+    "done_view_trips": "Готово и к моим поездкам",
+    "hold_expired": "Время удержания брони (15 мин) истекло. Оформите заказ заново.",
+    "hold_remaining": "Оставшееся время удержания брони",
+    "escrow_total": "Итого к оплате (Escrow)",
+    "stripe_usd": "Эквивалент Stripe USD",
+    "card_info": "Данные карты",
+    "sample_visa": "Тест Visa",
+    "sample_mastercard": "Тест Mastercard",
+    "cardholder_name": "Имя держателя карты",
+    "security_note": "Защита SSL 256-bit • Мгновенная проверка через Stripe. Средства защищены в Vietual Escrow.",
+    "btn_expired": "Время бронирования истекло",
+    "btn_processing": "Проверка карты Stripe...",
+    "btn_pay": "Оплатить {{amount}} (~${{usd}})"
   }
 }
