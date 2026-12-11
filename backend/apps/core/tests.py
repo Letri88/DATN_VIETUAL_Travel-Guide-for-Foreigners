@@ -62,3 +62,48 @@ class TranslateBatchViewTests(APITestCase):
         self.assertEqual(res2.status_code, status.HTTP_200_OK)
         self.assertEqual(res2.data['translations'], ['Explore Đà Nẵng with VietTravel'])
         self.assertEqual(mock_post.call_count, 1)
+
+    @override_settings(GEMINI_API_KEY='test-key')
+    @patch('apps.core.views.requests.post')
+    def test_large_batch_splits_into_sub_batches(self, mock_post):
+        def fake_post(url, json=None, timeout=15, **kwargs):
+            # Extract array from prompt and echo translated items of same length
+            prompt_text = json['contents'][0]['parts'][0]['text']
+            arr_start = prompt_text.rfind('[')
+            items = __import__('json').loads(prompt_text[arr_start:])
+            translated = [f'EN: {item}' for item in items]
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {
+                'candidates': [{'content': {'parts': [{'text': __import__('json').dumps(translated)}]}}]
+            }
+            return resp
+
+        mock_post.side_effect = fake_post
+        texts = [f'Đoạn văn số {i}' for i in range(55)]
+        res = self.client.post(self.url, {'target_lang': 'en', 'texts': texts}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data['translations']), 55)
+        self.assertEqual(res.data['translations'][0], 'EN: Đoạn văn số 0')
+        self.assertEqual(res.data['translations'][54], 'EN: Đoạn văn số 54')
+        # 55 items with sub-batch size 25 -> 3 calls
+        self.assertEqual(mock_post.call_count, 3)
+
+    @override_settings(GEMINI_API_KEY='', GROQ_API_KEY='groq-test-key')
+    @patch('apps.core.views.requests.post')
+    def test_fallback_to_groq_when_gemini_unavailable(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            'choices': [{'message': {'content': '["Emergency hotline in Vietnam"]'}}]
+        }
+        mock_post.return_value = mock_resp
+
+        res = self.client.post(
+            self.url,
+            {'target_lang': 'en', 'texts': ['Đường dây nóng khẩn cấp tại Việt Nam']},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['translations'], ['Emergency hotline in Vietnam'])
+        self.assertEqual(mock_post.call_count, 1)
