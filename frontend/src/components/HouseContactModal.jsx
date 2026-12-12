@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { X, Calendar, MessageSquare, Send, ShieldCheck, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { createContactRequest } from '../api/bookings';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function HouseContactModal({ isOpen, onClose, service, user }) {
+  const { t } = useTranslation();
   const minLease = service?.min_lease_months || 1;
   const [moveInDate, setMoveInDate] = useState('');
   const [leaseMonths, setLeaseMonths] = useState(minLease);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const { tr } = useAutoTranslate(isOpen && service ? [service.title] : []);
 
   if (!isOpen || !service) return null;
 
@@ -55,7 +61,7 @@ export default function HouseContactModal({ isOpen, onClose, service, user }) {
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  return (
+  return createPortal(
     <div style={{
       position: 'fixed',
       inset: 0,
@@ -64,7 +70,7 @@ export default function HouseContactModal({ isOpen, onClose, service, user }) {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      zIndex: 1100,
+      zIndex: 9999,
       padding: '16px'
     }}>
       <div style={{
@@ -87,10 +93,10 @@ export default function HouseContactModal({ isOpen, onClose, service, user }) {
         }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <MessageSquare size={20} color="#0284c7" /> Hỏi Chủ nhà / Kiểm tra phòng trống
+              <MessageSquare size={20} color="#0284c7" /> {t('booking_modals.contact_title', 'Hỏi Chủ nhà / Kiểm tra phòng trống')}
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
-              Căn hộ: <strong style={{ color: '#0284c7' }}>{service.title}</strong>
+              <strong style={{ color: '#0284c7' }}>{tr(service.title)}</strong>
             </p>
           </div>
           <button
@@ -288,11 +294,14 @@ export default function HouseContactModal({ isOpen, onClose, service, user }) {
               }}
             >
               <Send size={16} />
-              {submitting ? 'Đang gửi...' : 'Gửi câu hỏi trên Sàn'}
+              {submitting
+                ? t('booking_modals.sending', 'Đang gửi...')
+                : t('booking_modals.send_inquiry', 'Gửi câu hỏi trên Sàn')}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

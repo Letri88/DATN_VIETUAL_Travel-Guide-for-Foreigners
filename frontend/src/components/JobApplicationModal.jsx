@@ -6,8 +6,10 @@ import {
   UploadCloud, Trash2, FileCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { createContactRequest, uploadCandidateCV } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function JobApplicationModal({
   isOpen,
@@ -15,13 +17,18 @@ export default function JobApplicationModal({
   service,
   onSuccess
 }) {
+  const { t } = useTranslation();
   const { user, isAuthenticated } = useAuth();
   const fileInputRef = useRef(null);
 
   const extra = service?.extra_attributes || {};
-  const jobPosition = extra.job_position || service?.title || 'Vị trí tuyển dụng';
-  const salaryDisplay = extra.salary_display || (service?.price ? `${Number(service.price).toLocaleString('vi-VN')} ₫/tháng` : 'Thỏa thuận');
-  const jobType = extra.job_type === 'remote' ? 'Làm từ xa (Remote)' : (extra.job_type === 'part_time' ? 'Bán thời gian (Part-time)' : 'Toàn thời gian (Full-time)');
+  const { tr } = useAutoTranslate(
+    isOpen && service ? [service.title, extra.job_position, extra.salary_display] : [],
+    [service?.provider_business_name]
+  );
+  const jobPosition = tr(extra.job_position || service?.title) || t('booking_modals.job_position_default', 'Vị trí tuyển dụng');
+  const salaryDisplay = extra.salary_display ? tr(extra.salary_display) : (service?.price ? `${Number(service.price).toLocaleString('vi-VN')} ₫` : t('common.contact', 'Liên hệ'));
+  const jobType = extra.job_type === 'remote' ? 'Remote' : (extra.job_type === 'part_time' ? 'Part-time' : 'Full-time');
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');

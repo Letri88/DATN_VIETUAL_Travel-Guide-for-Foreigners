@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Compass } from 'lucide-react';
@@ -17,8 +18,11 @@ export default function TourRouteMap({
   itinerary = [], 
   height = '340px', 
   interactive = true,
-  title = 'Bản đồ lộ trình chuyến đi (Google Maps Route)'
+  title,
+  tr = (s) => s,
 }) {
+  const { t } = useTranslation();
+  const resolvedTitle = title || t('service_detail.route_map_title', 'Bản đồ lộ trình chuyến đi (Google Maps Route)');
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const tileLayerRef = useRef(null);
@@ -225,7 +229,7 @@ export default function TourRouteMap({
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Compass size={17} className="text-blue-600" />
             <span style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
-              {title}
+              {resolvedTitle}
             </span>
           </div>
 
@@ -259,7 +263,9 @@ export default function TourRouteMap({
               })}
             </div>
             <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-              {validStops.length > 0 ? `${validStops.length} điểm ghim lộ trình` : 'Chưa ghim tọa độ'}
+              {validStops.length > 0
+                ? `${validStops.length} ${t('service_detail.route_stops', 'điểm ghim lộ trình')}`
+                : t('service_detail.no_coordinates', 'Chưa ghim tọa độ')}
             </span>
           </div>
         </div>
@@ -314,7 +320,7 @@ export default function TourRouteMap({
                     }}>
                       {idx + 1}
                     </span>
-                    <span>{stop.location_name || stop.title || `Ngày ${stop.dayNum}`}</span>
+                    <span>{tr(stop.location_name || stop.title) || `${t('service_detail.day_prefix', 'Ngày')} ${stop.dayNum}`}</span>
                   </button>
 
                   {idx < validStops.length - 1 && (

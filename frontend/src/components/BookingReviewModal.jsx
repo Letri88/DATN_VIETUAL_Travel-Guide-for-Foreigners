@@ -1,31 +1,38 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Star, X, Sparkles, Send } from 'lucide-react';
 import { submitBookingReview } from '../api/bookings';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 import notify from '../utils/notify';
 
-const QUICK_TAGS = [
-  'Hướng dẫn viên nhiệt tình, thân thiện',
-  'Đón khách đúng giờ, chu đáo',
-  'Lịch trình hợp lý, đúng mô tả',
-  'Dịch vụ chất lượng, rất đáng tiền',
-  'Hỗ trợ ngôn ngữ tốt cho khách quốc tế',
-];
-
-const RATING_LABELS = {
-  1: 'Rất không hài lòng',
-  2: 'Cần cải thiện nhiều',
-  3: 'Bình thường, tạm ổn',
-  4: 'Hài lòng, trải nghiệm tốt',
-  5: 'Tuyệt vời! Rất đáng giới thiệu',
-};
-
 export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitted }) {
+  const { t } = useTranslation();
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const dynamicTexts = useMemo(() => (booking?.tour_title ? [booking.tour_title] : []), [booking]);
+  const { tr } = useAutoTranslate(dynamicTexts);
+
   if (!isOpen || !booking) return null;
+
+  const quickTags = [
+    t('booking_modals.review_tag_1', 'Hướng dẫn viên nhiệt tình, thân thiện'),
+    t('booking_modals.review_tag_2', 'Đón khách đúng giờ, chu đáo'),
+    t('booking_modals.review_tag_3', 'Lịch trình hợp lý, đúng mô tả'),
+    t('booking_modals.review_tag_4', 'Dịch vụ chất lượng, rất đáng tiền'),
+    t('booking_modals.review_tag_5', 'Hỗ trợ ngôn ngữ tốt cho khách quốc tế'),
+  ];
+
+  const ratingLabels = {
+    1: t('booking_modals.rating_1', 'Rất không hài lòng'),
+    2: t('booking_modals.rating_2', 'Cần cải thiện nhiều'),
+    3: t('booking_modals.rating_3', 'Bình thường, tạm ổn'),
+    4: t('booking_modals.rating_4', 'Hài lòng, trải nghiệm tốt'),
+    5: t('booking_modals.rating_5', 'Tuyệt vời! Rất đáng giới thiệu'),
+  };
 
   const activeScore = hoverRating || rating;
 
@@ -60,13 +67,13 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1400,
+        zIndex: 9999,
         backgroundColor: 'rgba(15, 23, 42, 0.55)',
         backdropFilter: 'blur(4px)',
         display: 'flex',
@@ -100,8 +107,8 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Sparkles size={20} color="#fbbf24" />
             <div>
-              <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800 }}>Đánh giá trải nghiệm dịch vụ</h3>
-              <span style={{ fontSize: '12px', color: '#94a3b8' }}>Đơn #{booking.id} • {booking.tour_title}</span>
+              <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 800 }}>{t('booking_modals.review_title', 'Đánh giá trải nghiệm dịch vụ')}</h3>
+              <span style={{ fontSize: '12px', color: '#94a3b8' }}>#{booking.id} • {tr(booking.tour_title)}</span>
             </div>
           </div>
           <button
@@ -145,17 +152,17 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
               })}
             </div>
             <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#b45309' }}>
-              {RATING_LABELS[activeScore]} ({activeScore}/5 sao)
+              {ratingLabels[activeScore]} ({activeScore}/5 ★)
             </div>
           </div>
 
           {/* Gợi ý nhanh */}
           <div style={{ marginBottom: '14px' }}>
             <span style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
-              Gợi ý nhận xét nhanh:
+              {t('booking_modals.quick_tags_label', 'Gợi ý nhận xét nhanh:')}
             </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {QUICK_TAGS.map((tag) => (
+              {quickTags.map((tag) => (
                 <button
                   key={tag}
                   type="button"
@@ -180,13 +187,13 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
           {/* Nhận xét chi tiết */}
           <div style={{ marginBottom: '18px' }}>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-              Chia sẻ cảm nhận thực tế của bạn:
+              {t('booking_modals.review_comment_label', 'Chia sẻ cảm nhận thực tế của bạn:')}
             </label>
             <textarea
               rows={4}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Hãy chia sẻ trải nghiệm về lịch trình, hướng dẫn viên, xe đưa đón để giúp các du khách khác nhé..."
+              placeholder={t('booking_modals.review_placeholder', 'Hãy chia sẻ trải nghiệm về lịch trình, hướng dẫn viên, xe đưa đón để giúp các du khách khác nhé...')}
               style={{
                 width: '100%',
                 boxSizing: 'border-box',
@@ -215,7 +222,7 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
                 cursor: 'pointer',
               }}
             >
-              Để sau
+              {t('booking_modals.later', 'Để sau')}
             </button>
             <button
               type="submit"
@@ -234,11 +241,12 @@ export default function BookingReviewModal({ isOpen, booking, onClose, onSubmitt
                 cursor: submitting ? 'not-allowed' : 'pointer',
               }}
             >
-              <Send size={15} /> {submitting ? 'Đang gửi...' : 'Gửi đánh giá'}
+              <Send size={15} /> {submitting ? t('common.sending', 'Đang gửi...') : t('booking_modals.submit_review', 'Gửi đánh giá')}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

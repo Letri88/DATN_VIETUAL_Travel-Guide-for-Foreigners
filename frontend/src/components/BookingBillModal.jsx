@@ -1,13 +1,37 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   X, CheckCircle2, Clock, XCircle, ShieldCheck, 
   Printer, Calendar, Users, MapPin, Building2, 
   Receipt, CreditCard, Unlock
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function BookingBillModal({ booking, isOpen, onClose, onOpenPaymentQR }) {
+  const { t, i18n } = useTranslation();
+
+  const dynamicTexts = useMemo(() => {
+    if (!booking) return [];
+    return [
+      booking.tour_title,
+      booking.tour_region_name,
+      booking.refund_reason,
+      booking.unlocked_address,
+      booking.customer_pickup_address,
+      booking.pickup_location,
+      booking.meeting_point,
+      booking.tour_meeting_point,
+      booking.status_display,
+    ].filter(Boolean);
+  }, [booking]);
+
+  const { tr } = useAutoTranslate(dynamicTexts);
+
   if (!isOpen || !booking) return null;
+
+  const dateLocale = i18n.language === 'vi' ? 'vi-VN' : i18n.language === 'ja' ? 'ja-JP' : i18n.language === 'ko' ? 'ko-KR' : i18n.language === 'ru' ? 'ru-RU' : i18n.language === 'zh' ? 'zh-CN' : 'en-US';
 
   const formatVND = (amount) => {
     return Number(amount || 0).toLocaleString('vi-VN') + ' ₫';
@@ -27,13 +51,13 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
   const handleCopy = (text, label) => {
     if (navigator.clipboard && text) {
       navigator.clipboard.writeText(text);
-      toast.success(`Đã sao chép ${label}!`);
+      toast.success(t('booking_modals.copied_label', { label, defaultValue: `Đã sao chép ${label}!` }));
     }
   };
 
   const eventDate = booking.departure_date || booking.move_in_date;
 
-  return (
+  return createPortal(
     <div style={{
       position: 'fixed',
       top: 0,
@@ -90,15 +114,15 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             <div>
               <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800 }}>
                 {isVehicleRental
-                  ? 'VOUCHER & BIÊN LAI THUÊ PHƯƠNG TIỆN / RENTAL VOUCHER'
+                  ? t('booking_modals.bill_vehicle_title', 'VOUCHER & BIÊN LAI THUÊ PHƯƠNG TIỆN')
                   : isHouseDeposit
-                  ? 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ / ESCROW RECEIPT'
+                  ? t('booking_modals.bill_house_title', 'HÓA ĐƠN ĐẶT CỌC CĂN HỘ (ESCROW)')
                   : isSimPurchase
-                  ? 'VOUCHER & MÃ KÍCH HOẠT SIM 4G / SIM VOUCHER'
-                  : 'HÓA ĐƠN ĐẶT TOUR / RECEIPT'}
+                  ? t('booking_modals.bill_sim_title', 'VOUCHER & MÃ KÍCH HOẠT SIM 4G / eSIM')
+                  : t('booking_modals.bill_tour_title', 'HÓA ĐƠN ĐẶT DỊCH VỤ (ESCROW)')}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
-                Mã đơn: <strong style={{ color: '#f8fafc' }}>#{booking.id}</strong> • Vietual Escrow Certified
+                {t('booking_modals.order_code', 'Mã đơn')}: <strong style={{ color: '#f8fafc' }}>#{booking.id}</strong> • Vietual Escrow Certified
               </p>
             </div>
           </div>
@@ -148,12 +172,22 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 fontWeight: 700,
                 color: isConfirmed ? '#065f46' : (isCancelled ? '#991b1b' : (booking.status === 'refunded' ? '#5b21b6' : '#854d0e'))
               }}>
-                {booking.status === 'refunded' ? 'Đã hoàn tiền cho khách' : (booking.status_display || (isConfirmed ? 'Đã xác nhận & Thanh toán' : (isCancelled ? 'Đã hủy' : 'Chờ thanh toán qua VietQR')))}
+                {booking.status === 'refunded'
+                  ? t('booking_modals.status_refunded', 'Đã hoàn tiền về thẻ thanh toán')
+                  : (booking.status_display
+                    ? tr(booking.status_display)
+                    : (isConfirmed
+                      ? t('booking_modals.status_confirmed', 'Đã xác nhận & Thanh toán')
+                      : (isCancelled
+                        ? t('booking_modals.status_cancelled', 'Đã hủy')
+                        : t('booking_modals.status_awaiting', 'Chờ thanh toán qua Thẻ (Stripe)'))))}
               </span>
             </div>
 
             <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-              {booking.paid_at ? `Thanh toán: ${new Date(booking.paid_at).toLocaleDateString('vi-VN')}` : `Đặt lúc: ${new Date(booking.booked_at).toLocaleDateString('vi-VN')}`}
+              {booking.paid_at
+                ? `${t('booking_modals.paid_at', 'Thanh toán')}: ${new Date(booking.paid_at).toLocaleDateString(dateLocale)}`
+                : `${t('booking_modals.booked_at', 'Đặt lúc')}: ${new Date(booking.booked_at).toLocaleDateString(dateLocale)}`}
             </span>
           </div>
 
@@ -166,9 +200,9 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               padding: '12px 14px',
               marginBottom: '16px'
             }}>
-              <strong style={{ color: '#991b1b', fontSize: '0.85rem' }}>Đã hoàn tiền do sự cố / khiếu nại:</strong>
+              <strong style={{ color: '#991b1b', fontSize: '0.85rem' }}>{t('booking_modals.refunded_box_title', 'Đã hoàn tiền do sự cố / khiếu nại:')}</strong>
               <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#b91c1c' }}>
-                Lý do: {booking.refund_reason || 'Đã xử lý hoàn tiền theo thỏa thuận.'}
+                {t('booking_modals.reason_label', 'Lý do')}: {booking.refund_reason ? tr(booking.refund_reason) : t('booking_modals.refund_default_reason', 'Đã xử lý hoàn tiền theo thỏa thuận.')}
               </p>
             </div>
           )}
@@ -187,17 +221,17 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           }}>
             <div>
               <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#1e40af', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                NỘI DUNG CHUYỂN KHOẢN ĐỐI SOÁT (TRANSFER MEMO)
+                {t('booking_modals.reference_code_title', 'MÃ ĐỐI SOÁT GIAO DỊCH (REFERENCE CODE)')}
               </span>
               <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#1d4ed8', letterSpacing: '0.5px', marginTop: '2px' }}>
                 {booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}
               </div>
               <span style={{ fontSize: '0.72rem', color: '#60a5fa' }}>
-                Mã định danh giao dịch bảo chứng trên hệ thống Vietual
+                {t('booking_modals.reference_code_desc', 'Mã định danh giao dịch bảo chứng trên hệ thống Vietual')}
               </span>
             </div>
             <button
-              onClick={() => handleCopy(booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`, 'Nội dung chuyển khoản')}
+              onClick={() => handleCopy(booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`, t('booking_modals.reference_code_short', 'Mã đối soát'))}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -212,7 +246,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 cursor: 'pointer'
               }}
             >
-              Sao chép
+              {t('common.copy', 'Sao chép')}
             </button>
           </div>
 
@@ -249,11 +283,11 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               )}
               <div style={{ flex: 1 }}>
                 <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#0f172a' }}>
-                  {booking.tour_title}
+                  {tr(booking.tour_title)}
                 </h4>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '6px', fontSize: '0.8rem', color: '#64748b' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <MapPin size={13} color="#e11d48" /> {booking.tour_region_name || 'Việt Nam'}
+                    <MapPin size={13} color="#e11d48" /> {booking.tour_region_name ? tr(booking.tour_region_name) : 'Vietnam'}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Building2 size={13} color="#0284c7" /> {booking.provider_business_name}
@@ -272,37 +306,49 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
             }}>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isVehicleRental ? 'Ngày nhận bàn giao xe:' : (isHouseDeposit ? 'Ngày nhận bàn giao nhà:' : (isSimPurchase ? 'Ngày kích hoạt / Nhận SIM:' : 'Ngày khởi hành:'))}
+                  {isVehicleRental
+                    ? t('booking_modals.handover_vehicle_date', 'Ngày nhận bàn giao xe:')
+                    : isHouseDeposit
+                    ? t('booking_modals.handover_house_date', 'Ngày nhận bàn giao nhà:')
+                    : isSimPurchase
+                    ? t('booking_modals.sim_activation_date', 'Ngày kích hoạt / Nhận SIM:')
+                    : t('booking_modals.departure_date', 'Ngày khởi hành:')}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   <Calendar size={14} color="#0284c7" />
-                  {eventDate ? new Date(eventDate).toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '---'}
+                  {eventDate ? new Date(eventDate).toLocaleDateString(dateLocale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '---'}
                 </strong>
               </div>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
-                  {isVehicleRental ? 'Thời gian & Số lượng xe:' : (isHouseDeposit ? 'Thời hạn thuê cam kết:' : (isSimPurchase ? 'Số lượng SIM / Gói:' : 'Số lượng khách:'))}
+                  {isVehicleRental
+                    ? t('booking_modals.vehicle_duration_qty', 'Thời gian & Số lượng xe:')
+                    : isHouseDeposit
+                    ? t('booking_modals.house_lease_term', 'Thời hạn thuê cam kết:')
+                    : isSimPurchase
+                    ? t('booking_modals.sim_qty_label', 'Số lượng SIM / Gói:')
+                    : t('booking_modals.guest_qty_label', 'Số lượng khách:')}
                 </span>
                 <strong style={{ fontSize: '0.9rem', color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '2px' }}>
                   {isVehicleRental ? (
                     <>
                       <Building2 size={14} color="#ea580c" />
-                      {booking.lease_duration_months || 1} ngày ({booking.quantity} xe)
+                      {booking.lease_duration_months || 1} {t('booking_modals.days', 'ngày')} ({booking.quantity} {t('booking_modals.vehicles', 'xe')})
                     </>
                   ) : isHouseDeposit ? (
                     <>
                       <Building2 size={14} color="#059669" />
-                      {booking.lease_duration_months || 1} tháng
+                      {booking.lease_duration_months || 1} {t('booking_modals.months', 'tháng')}
                     </>
                   ) : isSimPurchase ? (
                     <>
                       <Building2 size={14} color="#059669" />
-                      {booking.quantity} SIM Du lịch 4G
+                      {booking.quantity} SIM 4G
                     </>
                   ) : (
                     <>
                       <Users size={14} color="#059669" />
-                      {booking.quantity} người lớn
+                      {booking.quantity} {t('booking_modals.guests', 'khách')}
                     </>
                   )}
                 </strong>
@@ -321,11 +367,11 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 color: isVehicleRental ? '#9a3412' : '#065f46'
               }}>
                 <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
-                  <Unlock size={13} color={isVehicleRental ? '#ea580c' : '#059669'} /> Thông tin Bàn giao (Đã mở khóa):
+                  <Unlock size={13} color={isVehicleRental ? '#ea580c' : '#059669'} /> {t('booking_modals.unlocked_handover_title', 'Thông tin Bàn giao (Đã mở khóa):')}
                 </div>
-                <div>📍 <strong>Địa chỉ nhận {isVehicleRental ? 'xe / Cửa hàng' : 'nhà'}:</strong> {booking.unlocked_address || `Khu vực ${booking.tour_region_name}`}</div>
+                <div>📍 <strong>{isVehicleRental ? t('booking_modals.pickup_vehicle_addr', 'Địa chỉ nhận xe / Cửa hàng:') : t('booking_modals.pickup_house_addr', 'Địa chỉ nhận nhà:')}</strong> {booking.unlocked_address ? tr(booking.unlocked_address) : tr(booking.tour_region_name || 'Vietnam')}</div>
                 {booking.unlocked_provider_email && (
-                  <div style={{ marginTop: '2px' }}>✉️ <strong>Email Đối tác:</strong> {booking.unlocked_provider_email}</div>
+                  <div style={{ marginTop: '2px' }}>✉️ <strong>{t('booking_modals.provider_email', 'Email Đối tác:')}</strong> {booking.unlocked_provider_email}</div>
                 )}
                 {/* Nút Google Maps chỉ đường thông minh tới điểm bàn giao */}
                 <div style={{ marginTop: '8px' }}>
@@ -349,7 +395,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                       cursor: 'pointer'
                     }}
                   >
-                    <MapPin size={13} /> Mở Google Maps chỉ đường tới đây
+                    <MapPin size={13} /> {t('booking_modals.open_google_maps', 'Mở Google Maps chỉ đường tới đây')}
                   </button>
                 </div>
               </div>
@@ -369,14 +415,14 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
                   <MapPin size={13} color="#2563eb" />{' '}
                   {booking.pickup_type === 'customer_location'
-                    ? '🚕 Đón khách tận nơi (Theo địa chỉ của bạn):'
-                    : '🚌 Điểm tập kết & Khởi hành Tour:'}
+                    ? t('booking_modals.pickup_customer_title', 'Đón khách tận nơi (Theo địa chỉ của bạn):')
+                    : t('booking_modals.meeting_point_title', 'Điểm tập kết & Khởi hành Tour:')}
                 </div>
                 <div>
-                  📍 <strong>{booking.pickup_type === 'customer_location' ? 'Địa chỉ đón bạn:' : 'Địa chỉ tập trung:'}</strong>{' '}
+                  📍 <strong>{booking.pickup_type === 'customer_location' ? t('booking_modals.your_pickup_addr', 'Địa chỉ đón bạn:') : t('booking_modals.meeting_addr', 'Địa chỉ tập trung:')}</strong>{' '}
                   {booking.pickup_type === 'customer_location'
-                    ? (booking.customer_pickup_address || booking.pickup_location || 'Theo địa chỉ khách đã cung cấp')
-                    : (booking.meeting_point || booking.tour_meeting_point || `Điểm tập kết tại ${booking.tour_region_name}`)}
+                    ? tr(booking.customer_pickup_address || booking.pickup_location || t('booking_modals.as_provided', 'Theo địa chỉ khách đã cung cấp'))
+                    : tr(booking.meeting_point || booking.tour_meeting_point || booking.tour_region_name || 'Vietnam')}
                 </div>
                 <div style={{ marginTop: '8px' }}>
                   <button
@@ -407,8 +453,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   >
                     <MapPin size={13} />{' '}
                     {booking.pickup_type === 'customer_location'
-                      ? 'Xem vị trí đón của bạn trên Google Maps'
-                      : 'Chỉ đường Google Maps tới Điểm tập kết'}
+                      ? t('booking_modals.view_pickup_maps', 'Xem vị trí đón của bạn trên Google Maps')
+                      : t('booking_modals.directions_meeting_maps', 'Chỉ đường Google Maps tới Điểm tập kết')}
                   </button>
                 </div>
               </div>
@@ -465,24 +511,24 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           {/* Pricing Table */}
           <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', marginBottom: '20px' }}>
             <div style={{ backgroundColor: '#f1f5f9', padding: '10px 16px', fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-              Chi tiết thanh toán
+              {t('booking_modals.payment_details', 'Chi tiết thanh toán')}
             </div>
             <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
                 <span>
                   {isVehicleRental
-                    ? `Giá thuê xe (${formatVND(booking.unit_price)}/ngày × ${booking.lease_duration_months || 1} ngày × ${booking.quantity} xe)`
+                    ? `${t('booking_modals.unit_vehicle', 'Giá thuê xe')} (${formatVND(booking.unit_price)} × ${booking.lease_duration_months || 1} × ${booking.quantity})`
                     : isHouseDeposit
-                    ? `Tiền đặt cọc giữ chỗ căn hộ (Giá thuê: ${formatVND(booking.unit_price)}/tháng)`
+                    ? `${t('booking_modals.unit_house', 'Tiền đặt cọc căn hộ')} (${formatVND(booking.unit_price)})`
                     : isSimPurchase
-                    ? `Giá gói SIM (${formatVND(booking.unit_price)} × ${booking.quantity} SIM)`
-                    : `Giá vé đơn vị (${formatVND(booking.unit_price)} × ${booking.quantity})`}
+                    ? `${t('booking_modals.unit_sim', 'Giá gói SIM')} (${formatVND(booking.unit_price)} × ${booking.quantity})`
+                    : `${t('booking_modals.unit_tour', 'Giá vé đơn vị')} (${formatVND(booking.unit_price)} × ${booking.quantity})`}
                 </span>
                 <span style={{ fontWeight: 600 }}>{formatVND(booking.total_amount)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
-                <span>Phí dịch vụ & Bảo chứng Escrow</span>
-                <span style={{ color: '#059669', fontWeight: 600 }}>Miễn phí (0 ₫)</span>
+                <span>{t('booking_modals.escrow_fee_label', 'Phí dịch vụ & Bảo chứng Escrow')}</span>
+                <span style={{ color: '#059669', fontWeight: 600 }}>{t('booking_modals.free_zero', 'Miễn phí (0 ₫)')}</span>
               </div>
               <div style={{
                 display: 'flex',
@@ -494,7 +540,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 marginTop: '4px'
               }}>
                 <strong style={{ fontWeight: 800 }}>
-                  {isHouseDeposit ? 'TỔNG TIỀN CỌC GIỮ CHỖ:' : 'TỔNG TIỀN THANH TOÁN:'}
+                  {isHouseDeposit ? t('booking_modals.total_deposit', 'TỔNG TIỀN CỌC GIỮ CHỖ:') : t('booking_modals.total_payment', 'TỔNG TIỀN THANH TOÁN:')}
                 </strong>
                 <strong style={{ fontWeight: 800, color: isVehicleRental ? '#ea580c' : (isSimPurchase ? '#059669' : '#e11d48'), fontSize: '1.2rem' }}>
                   {formatVND(booking.total_amount)}
@@ -514,14 +560,8 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           }}>
             <ShieldCheck size={24} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div style={{ fontSize: '0.78rem', color: '#166534', lineHeight: 1.45 }}>
-              <strong>Chính sách Bảo chứng Escrow Vietual:</strong> Tiền của bạn được Sàn Vietual tạm giữ an toàn.{' '}
-              {isVehicleRental
-                ? 'Nhà xe chỉ nhận được tiền quyết toán sau khi đã bàn giao xe thành công cho bạn. Hoàn tiền 100% về Ví nếu bạn hủy trước ngày nhận xe tối thiểu 2 ngày.'
-                : isHouseDeposit
-                ? 'Chủ nhà chỉ nhận được tiền cọc sau khi bàn giao căn hộ đúng mô tả. Hoàn cọc 100% nếu bạn hủy trước ngày nhận nhà tối thiểu 2 ngày.'
-                : isSimPurchase
-                ? 'Nhà mạng / Đại lý chỉ nhận được tiền quyết toán sau khi SIM đã được kích hoạt thành công và có sóng 4G ổn định. Hoàn tiền 100% nếu thiết bị không tương thích hoặc SIM lỗi mạng.'
-                : 'Nhà cung cấp dịch vụ chỉ nhận được khoản thanh toán sau khi chuyến tour kết thúc theo cam kết.'}
+              <strong>{t('booking_modals.escrow_policy_title', 'Chính sách Bảo chứng Escrow Vietual:')}</strong>{' '}
+              {t('booking_modals.escrow_policy_desc', 'Tiền của bạn được Sàn Vietual tạm giữ an toàn. Nhà cung cấp chỉ nhận được quyết toán sau khi dịch vụ hoàn tất đúng cam kết. Hoàn tiền trực tiếp về thẻ Visa/Mastercard nếu hủy đúng hạn hoặc khiếu nại hợp lệ.')}
             </div>
           </div>
         </div>
@@ -551,7 +591,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
               cursor: 'pointer'
             }}
           >
-            <Printer size={15} /> In / Lưu Hóa đơn
+            <Printer size={15} /> {t('booking_modals.print_bill', 'In / Lưu Hóa đơn')}
           </button>
 
           <div style={{ display: 'flex', gap: '10px' }}>
@@ -576,7 +616,7 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                   boxShadow: '0 2px 4px rgba(225, 29, 72, 0.25)'
                 }}
               >
-                <CreditCard size={15} /> Thanh toán VietQR
+                <CreditCard size={15} /> {t('booking_modals.pay_now_card', 'Thanh toán Thẻ (Stripe)')}
               </button>
             )}
 
@@ -593,11 +633,12 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                 cursor: 'pointer'
               }}
             >
-              Đóng
+              {t('common.close', 'Đóng')}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -2,67 +2,119 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { translateBatch } from '../api/translate';
 
-const MEMORY_CACHE = new Map();
-const STORAGE_PREFIX = 'vt_tr_v2_';
-const MAX_LOCAL_CACHE_KEYS = 450;
+const BUNDLE_STORAGE_PREFIX = 'vt_tr_bundle_v4_';
+const MAX_ENTRIES_PER_LANG = 2000;
+const MAX_PARAGRAPH_CHARS = 700;
 
-function getCacheKey(lang, text) {
-  return `${lang}::${text}`;
-}
+// Map<lang, Map<origText, translatedText>>
+const LANG_BUNDLES = new Map();
+const FLUSH_TIMERS = new Map();
 
-function readPersistentCache(key) {
-  if (MEMORY_CACHE.has(key)) return MEMORY_CACHE.get(key);
+function loadLangBundle(lang) {
+  if (LANG_BUNDLES.has(lang)) return LANG_BUNDLES.get(lang);
+  const map = new Map();
   try {
-    const val = localStorage.getItem(`${STORAGE_PREFIX}${key}`);
-    if (val) {
-      MEMORY_CACHE.set(key, val);
-      return val;
-    }
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-  return null;
-}
-
-function writePersistentCache(key, value) {
-  MEMORY_CACHE.set(key, value);
-  try {
-    if (localStorage.length > MAX_LOCAL_CACHE_KEYS) {
-      let removed = 0;
-      for (let i = localStorage.length - 1; i >= 0 && removed < 100; i -= 1) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(STORAGE_PREFIX)) {
-          localStorage.removeItem(k);
-          removed += 1;
-        }
+    const raw = localStorage.getItem(`${BUNDLE_STORAGE_PREFIX}${lang}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (typeof v === 'string' && v) map.set(k, v);
+        });
       }
     }
-    localStorage.setItem(`${STORAGE_PREFIX}${key}`, value);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage / JSON errors
   }
+  LANG_BUNDLES.set(lang, map);
+  return map;
+}
+
+function scheduleFlushBundle(lang) {
+  if (FLUSH_TIMERS.has(lang)) return;
+  const timer = setTimeout(() => {
+    FLUSH_TIMERS.delete(lang);
+    const map = LANG_BUNDLES.get(lang);
+    if (!map) return;
+    try {
+      // Giữ tối đa MAX_ENTRIES_PER_LANG mục mới nhất
+      while (map.size > MAX_ENTRIES_PER_LANG) {
+        const oldestKey = map.keys().next().value;
+        map.delete(oldestKey);
+      }
+      const obj = Object.fromEntries(map.entries());
+      localStorage.setItem(`${BUNDLE_STORAGE_PREFIX}${lang}`, JSON.stringify(obj));
+    } catch {
+      // Nếu đầy quota localStorage, cắt bớt một nửa rồi lưu lại
+      try {
+        const entries = Array.from(map.entries()).slice(-Math.floor(MAX_ENTRIES_PER_LANG / 2));
+        LANG_BUNDLES.set(lang, new Map(entries));
+        localStorage.setItem(`${BUNDLE_STORAGE_PREFIX}${lang}`, JSON.stringify(Object.fromEntries(entries)));
+      } catch {
+        // Ignore
+      }
+    }
+  }, 300);
+  FLUSH_TIMERS.set(lang, timer);
+}
+
+function readCached(lang, text) {
+  const bundle = loadLangBundle(lang);
+  return bundle.get(text) || null;
+}
+
+function writeCached(lang, text, value) {
+  const bundle = loadLangBundle(lang);
+  // Refresh insertion order (LRU)
+  if (bundle.has(text)) bundle.delete(text);
+  bundle.set(text, value);
+  scheduleFlushBundle(lang);
+}
+
+function splitLongLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return [];
+  if (trimmed.length <= MAX_PARAGRAPH_CHARS) return [trimmed];
+
+  const sentences = trimmed.split(/(?<=[.!?。！？])\s+/);
+  const chunks = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (!sentence) continue;
+    if (current && current.length + sentence.length + 1 > MAX_PARAGRAPH_CHARS) {
+      chunks.push(current.trim());
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks.length ? chunks : [trimmed];
 }
 
 /**
- * Tách văn bản dài (như nội dung bài viết Cẩm nang) thành các đoạn không rỗng để dịch chính xác
- * mà vẫn giữ nguyên cấu trúc xuống dòng khi ghép lại.
+ * Tách văn bản dài (như nội dung bài viết Cẩm nang, mô tả dịch vụ) thành các đoạn <= 700 ký tự
+ * để dịch chính xác ở mọi tầng engine mà vẫn giữ nguyên cấu trúc xuống dòng khi ghép lại.
  */
 export function splitTextParagraphs(text) {
   if (typeof text !== 'string' || !text.trim()) return [];
   return text
     .split(/\n+/)
-    .map((line) => line.trim())
+    .flatMap((line) => splitLongLine(line))
     .filter(Boolean);
 }
 
 /**
  * Hook tự động dịch danh sách văn bản động từ Database theo ngôn ngữ hiện tại.
- * Hỗ trợ cache bền vững trên localStorage + giữ nguyên tên địa danh & thương hiệu qua preserveTerms.
+ * - Đọc tức thì từ Bundle Cache (0ms cho các lần chuyển lại).
+ * - Hiển thị cuốn chiếu (progressive) ngay khi chunk đầu (tiêu đề/tóm tắt) dịch xong.
+ * - Tự động gom micro-batch & khử trùng lặp in-flight toàn cục.
  */
 export function useAutoTranslate(texts = [], preserveTerms = []) {
   const { i18n } = useTranslation();
   const targetLang = (i18n.language || 'vi').split('-')[0].toLowerCase();
   const [translatedMap, setTranslatedMap] = useState({});
+  const [isTranslating, setIsTranslating] = useState(false);
 
   const textsKey = JSON.stringify(texts);
   const preserveKey = JSON.stringify(preserveTerms);
@@ -91,7 +143,10 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
 
     if (targetLang === 'vi' || uniqueTexts.length === 0) {
       Promise.resolve().then(() => {
-        if (isMounted) setTranslatedMap({});
+        if (isMounted) {
+          setTranslatedMap({});
+          setIsTranslating(false);
+        }
       });
       return () => {
         isMounted = false;
@@ -102,7 +157,7 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
     const missing = [];
 
     for (const txt of uniqueTexts) {
-      const cached = readPersistentCache(getCacheKey(targetLang, txt));
+      const cached = readCached(targetLang, txt);
       if (cached) {
         initialMap[txt] = cached;
       } else {
@@ -111,7 +166,10 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
     }
 
     Promise.resolve().then(() => {
-      if (isMounted) setTranslatedMap(initialMap);
+      if (isMounted) {
+        setTranslatedMap(initialMap);
+        setIsTranslating(missing.length > 0);
+      }
     });
 
     if (missing.length === 0) {
@@ -120,18 +178,32 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
       };
     }
 
-    translateBatch(missing, targetLang, cleanPreserve).then((results) => {
-      if (!isMounted || !Array.isArray(results)) return;
-      const nextMap = { ...initialMap };
-      missing.forEach((orig, idx) => {
-        const val = results[idx] || orig;
-        nextMap[orig] = val;
-        if (val !== orig) {
-          writePersistentCache(getCacheKey(targetLang, orig), val);
+    const handlePartial = (partialMap) => {
+      if (!isMounted || !partialMap) return;
+      Object.entries(partialMap).forEach(([orig, val]) => {
+        if (val && val !== orig) {
+          writeCached(targetLang, orig, val);
         }
       });
-      setTranslatedMap(nextMap);
-    });
+      setTranslatedMap((prev) => ({ ...prev, ...partialMap }));
+    };
+
+    translateBatch(missing, targetLang, cleanPreserve, handlePartial)
+      .then((results) => {
+        if (!isMounted || !Array.isArray(results)) return;
+        const finalPatch = {};
+        missing.forEach((orig, idx) => {
+          const val = results[idx] || orig;
+          finalPatch[orig] = val;
+          if (val !== orig) {
+            writeCached(targetLang, orig, val);
+          }
+        });
+        setTranslatedMap((prev) => ({ ...prev, ...finalPatch }));
+      })
+      .finally(() => {
+        if (isMounted) setIsTranslating(false);
+      });
 
     return () => {
       isMounted = false;
@@ -143,9 +215,6 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
     return translatedMap[text] || text;
   };
 
-  /**
-   * Dịch một đoạn văn bản dài có chứa nhiều dòng (\n) bằng cách ghép lại từng dòng đã dịch.
-   */
   const trLong = (text) => {
     if (!text || targetLang === 'vi') return text;
     if (translatedMap[text]) return translatedMap[text];
@@ -154,10 +223,15 @@ export function useAutoTranslate(texts = [], preserveTerms = []) {
       .map((line) => {
         const trimmed = line.trim();
         if (!trimmed) return line;
-        return translatedMap[trimmed] || line;
+        if (translatedMap[trimmed]) return translatedMap[trimmed];
+        const parts = splitLongLine(trimmed);
+        if (parts.length > 1) {
+          return parts.map((part) => translatedMap[part] || part).join(' ');
+        }
+        return line;
       })
       .join('\n');
   };
 
-  return { tr, trLong, targetLang };
+  return { tr, trLong, targetLang, isTranslating };
 }

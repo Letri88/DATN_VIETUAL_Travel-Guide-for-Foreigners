@@ -5,8 +5,10 @@ import {
   RefreshCw, Smartphone, Wifi, Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const DURATION_OPTIONS = [
   { days: 3, label: '3 Ngày' },
@@ -34,7 +36,9 @@ export default function SimPurchaseModal({
   onOpenPaymentModal,
   onSuccess
 }) {
+  const { t } = useTranslation();
   const { user, isAuthenticated } = useAuth();
+  const { tr } = useAutoTranslate(isOpen && service ? [service.title] : []);
 
   const extra = service?.extra_attributes || {};
   const isEsim = (extra.sim_type === 'esim') || (service?.title?.toLowerCase()?.includes('esim'));
@@ -191,10 +195,12 @@ export default function SimPurchaseModal({
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
-                {isEsim ? 'Đăng Ký eSIM Du Lịch 4G' : 'Đăng Ký Thẻ SIM Du Lịch 4G'}
+                {isEsim
+                  ? t('booking_modals.esim_title', 'Đăng Ký eSIM Du Lịch 4G')
+                  : t('booking_modals.sim_title', 'Đăng Ký Thẻ SIM Du Lịch 4G')}
               </h3>
               <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>
-                {service.title} • Nhà mạng {telco}
+                {tr(service.title)} • {telco}
               </p>
             </div>
           </div>

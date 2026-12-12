@@ -9,7 +9,7 @@ import { splitTextParagraphs, useAutoTranslate } from '../hooks/useAutoTranslate
 
 export default function ArticleDetailPage() {
   const { slug } = useParams();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [article, setArticle] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -22,14 +22,14 @@ export default function ArticleDetailPage() {
       ]
     : [];
 
-  const { tr, trLong } = useAutoTranslate(articleTexts, [article?.author_name]);
+  const { tr, trLong, isTranslating } = useAutoTranslate(articleTexts, [article?.author_name]);
 
   useEffect(() => {
     let isMounted = true;
     async function loadArticle() {
       setLoading(true);
       try {
-        const data = await handbookAPI.getArticleDetail(slug, i18n.language);
+        const data = await handbookAPI.getArticleDetail(slug, 'vi');
         if (isMounted) setArticle(data);
       } catch (err) {
         console.error('Failed to load article detail', err);
@@ -39,7 +39,7 @@ export default function ArticleDetailPage() {
     }
     loadArticle();
     return () => { isMounted = false; };
-  }, [slug, i18n.language]);
+  }, [slug]);
 
   const handleShare = () => {
     if (navigator.clipboard) {
@@ -90,6 +90,18 @@ export default function ArticleDetailPage() {
             <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <Eye size={16} /> {article.views_count || 0} {t('featured.views')}
             </span>
+            {isTranslating && (
+              <span style={{
+                padding: '2px 10px',
+                borderRadius: '999px',
+                backgroundColor: 'var(--primary-light)',
+                color: 'var(--primary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+              }}>
+                {t('common.translating', 'Đang chuyển ngữ...')}
+              </span>
+            )}
           </div>
 
           <button onClick={handleShare} className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}>

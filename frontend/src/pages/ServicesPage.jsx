@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { 
-  Search, MapPin, Filter, ArrowRight, Compass, Home, 
+import {
+  Search, MapPin, Filter, ArrowRight, Compass, Home,
   Car, Smartphone, Briefcase, Calendar, Users, Layers,
   ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, CheckCircle2, Tag
 } from 'lucide-react';
@@ -107,6 +107,10 @@ export default function ServicesPage() {
     [
       ...services.map((s) => s.title),
       ...services.map((s) => s.tour_category),
+      ...services.map((s) => s.duration_display),
+      ...services.map((s) => s.extra_attributes?.data_plan),
+      ...services.map((s) => s.extra_attributes?.property_type),
+      ...services.map((s) => s.extra_attributes?.vehicle_model),
       ...services.map((s) => s.extra_attributes?.vehicle_transmission?.split('(')[0]?.trim()),
       ...services.map((s) => s.extra_attributes?.vehicle_seats?.split('(')[0]?.trim()),
       ...services.map((s) => s.extra_attributes?.vehicle_fuel?.split('(')[0]?.trim()),
@@ -501,7 +505,7 @@ export default function ServicesPage() {
 
       {/* NOI DUNG CHINH & THANH BO LOC */}
       <div style={{ maxWidth: '1240px', margin: '30px auto 0', padding: '0 20px' }}>
-        
+
         {/* THANH BO LOC CHI TIET (FILTER BAR) */}
         <div className="wt-filter-bar" style={{
           backgroundColor: 'var(--bg-surface)',
@@ -1013,26 +1017,26 @@ export default function ServicesPage() {
               jobLanguage ||
               experienceLevel ||
               ordering !== '-created_at') && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px dashed #ef4444',
-                  backgroundColor: '#fef2f2',
-                  color: '#ef4444',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                <RefreshCw size={14} /> {t('services.reset_filters')}
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px dashed #ef4444',
+                    backgroundColor: '#fef2f2',
+                    color: '#ef4444',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <RefreshCw size={14} /> {t('services.reset_filters')}
+                </button>
+              )}
           </div>
 
           {/* Thong so tong so luong */}
@@ -1444,7 +1448,7 @@ export default function ServicesPage() {
                               <span>
                                 🛏{' '}
                                 {String(svc.extra_attributes.bedrooms).toLowerCase().includes('phòng') ||
-                                String(svc.extra_attributes.bedrooms).toLowerCase().includes('studio')
+                                  String(svc.extra_attributes.bedrooms).toLowerCase().includes('studio')
                                   ? svc.extra_attributes.bedrooms
                                   : `${svc.extra_attributes.bedrooms} phòng ngủ`}
                               </span>
@@ -1488,32 +1492,32 @@ export default function ServicesPage() {
                             {(svc.extra_attributes?.trc_support ||
                               svc.extra_attributes?.TRC_registration ||
                               svc.extra_attributes?.house_rules?.TRC_registration) && (
-                              <span style={{
-                                padding: '2px 7px',
-                                borderRadius: '6px',
-                                backgroundColor: '#e0f2fe',
-                                color: '#0369a1',
-                                fontSize: '11px',
-                                fontWeight: '700'
-                              }}>
-                                {t('services.tag_trc')}
-                              </span>
-                            )}
+                                <span style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#e0f2fe',
+                                  color: '#0369a1',
+                                  fontSize: '11px',
+                                  fontWeight: '700'
+                                }}>
+                                  {t('services.tag_trc')}
+                                </span>
+                              )}
 
                             {(svc.extra_attributes?.state_utility ||
                               svc.extra_attributes?.state_utility_price ||
                               svc.extra_attributes?.house_rules?.state_utility_price) && (
-                              <span style={{
-                                padding: '2px 7px',
-                                borderRadius: '6px',
-                                backgroundColor: '#fef3c7',
-                                color: '#b45309',
-                                fontSize: '11px',
-                                fontWeight: '700'
-                              }}>
-                                {t('services.tag_utility')}
-                              </span>
-                            )}
+                                <span style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  backgroundColor: '#fef3c7',
+                                  color: '#b45309',
+                                  fontSize: '11px',
+                                  fontWeight: '700'
+                                }}>
+                                  {t('services.tag_utility')}
+                                </span>
+                              )}
                           </div>
                         </div>
                       )}
@@ -1607,7 +1611,7 @@ export default function ServicesPage() {
                             </span>
                             {svc.extra_attributes?.data_plan && (
                               <span style={{ fontWeight: '600', color: '#0369a1' }}>
-                                ⚡ {svc.extra_attributes.data_plan}
+                                ⚡ {tr(svc.extra_attributes.data_plan)}
                               </span>
                             )}
                             {svc.extra_attributes?.validity_days && (

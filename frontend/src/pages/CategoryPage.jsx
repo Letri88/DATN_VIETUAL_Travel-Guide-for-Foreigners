@@ -10,7 +10,7 @@ export default function CategoryPage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const searchKeyword = searchParams.get('search') || '';
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   const [categories, setCategories] = useState([]);
   const [articles, setArticles] = useState([]);
@@ -27,7 +27,7 @@ export default function CategoryPage() {
     async function loadData() {
       setLoading(true);
       try {
-        const cats = await handbookAPI.getCategories(i18n.language);
+        const cats = await handbookAPI.getCategories('vi');
         setCategories(cats);
 
         const currentCat = cats.find((c) => c.slug === slug) || cats[0];
@@ -37,7 +37,7 @@ export default function CategoryPage() {
         const arts = await handbookAPI.getArticles({
           category: targetSlug,
           search: searchKeyword,
-          lang: i18n.language,
+          lang: 'vi',
         });
         setArticles(arts);
       } catch (err) {
@@ -47,7 +47,7 @@ export default function CategoryPage() {
       }
     }
     loadData();
-  }, [slug, searchKeyword, i18n.language]);
+  }, [slug, searchKeyword]);
 
   return (
     <div>

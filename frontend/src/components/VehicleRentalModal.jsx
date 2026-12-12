@@ -5,8 +5,10 @@ import {
   RefreshCw, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function VehicleRentalModal({ 
   isOpen, 
@@ -18,9 +20,14 @@ export default function VehicleRentalModal({
   onOpenPaymentModal,
   onSuccess 
 }) {
+  const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
 
   const extra = service?.extra_attributes || {};
+  const { tr } = useAutoTranslate(
+    isOpen && service ? [service.title, extra.vehicle_model, extra.vehicle_transmission, extra.vehicle_fuel] : [],
+    [service?.provider_business_name, service?.region_name]
+  );
   const minRentalDays = parseInt(extra.min_rental_days, 10) || 1;
   const unitPrice = Number(service?.price || 0);
 
@@ -144,10 +151,10 @@ export default function VehicleRentalModal({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: '700', color: '#ea580c', marginBottom: '4px' }}>
-              <Lock size={13} /> SÀN GIỮ TIỀN TRUNG GIAN (ESCROW)
+              <Lock size={13} /> {t('booking_modals.escrow_badge', 'SÀN GIỮ TIỀN TRUNG GIAN (ESCROW)')}
             </div>
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-              Đặt thuê phương tiện an toàn
+              {t('booking_modals.vehicle_title', 'Đặt thuê phương tiện an toàn')}
             </h3>
           </div>
           <button
@@ -179,17 +186,17 @@ export default function VehicleRentalModal({
           marginBottom: '18px'
         }}>
           <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
-            {service.title}
+            {tr(service.title)}
           </h4>
           <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '10px' }}>
-            Nhà xe: <strong style={{ color: '#0f172a' }}>{service.provider_business_name}</strong> {service.region_name ? `• Khu vực: ${service.region_name}` : ''}
+            {t('booking_modals.provider_label', 'Nhà cung cấp')}: <strong style={{ color: '#0f172a' }}>{service.provider_business_name}</strong> {service.region_name ? `• ${service.region_name}` : ''}
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: '#9a3412', fontWeight: '600', marginBottom: '12px' }}>
-            {extra.vehicle_model && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>🏍 {extra.vehicle_model}</span>}
-            {extra.vehicle_transmission && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⚙️ {extra.vehicle_transmission}</span>}
-            {extra.vehicle_fuel && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⛽ {extra.vehicle_fuel}</span>}
-            {extra.included_helmets && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⛑️ Kèm 2 mũ BH</span>}
+            {extra.vehicle_model && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>🏍 {tr(extra.vehicle_model)}</span>}
+            {extra.vehicle_transmission && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⚙️ {tr(extra.vehicle_transmission)}</span>}
+            {extra.vehicle_fuel && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⛽ {tr(extra.vehicle_fuel)}</span>}
+            {extra.included_helmets && <span style={{ backgroundColor: '#ffffff', padding: '3px 8px', borderRadius: '6px', border: '1px solid #fed7aa' }}>⛑️ {t('booking_modals.included_helmets', 'Kèm 2 mũ BH')}</span>}
           </div>
 
           <div style={{
@@ -201,15 +208,15 @@ export default function VehicleRentalModal({
           }}>
             <div>
               <div style={{ fontSize: '11px', color: '#7c2d12', textTransform: 'uppercase', fontWeight: '700' }}>
-                Đơn giá thuê
+                {t('booking_modals.unit_price', 'Đơn giá thuê')}
               </div>
               <div style={{ fontSize: '17px', fontWeight: '800', color: '#ea580c' }}>
-                {unitPrice.toLocaleString('vi-VN')} đ / ngày
+                {unitPrice.toLocaleString('vi-VN')} đ / {t('booking_modals.day_unit', 'ngày')}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: '11px', color: '#7c2d12', textTransform: 'uppercase', fontWeight: '700' }}>
-                Tổng thanh toán ({safeDays} ngày x {safeQty} xe)
+                {t('booking_modals.total_payment', 'Tổng thanh toán')} ({safeDays} × {safeQty})
               </div>
               <div style={{ fontSize: '20px', fontWeight: '900', color: '#0284c7' }}>
                 {totalAmount.toLocaleString('vi-VN')} đ

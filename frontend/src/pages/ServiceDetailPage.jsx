@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { 
-  ArrowLeft, MapPin, CheckCircle2, ShieldCheck, 
-  Clock, Share2, Compass, Home, Car, Smartphone, Briefcase, 
+import {
+  ArrowLeft, MapPin, CheckCircle2, ShieldCheck,
+  Clock, Share2, Compass, Home, Car, Smartphone, Briefcase,
   MessageSquare, CreditCard, ChevronRight, RefreshCw, AlertCircle,
   Sparkles, Check, ArrowRight
 } from 'lucide-react';
@@ -18,14 +19,14 @@ import VehicleRentalModal from '../components/VehicleRentalModal';
 import SimPurchaseModal from '../components/SimPurchaseModal';
 import JobApplicationModal from '../components/JobApplicationModal';
 import { useAuth } from '../context/AuthContext';
-import { useAutoTranslate } from '../hooks/useAutoTranslate';
+import { splitTextParagraphs, useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const CATEGORY_CONFIG = {
-  tour: { name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
-  house: { name: 'Căn hộ & Nhà ở', icon: Home, color: '#7c3aed', bg: '#f3e8ff' },
-  vehicle: { name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
-  sim: { name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
-  job: { name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
+  tour: { nameKey: 'hero.chip_tour', name: 'Tour du lịch', icon: Compass, color: '#0284c7', bg: '#e0f2fe' },
+  house: { nameKey: 'nav.services_house', name: 'Căn hộ & Nhà ở', icon: Home, color: '#7c3aed', bg: '#f3e8ff' },
+  vehicle: { nameKey: 'nav.services_vehicle', name: 'Phương tiện di chuyển', icon: Car, color: '#ea580c', bg: '#ffedd5' },
+  sim: { nameKey: 'nav.services_sim', name: 'SIM & Viễn thông', icon: Smartphone, color: '#059669', bg: '#d1fae5' },
+  job: { nameKey: 'nav.services_job', name: 'Việc làm & Tuyển dụng', icon: Briefcase, color: '#d97706', bg: '#fef3c7' }
 };
 
 const CATEGORY_FALLBACKS = {
@@ -37,31 +38,61 @@ const CATEGORY_FALLBACKS = {
   default: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80'
 };
 
-const formatPrice = (price, serviceType) => {
-  if (price === undefined || price === null) return 'Liên hệ';
+const formatPrice = (price, serviceType, t) => {
+  if (price === undefined || price === null) return t ? t('common.contact_price', 'Liên hệ') : 'Liên hệ';
   const num = Number(price);
-  if (isNaN(num)) return 'Liên hệ';
+  if (isNaN(num)) return t ? t('common.contact_price', 'Liên hệ') : 'Liên hệ';
   const formatted = num.toLocaleString('vi-VN') + ' đ';
-  if (serviceType === 'tour') return `${formatted} / khách`;
-  if (serviceType === 'house') return `${formatted} / tháng`;
-  if (serviceType === 'vehicle') return `${formatted} / ngày`;
-  if (serviceType === 'sim') return `${formatted} / gói`;
-  if (serviceType === 'job') return `${formatted} / tháng`;
+  if (serviceType === 'tour') return `${formatted} ${t ? t('common.per_guest', '/ khách') : '/ khách'}`;
+  if (serviceType === 'house') return `${formatted} ${t ? t('common.per_month', '/ tháng') : '/ tháng'}`;
+  if (serviceType === 'vehicle') return `${formatted} ${t ? t('common.per_day', '/ ngày') : '/ ngày'}`;
+  if (serviceType === 'sim') return `${formatted} ${t ? t('service_detail.per_package', '/ gói') : '/ gói'}`;
+  if (serviceType === 'job') return `${formatted} ${t ? t('common.per_month', '/ tháng') : '/ tháng'}`;
   return formatted;
 };
 
 export default function ServiceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, isAuthenticated } = useAuth();
+  const dateLocale = i18n.language === 'vi' ? 'vi-VN' : i18n.language === 'ja' ? 'ja-JP' : i18n.language === 'ko' ? 'ko-KR' : i18n.language === 'ru' ? 'ru-RU' : i18n.language === 'zh' ? 'zh-CN' : 'en-US';
 
   const [service, setService] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const { tr } = useAutoTranslate(
-    service ? [service.title, service.description, service.tour_detail?.itinerary] : [],
+  const serviceDynamicTexts = service
+    ? [
+      service.title,
+      ...splitTextParagraphs(service.description),
+      service.refund_policy,
+      service.meeting_point_address,
+      service.tour_category,
+      service.duration_display,
+      ...(Array.isArray(service.itinerary)
+        ? service.itinerary.flatMap((s) => [
+          s.title,
+          ...splitTextParagraphs(s.desc || s.description || s.content),
+          s.location_name,
+        ])
+        : []),
+      ...(Array.isArray(service.reviews)
+        ? service.reviews.flatMap((r) => [r.comment, r.provider_reply])
+        : []),
+      ...(Array.isArray(service.related_services)
+        ? service.related_services.flatMap((rel) => [rel.title, rel.region_name])
+        : []),
+      ...Object.values(service.extra_attributes || {}).flatMap((v) => {
+        if (typeof v === 'string') return splitTextParagraphs(v);
+        if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');
+        return [];
+      }),
+    ]
+    : [];
+
+  const { tr, trLong, isTranslating } = useAutoTranslate(
+    serviceDynamicTexts,
     service ? [service.region_name, service.provider_business_name] : []
   );
 
@@ -128,7 +159,7 @@ export default function ServiceDetailPage() {
     return (
       <div style={{ padding: '120px 20px', textAlign: 'center', backgroundColor: '#f8fafc', minHeight: '80vh' }}>
         <RefreshCw size={36} color="#0284c7" style={{ animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
-        <h3 style={{ margin: 0, fontSize: '18px', color: '#334155' }}>Đang tải thông tin chi tiết dịch vụ...</h3>
+        <h3 style={{ margin: 0, fontSize: '18px', color: '#334155' }}>{t('service_detail.loading', 'Đang tải thông tin chi tiết dịch vụ...')}</h3>
       </div>
     );
   }
@@ -137,8 +168,8 @@ export default function ServiceDetailPage() {
     return (
       <div style={{ padding: '100px 20px', textAlign: 'center', backgroundColor: '#f8fafc', minHeight: '80vh' }}>
         <AlertCircle size={48} color="#dc2626" style={{ margin: '0 auto 16px' }} />
-        <h2 style={{ margin: '0 0 10px', fontSize: '20px', color: '#1e293b' }}>Không tìm thấy dịch vụ</h2>
-        <p style={{ margin: '0 0 24px', fontSize: '14.5px', color: '#64748b' }}>{error}</p>
+        <h2 style={{ margin: '0 0 10px', fontSize: '20px', color: '#1e293b' }}>{t('service_detail.not_found_title', 'Không tìm thấy dịch vụ')}</h2>
+        <p style={{ margin: '0 0 24px', fontSize: '14.5px', color: '#64748b' }}>{t('service_detail.not_found_desc', 'Dịch vụ không tồn tại hoặc chưa được xuất bản công khai.')}</p>
         <button
           type="button"
           onClick={() => navigate('/services')}
@@ -156,13 +187,14 @@ export default function ServiceDetailPage() {
             cursor: 'pointer'
           }}
         >
-          <ArrowLeft size={16} /> Quay lại danh sách dịch vụ
+          <ArrowLeft size={16} /> {t('service_detail.back_to_list', 'Quay lại danh sách dịch vụ')}
         </button>
       </div>
     );
   }
 
   const typeConf = CATEGORY_CONFIG[service.service_type] || CATEGORY_CONFIG.tour;
+  const typeLabel = t(typeConf.nameKey, typeConf.name);
   const TypeIcon = typeConf.icon;
   const fallbackImg = CATEGORY_FALLBACKS[service.service_type] || CATEGORY_FALLBACKS.default;
 
@@ -312,7 +344,7 @@ export default function ServiceDetailPage() {
         title: service.title,
         text: `Khám phá dịch vụ ${service.title} trên Vietual!`,
         url: window.location.href,
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       navigator.clipboard.writeText(window.location.href);
       toast.success('Đã sao chép liên kết vào bộ nhớ tạm!');
@@ -322,7 +354,7 @@ export default function ServiceDetailPage() {
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh', padding: '30px 20px 80px' }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-        
+
         {/* BREADCRUMB NAVIGATION */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', marginBottom: '24px' }}>
           <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>{t('nav.home')}</Link>
@@ -330,7 +362,7 @@ export default function ServiceDetailPage() {
           <Link to="/services" style={{ color: '#64748b', textDecoration: 'none' }}>{t('nav.services')}</Link>
           <ChevronRight size={14} />
           <Link to={`/services?type=${service.service_type}`} style={{ color: '#0284c7', textDecoration: 'none', fontWeight: '600' }}>
-            {typeConf.name}
+            {typeLabel}
           </Link>
           <ChevronRight size={14} />
           <span style={{ color: '#0f172a', fontWeight: '600', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -360,7 +392,7 @@ export default function ServiceDetailPage() {
                 fontSize: '13px',
                 fontWeight: '700'
               }}>
-                <TypeIcon size={14} /> {typeConf.name}
+                <TypeIcon size={14} /> {typeLabel}
               </span>
 
               {service.service_type === 'tour' && service.tour_category && (
@@ -376,7 +408,7 @@ export default function ServiceDetailPage() {
                   fontWeight: '700',
                   border: '1px solid #bfdbfe'
                 }}>
-                  🏷️ {service.tour_category}
+                  🏷️ {tr(service.tour_category)}
                 </span>
               )}
 
@@ -393,7 +425,7 @@ export default function ServiceDetailPage() {
                   fontWeight: '700',
                   border: '1px solid #bbf7d0'
                 }}>
-                  ⏱️ {service.duration_display}
+                  ⏱️ {tr(service.duration_display)}
                 </span>
               )}
 
@@ -408,7 +440,7 @@ export default function ServiceDetailPage() {
                 fontSize: '13px',
                 fontWeight: '600'
               }}>
-                <ShieldCheck size={14} /> Đã kiểm duyệt
+                <ShieldCheck size={14} /> {t('service_detail.verified_badge', 'Đã kiểm duyệt')}
               </span>
             </div>
 
@@ -429,7 +461,7 @@ export default function ServiceDetailPage() {
                 cursor: 'pointer'
               }}
             >
-              <Share2 size={15} /> Chia sẻ
+              <Share2 size={15} /> {t('handbook.share', 'Chia sẻ')}
             </button>
           </div>
 
@@ -445,22 +477,22 @@ export default function ServiceDetailPage() {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <MapPin size={16} color="#ef4444" />
-              <span>{service.region_name || 'Toàn quốc'}</span>
+              <span>{service.region_name || t('service_detail.nationwide', 'Toàn quốc')}</span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Clock size={16} color="#64748b" />
-              <span>Đăng ngày {new Date(service.created_at).toLocaleDateString('vi-VN')}</span>
+              <span>{t('service_detail.posted_on', 'Đăng ngày')} {new Date(service.created_at).toLocaleDateString(dateLocale)}</span>
             </div>
           </div>
         </div>
 
         {/* BO CUC 2 COT: BEN TRAI LA GALLERY VA CHI TIET, BEN PHAI LA STICKY BOOKING */}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: '32px', alignItems: 'start' }}>
-          
+
           {/* COT TRAI: NOI DUNG CHI TIET */}
           <div>
-            
+
             {/* GALLERY ANH */}
             <div style={{
               backgroundColor: '#ffffff',
@@ -531,7 +563,7 @@ export default function ServiceDetailPage() {
               marginBottom: '28px'
             }}>
               <h2 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                Giới thiệu dịch vụ
+                {t('service_detail.overview_title', 'Giới thiệu dịch vụ')}
               </h2>
               <div style={{
                 fontSize: '15px',
@@ -539,8 +571,13 @@ export default function ServiceDetailPage() {
                 color: '#334155',
                 whiteSpace: 'pre-line'
               }}>
-                {tr(service.description) || 'Chưa có mô tả chi tiết cho dịch vụ này.'}
+                {trLong(service.description) || t('service_detail.no_description', 'Chưa có mô tả chi tiết cho dịch vụ này.')}
               </div>
+              {isTranslating && (
+                <div style={{ marginTop: '10px', fontSize: '12px', color: '#0284c7', fontWeight: 600 }}>
+                  {t('common.translating', 'Đang chuyển ngữ...')}
+                </div>
+              )}
             </div>
 
             {/* 2. KHOI TOUR: LICH TRINH VA LICH KHOI HANH */}
@@ -553,7 +590,7 @@ export default function ServiceDetailPage() {
                 marginBottom: '28px'
               }}>
                 <h2 style={{ margin: '0 0 20px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                  Lịch trình chuyến đi (Itinerary)
+                  {t('service_detail.itinerary_title', 'Lịch trình chuyến đi (Itinerary)')}
                 </h2>
 
                 {service.itinerary && service.itinerary.length > 0 ? (
@@ -578,10 +615,10 @@ export default function ServiceDetailPage() {
 
                         <div style={{ flex: 1 }}>
                           <h4 style={{ margin: '0 0 6px', fontSize: '15.5px', fontWeight: '700', color: '#0f172a' }}>
-                            {step.title || `Ngày ${idx + 1}`}
+                            {step.title ? tr(step.title) : `${t('service_detail.day_prefix', 'Ngày')} ${idx + 1}`}
                           </h4>
                           <p style={{ margin: 0, fontSize: '14px', color: '#475569', lineHeight: 1.6 }}>
-                            {step.desc || step.description || step.content}
+                            {trLong(step.desc || step.description || step.content)}
                           </p>
                         </div>
                       </div>
@@ -589,14 +626,14 @@ export default function ServiceDetailPage() {
                   </div>
                 ) : (
                   <p style={{ margin: 0, fontSize: '14px', color: '#64748b', fontStyle: 'italic' }}>
-                    Nhà cung cấp sẽ tư vấn chi tiết lịch trình linh hoạt khi liên hệ.
+                    {t('service_detail.itinerary_empty', 'Nhà cung cấp sẽ tư vấn chi tiết lịch trình linh hoạt khi liên hệ.')}
                   </p>
                 )}
 
                 {/* BANG CHON NGAY KHOI HANH */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', margin: '32px 0 14px' }}>
                   <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
-                    Lịch khởi hành sắp tới & Số chỗ còn trống
+                    {t('service_detail.departures_title', 'Lịch khởi hành sắp tới & Số chỗ còn trống')}
                   </h3>
                   <span style={{
                     padding: '4px 10px',
@@ -607,7 +644,7 @@ export default function ServiceDetailPage() {
                     fontSize: '12px',
                     fontWeight: '700'
                   }}>
-                    🔒 Tự động khóa đặt chỗ trước {service.booking_cutoff_hours || 4} giờ trước giờ khởi hành
+                    🔒 {t('service_detail.cutoff_badge', { hours: service.booking_cutoff_hours || 4, defaultValue: `Tự động khóa đặt chỗ trước ${service.booking_cutoff_hours || 4} giờ trước giờ khởi hành` })}
                   </span>
                 </div>
 
@@ -622,7 +659,7 @@ export default function ServiceDetailPage() {
                       const isSelected = selectedDeparture?.id === dep.id;
                       const depTimeStr = dep.departure_time ? String(dep.departure_time).slice(0, 5) : (service.default_departure_time || '08:00');
                       const cutoffLabel = dep.cutoff_datetime
-                        ? new Date(dep.cutoff_datetime).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+                        ? new Date(dep.cutoff_datetime).toLocaleString(dateLocale, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
                         : null;
                       return (
                         <div
@@ -630,8 +667,8 @@ export default function ServiceDetailPage() {
                           onClick={() => {
                             if (pastCutoff) {
                               notify.warning(
-                                'Chuyến này đã đóng đặt chỗ',
-                                `Chuyến khởi hành ${depTimeStr} ngày ${new Date(dep.departure_date).toLocaleDateString('vi-VN')} đã qua giờ khóa đặt chỗ của hệ thống.`
+                                t('service_detail.dep_closed_title', 'Chuyến này đã đóng đặt chỗ'),
+                                t('service_detail.dep_closed_desc', { time: depTimeStr, date: new Date(dep.departure_date).toLocaleDateString(dateLocale), defaultValue: `Chuyến khởi hành ${depTimeStr} ngày ${new Date(dep.departure_date).toLocaleDateString(dateLocale)} đã qua giờ khóa đặt chỗ của hệ thống.` })
                               );
                               return;
                             }
@@ -652,20 +689,22 @@ export default function ServiceDetailPage() {
                           }}
                         >
                           <div style={{ fontSize: '14px', fontWeight: '700', color: pastCutoff ? '#64748b' : '#0f172a', marginBottom: '4px' }}>
-                            🗓 {new Date(dep.departure_date).toLocaleDateString('vi-VN')} • ⏰ {depTimeStr}
+                            🗓 {new Date(dep.departure_date).toLocaleDateString(dateLocale)} • ⏰ {depTimeStr}
                           </div>
                           {pastCutoff ? (
                             <div style={{ fontSize: '12px', color: '#dc2626', fontWeight: '700' }}>
-                              🔒 Đã khóa đặt chỗ (Quá giờ chốt đoàn)
+                              🔒 {t('service_detail.dep_past_cutoff', 'Đã khóa đặt chỗ (Quá giờ chốt đoàn)')}
                             </div>
                           ) : (
                             <>
                               <div style={{ fontSize: '12.5px', color: dep.seats_available > 0 ? '#166534' : '#dc2626', fontWeight: '600' }}>
-                                {dep.seats_available > 0 ? `Còn ${dep.seats_available} chỗ` : 'Đã hết chỗ'}
+                                {dep.seats_available > 0
+                                  ? t('service_detail.seats_left', { count: dep.seats_available, defaultValue: `Còn ${dep.seats_available} chỗ` })
+                                  : t('service_detail.sold_out', 'Đã hết chỗ')}
                               </div>
                               {cutoffLabel && (
                                 <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
-                                  Hạn đặt vé: trước {cutoffLabel}
+                                  {t('service_detail.book_before', 'Hạn đặt vé: trước')} {cutoffLabel}
                                 </div>
                               )}
                             </>
@@ -685,7 +724,7 @@ export default function ServiceDetailPage() {
                     lineHeight: 1.55,
                     fontWeight: '600'
                   }}>
-                    ⚠️ Các đợt khởi hành định kỳ của tour này đã qua ngày hoặc đối tác đang cập nhật lịch mới. Bạn có thể bấm <strong>"Yêu cầu ngày đi riêng"</strong> ở khung bên phải để đặt lịch khởi hành theo nhu cầu.
+                    ⚠️ {t('service_detail.no_departures_notice', 'Các đợt khởi hành định kỳ của tour này đã qua ngày hoặc đối tác đang cập nhật lịch mới. Bạn có thể bấm "Yêu cầu ngày đi riêng" ở khung bên phải để đặt lịch theo nhu cầu.')}
                   </div>
                 )}
 
@@ -699,9 +738,9 @@ export default function ServiceDetailPage() {
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <ShieldCheck size={20} className="text-emerald-600" />
+                      <ShieldCheck size={20} color="#059669" />
                       <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
-                        Chính sách hủy tour & Hoàn tiền minh bạch
+                        {t('service_detail.refund_policy_title', 'Chính sách hủy tour & Hoàn tiền minh bạch')}
                       </h4>
                     </div>
                     {service.cancellation_policy_tier && (
@@ -714,15 +753,17 @@ export default function ServiceDetailPage() {
                         color: service.cancellation_policy_tier === 'flexible' ? '#059669' : (service.cancellation_policy_tier === 'strict' ? '#c2410c' : '#1d4ed8')
                       }}>
                         {service.cancellation_policy_tier === 'flexible'
-                          ? 'Gói Linh hoạt (Hoàn 100% / 80%)'
+                          ? t('service_detail.tier_flexible', 'Gói Linh hoạt (Hoàn 100% / 80%)')
                           : service.cancellation_policy_tier === 'strict'
-                          ? 'Gói Nghiêm ngặt (Hoàn 100% / 50%)'
-                          : 'Gói Tiêu chuẩn (Hoàn 100% / 80%)'}
+                            ? t('service_detail.tier_strict', 'Gói Nghiêm ngặt (Hoàn 100% / 50%)')
+                            : t('service_detail.tier_moderate', 'Gói Tiêu chuẩn (Hoàn 100% / 80%)')}
                       </span>
                     )}
                   </div>
                   <p style={{ margin: 0, fontSize: '13.5px', color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                    {service.refund_policy || 'Hoàn 100% nếu hủy trước 5 ngày khởi hành. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền nếu hủy dưới 48h trước giờ đi.'}
+                    {service.refund_policy
+                      ? trLong(service.refund_policy)
+                      : t('service_detail.default_refund_policy', 'Hoàn 100% nếu hủy trước 5 ngày khởi hành. Hoàn 80% nếu hủy trước 2-4 ngày. Không hoàn tiền nếu hủy dưới 48h trước giờ đi.')}
                   </p>
                 </div>
 
@@ -736,7 +777,7 @@ export default function ServiceDetailPage() {
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
                     <h4 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
-                      ⭐ Đánh giá xác thực từ du khách ({service.review_count || 0})
+                      ⭐ {t('service_detail.verified_reviews', 'Đánh giá xác thực từ du khách')} ({service.review_count || 0})
                     </h4>
                     {Number(service.review_count || 0) > 0 && (
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#b45309', fontWeight: '800', fontSize: '13.5px' }}>
@@ -763,13 +804,13 @@ export default function ServiceDetailPage() {
                                 {'★'.repeat(rev.rating)}{'☆'.repeat(Math.max(0, 5 - rev.rating))}
                               </span>
                               <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                                {rev.created_at ? new Date(rev.created_at).toLocaleDateString('vi-VN') : ''}
+                                {rev.created_at ? new Date(rev.created_at).toLocaleDateString(dateLocale) : ''}
                               </span>
                             </div>
                           </div>
                           {rev.comment && (
                             <p style={{ margin: 0, fontSize: '13.2px', color: '#334155', lineHeight: 1.55 }}>
-                              {rev.comment}
+                              {trLong(rev.comment)}
                             </p>
                           )}
                         </div>
@@ -777,7 +818,7 @@ export default function ServiceDetailPage() {
                     </div>
                   ) : (
                     <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
-                      Chưa có đánh giá nào. Du khách sau khi hoàn thành chuyến đi sẽ có thể để lại đánh giá xác thực tại đây.
+                      {t('service_detail.no_reviews', 'Chưa có đánh giá nào. Du khách sau khi hoàn thành chuyến đi sẽ có thể để lại đánh giá xác thực tại đây.')}
                     </p>
                   )}
                 </div>
@@ -795,7 +836,7 @@ export default function ServiceDetailPage() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
                   <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                    Thông tin căn hộ & Tiện nghi chi tiết
+                    {t('service_detail.house_specs_title', 'Thông tin căn hộ & Tiện nghi chi tiết')}
                   </h2>
                   <span style={{
                     display: 'inline-flex',
@@ -808,7 +849,7 @@ export default function ServiceDetailPage() {
                     fontSize: '12px',
                     fontWeight: '700'
                   }}>
-                    <ShieldCheck size={14} /> Có hỗ trợ cọc Escrow Sàn
+                    <ShieldCheck size={14} /> {t('service_detail.house_escrow_badge', 'Có hỗ trợ cọc Escrow Sàn')}
                   </span>
                 </div>
 
@@ -819,21 +860,21 @@ export default function ServiceDetailPage() {
                   marginBottom: '22px'
                 }}>
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Diện tích sử dụng</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.house_area', 'Diện tích sử dụng')}</div>
                     <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                      📐 {service.area_sqm ? `${service.area_sqm} m²` : 'Đang cập nhật'}
+                      📐 {service.area_sqm ? `${service.area_sqm} m²` : t('service_detail.updating', 'Đang cập nhật')}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Hạn thuê tối thiểu</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.house_min_lease', 'Hạn thuê tối thiểu')}</div>
                     <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                      🗓 {service.min_lease_months ? `${service.min_lease_months} tháng` : 'Thỏa thuận'}
+                      🗓 {service.min_lease_months ? `${service.min_lease_months} ${t('booking_modals.months', 'tháng')}` : t('service_detail.negotiable', 'Thỏa thuận')}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Tiền cọc giữ chỗ</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.house_deposit', 'Tiền cọc giữ chỗ')}</div>
                     <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
                       🔒 {(Number(service.deposit_amount || service.price)).toLocaleString('vi-VN')} đ
                     </div>
@@ -841,21 +882,21 @@ export default function ServiceDetailPage() {
 
                   {service.extra_attributes?.bedrooms !== undefined && service.extra_attributes?.bedrooms !== '' && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Số phòng ngủ</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.house_bedrooms', 'Số phòng ngủ')}</div>
                       <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
                         🛏 {String(service.extra_attributes.bedrooms).toLowerCase().includes('phòng') ||
-                        String(service.extra_attributes.bedrooms).toLowerCase().includes('studio')
-                          ? service.extra_attributes.bedrooms
-                          : `${service.extra_attributes.bedrooms} Phòng ngủ`}
+                          String(service.extra_attributes.bedrooms).toLowerCase().includes('studio')
+                          ? tr(String(service.extra_attributes.bedrooms))
+                          : `${service.extra_attributes.bedrooms} ${t('service_detail.bedrooms_unit', 'Phòng ngủ')}`}
                       </div>
                     </div>
                   )}
 
                   {service.extra_attributes?.bathrooms && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Phòng vệ sinh</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.house_bathrooms', 'Phòng vệ sinh')}</div>
                       <div style={{ fontSize: '16.5px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        🚿 {service.extra_attributes.bathrooms} Phòng tắm
+                        🚿 {service.extra_attributes.bathrooms} {t('service_detail.bathrooms_unit', 'Phòng tắm')}
                       </div>
                     </div>
                   )}
@@ -886,20 +927,20 @@ export default function ServiceDetailPage() {
                   ]);
 
                   const amenityLabels = {
-                    wifi: 'Wifi tốc độ cao',
-                    washing_machine: 'Máy giặt riêng',
-                    balcony: 'Ban công thoáng mát',
-                    security_24_7: 'An ninh bảo vệ 24/7',
-                    parking: 'Chỗ để xe miễn phí',
-                    elevator: 'Thang máy tòa nhà',
-                    pool: 'Hồ bơi nội khu',
-                    gym: 'Phòng tập Gym'
+                    wifi: t('service_detail.amenity_wifi', 'Wifi tốc độ cao'),
+                    washing_machine: t('service_detail.amenity_washing_machine', 'Máy giặt riêng'),
+                    balcony: t('service_detail.amenity_balcony', 'Ban công thoáng mát'),
+                    security_24_7: t('service_detail.amenity_security', 'An ninh bảo vệ 24/7'),
+                    parking: t('service_detail.amenity_parking', 'Chỗ để xe miễn phí'),
+                    elevator: t('service_detail.amenity_elevator', 'Thang máy tòa nhà'),
+                    pool: t('service_detail.amenity_pool', 'Hồ bơi nội khu'),
+                    gym: t('service_detail.amenity_gym', 'Phòng tập Gym')
                   };
 
                   return (
                     <div>
                       <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
-                        Tiện ích, Trang bị nội thất & Quy định Expat:
+                        {t('service_detail.house_amenities_title', 'Tiện ích, Trang bị nội thất & Quy định Expat:')}
                       </h4>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                         {ea.property_type && (
@@ -915,7 +956,7 @@ export default function ServiceDetailPage() {
                             color: '#334155'
                           }}>
                             <Check size={14} color="#059669" />
-                            <span>Loại hình: <strong>{ea.property_type}</strong></span>
+                            <span>{t('service_detail.property_type', 'Loại hình')}: <strong>{tr(String(ea.property_type))}</strong></span>
                           </span>
                         )}
 
@@ -932,7 +973,7 @@ export default function ServiceDetailPage() {
                             color: '#334155'
                           }}>
                             <Check size={14} color="#059669" />
-                            <span>Nội thất: <strong>{ea.furnishing === 'full' ? 'Đầy đủ nội thất (Full đồ)' : ea.furnishing === 'basic' ? 'Nội thất cơ bản' : ea.furnishing === 'none' ? 'Nhà trống' : ea.furnishing}</strong></span>
+                            <span>{t('service_detail.furnishing', 'Nội thất')}: <strong>{ea.furnishing === 'full' ? t('service_detail.furnishing_full', 'Đầy đủ nội thất (Full đồ)') : ea.furnishing === 'basic' ? t('service_detail.furnishing_basic', 'Nội thất cơ bản') : ea.furnishing === 'none' ? t('service_detail.furnishing_none', 'Nhà trống') : tr(String(ea.furnishing))}</strong></span>
                           </span>
                         )}
 
@@ -949,7 +990,7 @@ export default function ServiceDetailPage() {
                             color: '#6d28d9',
                             fontWeight: '700'
                           }}>
-                            🐾 Cho phép nuôi thú cưng (Pet-friendly)
+                            🐾 {t('service_detail.pet_friendly', 'Cho phép nuôi thú cưng (Pet-friendly)')}
                           </span>
                         )}
 
@@ -966,7 +1007,7 @@ export default function ServiceDetailPage() {
                             color: '#047857',
                             fontWeight: '700'
                           }}>
-                            🛂 Hỗ trợ khai báo tạm trú (TRC)
+                            🛂 {t('service_detail.trc_support', 'Hỗ trợ khai báo tạm trú (TRC)')}
                           </span>
                         )}
 
@@ -983,7 +1024,7 @@ export default function ServiceDetailPage() {
                             color: '#b45309',
                             fontWeight: '700'
                           }}>
-                            ⚡ Điện nước tính theo giá Nhà nước
+                            ⚡ {t('service_detail.state_utility', 'Điện nước tính theo giá Nhà nước')}
                           </span>
                         )}
 
@@ -1001,7 +1042,7 @@ export default function ServiceDetailPage() {
                               color: '#334155'
                             }}>
                               <Check size={14} color="#059669" />
-                              <strong>{amenityLabels[amKey] || amKey}</strong>
+                              <strong>{amenityLabels[amKey] || tr(String(amKey))}</strong>
                             </span>
                           ))}
 
@@ -1020,7 +1061,7 @@ export default function ServiceDetailPage() {
                               color: '#334155'
                             }}>
                               <Check size={14} color="#059669" />
-                              <span>{amenityLabels[k] || k}: <strong>{typeof v === 'boolean' ? 'Có hỗ trợ' : String(v)}</strong></span>
+                              <span>{amenityLabels[k] || k}: <strong>{typeof v === 'boolean' ? t('service_detail.supported', 'Có hỗ trợ') : tr(String(v))}</strong></span>
                             </span>
                           ))}
 
@@ -1036,7 +1077,7 @@ export default function ServiceDetailPage() {
                           color: '#0369a1',
                           fontWeight: '600'
                         }}>
-                          🔒 Địa chỉ số nhà cụ thể: <strong>Mở khóa ngay sau khi Đặt cọc giữ chỗ</strong>
+                          🔒 {t('service_detail.house_address_locked', 'Địa chỉ số nhà cụ thể: Mở khóa ngay sau khi Đặt cọc giữ chỗ')}
                         </span>
                       </div>
                     </div>
@@ -1056,7 +1097,7 @@ export default function ServiceDetailPage() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
                   <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                    Thông số kỹ thuật & Chính sách bàn giao xe
+                    {t('service_detail.vehicle_specs_title', 'Thông số kỹ thuật & Chính sách bàn giao xe')}
                   </h2>
                   <span style={{
                     display: 'inline-flex',
@@ -1069,7 +1110,7 @@ export default function ServiceDetailPage() {
                     fontSize: '12px',
                     fontWeight: '700'
                   }}>
-                    <ShieldCheck size={14} /> Thuê xe qua Sàn Escrow
+                    <ShieldCheck size={14} /> {t('service_detail.vehicle_escrow_badge', 'Thuê xe qua Sàn Escrow')}
                   </span>
                 </div>
 
@@ -1081,53 +1122,53 @@ export default function ServiceDetailPage() {
                 }}>
                   {service.extra_attributes?.vehicle_model && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Dòng xe / Model</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_model', 'Dòng xe / Model')}</div>
                       <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        🏍 {service.extra_attributes.vehicle_model}
+                        🏍 {tr(String(service.extra_attributes.vehicle_model))}
                       </div>
                     </div>
                   )}
 
                   {service.extra_attributes?.vehicle_transmission && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Hộp số truyền động</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_transmission', 'Hộp số truyền động')}</div>
                       <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        ⚙️ {service.extra_attributes.vehicle_transmission}
+                        ⚙️ {tr(String(service.extra_attributes.vehicle_transmission))}
                       </div>
                     </div>
                   )}
 
                   {service.extra_attributes?.vehicle_seats && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Số chỗ ngồi</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_seats', 'Số chỗ ngồi')}</div>
                       <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        💺 {service.extra_attributes.vehicle_seats}
+                        💺 {tr(String(service.extra_attributes.vehicle_seats))}
                       </div>
                     </div>
                   )}
 
                   {service.extra_attributes?.vehicle_fuel && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Nhiên liệu</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_fuel', 'Nhiên liệu')}</div>
                       <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        ⛽ {service.extra_attributes.vehicle_fuel}
+                        ⛽ {tr(String(service.extra_attributes.vehicle_fuel))}
                       </div>
                     </div>
                   )}
 
                   {service.extra_attributes?.vehicle_engine && (
                     <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>Phân khối / Động cơ</div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_engine', 'Phân khối / Động cơ')}</div>
                       <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                        🚀 {service.extra_attributes.vehicle_engine}
+                        🚀 {tr(String(service.extra_attributes.vehicle_engine))}
                       </div>
                     </div>
                   )}
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thuê tối thiểu</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.vehicle_min_days', 'Thuê tối thiểu')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                      🗓 {service.extra_attributes?.min_rental_days || 1} ngày
+                      🗓 {service.extra_attributes?.min_rental_days || 1} {t('booking_modals.days', 'ngày')}
                     </div>
                   </div>
                 </div>
@@ -1135,7 +1176,7 @@ export default function ServiceDetailPage() {
                 {/* Tiện ích và Trang bị đi kèm */}
                 <div>
                   <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
-                    Trang bị đi kèm & Chính sách nhận xe:
+                    {t('service_detail.vehicle_included_title', 'Trang bị đi kèm & Chính sách nhận xe:')}
                   </h4>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     {service.extra_attributes?.delivery_available && (
@@ -1151,7 +1192,7 @@ export default function ServiceDetailPage() {
                         color: '#15803d',
                         fontWeight: '700'
                       }}>
-                        🚚 Hỗ trợ giao xe tận nơi (Khách sạn / Sân bay)
+                        🚚 {t('service_detail.vehicle_delivery', 'Hỗ trợ giao xe tận nơi (Khách sạn / Sân bay)')}
                       </span>
                     )}
 
@@ -1168,7 +1209,7 @@ export default function ServiceDetailPage() {
                         color: '#1d4ed8',
                         fontWeight: '700'
                       }}>
-                        ⛑️ Kèm 2 mũ bảo hiểm đạt chuẩn
+                        ⛑️ {t('service_detail.vehicle_helmets', 'Kèm 2 mũ bảo hiểm đạt chuẩn')}
                       </span>
                     )}
 
@@ -1185,7 +1226,7 @@ export default function ServiceDetailPage() {
                         color: '#334155',
                         fontWeight: '600'
                       }}>
-                        📱 Kèm giá đỡ điện thoại xem Google Maps
+                        📱 {t('service_detail.vehicle_phone_mount', 'Kèm giá đỡ điện thoại xem Google Maps')}
                       </span>
                     )}
 
@@ -1201,7 +1242,7 @@ export default function ServiceDetailPage() {
                       color: '#c2410c',
                       fontWeight: '600'
                     }}>
-                      🔒 Địa chỉ cửa hàng & Hotline nhà xe: <strong>Mở khóa ngay sau khi đặt thuê xe</strong>
+                      🔒 {t('service_detail.vehicle_address_locked', 'Địa chỉ cửa hàng & Hotline nhà xe: Mở khóa ngay sau khi đặt thuê xe')}
                     </span>
                   </div>
                 </div>
@@ -1219,7 +1260,7 @@ export default function ServiceDetailPage() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
                   <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                    Thông số kỹ thuật Viễn thông & Hướng dẫn kích hoạt
+                    {t('service_detail.sim_specs_title', 'Thông số kỹ thuật Viễn thông & Hướng dẫn kích hoạt')}
                   </h2>
                   <span style={{
                     display: 'inline-flex',
@@ -1232,7 +1273,7 @@ export default function ServiceDetailPage() {
                     fontSize: '12px',
                     fontWeight: '700'
                   }}>
-                    <ShieldCheck size={14} /> Mua SIM qua Sàn Escrow
+                    <ShieldCheck size={14} /> {t('service_detail.sim_escrow_badge', 'Mua SIM qua Sàn Escrow')}
                   </span>
                 </div>
 
@@ -1243,46 +1284,50 @@ export default function ServiceDetailPage() {
                   marginBottom: '22px'
                 }}>
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Loại SIM</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_type', 'Loại SIM')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
                       {service.extra_attributes?.sim_type === 'esim' || service.title?.toLowerCase()?.includes('esim')
                         ? '📲 eSIM (QR Code)'
-                        : '💳 Thẻ SIM Vật lý'}
+                        : `💳 ${t('service_detail.sim_physical', 'Thẻ SIM Vật lý')}`}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Nhà mạng viễn thông</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_telco', 'Nhà mạng viễn thông')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
                       📶 {service.extra_attributes?.telco?.toUpperCase() || 'VIETTEL 4G'}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Dung lượng Data</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_data', 'Dung lượng Data')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
-                      ⚡ {service.extra_attributes?.data_plan || 'Tốc độ cao'}
+                      ⚡ {service.extra_attributes?.data_plan ? tr(String(service.extra_attributes.data_plan)) : t('service_detail.high_speed', 'Tốc độ cao')}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thời hạn sử dụng</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_validity', 'Thời hạn sử dụng')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                      🗓 {service.extra_attributes?.validity_days || 15} ngày
+                      🗓 {service.extra_attributes?.validity_days || 15} {t('booking_modals.days', 'ngày')}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Thoại & Tin nhắn SMS</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_voice', 'Thoại & Tin nhắn SMS')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', marginTop: '4px' }}>
-                      📞 {service.extra_attributes?.voice_call_included ? `Có kèm (${service.extra_attributes?.voice_minutes || 60}p)` : 'Chỉ dùng Data'}
+                      📞 {service.extra_attributes?.voice_call_included
+                        ? `${t('service_detail.included', 'Có kèm')} (${service.extra_attributes?.voice_minutes || 60}m)`
+                        : t('service_detail.data_only', 'Chỉ dùng Data')}
                     </div>
                   </div>
 
                   <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #f1f5f9' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Chia sẻ Hotspot</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{t('service_detail.sim_hotspot', 'Chia sẻ Hotspot')}</div>
                     <div style={{ fontSize: '16px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
-                      {service.extra_attributes?.hotspot_sharing !== false ? '✅ Hỗ trợ phát WiFi' : '❌ Không hỗ trợ'}
+                      {service.extra_attributes?.hotspot_sharing !== false
+                        ? `✅ ${t('service_detail.hotspot_yes', 'Hỗ trợ phát WiFi')}`
+                        : `❌ ${t('service_detail.hotspot_no', 'Không hỗ trợ')}`}
                     </div>
                   </div>
                 </div>
@@ -1290,7 +1335,7 @@ export default function ServiceDetailPage() {
                 {/* Hình thức nhận & Thiết bị tương thích */}
                 <div>
                   <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: '700', color: '#334155' }}>
-                    Hình thức bàn giao & Khả năng tương thích:
+                    {t('service_detail.sim_delivery_title', 'Hình thức bàn giao & Khả năng tương thích:')}
                   </h4>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     {(service.extra_attributes?.sim_type === 'esim' || service.title?.toLowerCase()?.includes('esim')) ? (
@@ -1306,7 +1351,7 @@ export default function ServiceDetailPage() {
                         color: '#15803d',
                         fontWeight: '700'
                       }}>
-                        ⚡ Nhận mã QR cài đặt tức thì qua Email & Voucher sau khi thanh toán
+                        ⚡ {t('service_detail.sim_esim_instant', 'Nhận mã QR cài đặt tức thì qua Email & Voucher sau khi thanh toán')}
                       </span>
                     ) : (
                       <span style={{
@@ -1321,7 +1366,7 @@ export default function ServiceDetailPage() {
                         color: '#1d4ed8',
                         fontWeight: '700'
                       }}>
-                        ✈️ Nhận trực tiếp tại Quầy Sân bay TSN / Nội Bài hoặc Giao tận khách sạn
+                        ✈️ {t('service_detail.sim_airport_pickup', 'Nhận trực tiếp tại Quầy Sân bay TSN / Nội Bài hoặc Giao tận khách sạn')}
                       </span>
                     )}
 
@@ -1338,7 +1383,7 @@ export default function ServiceDetailPage() {
                         color: '#334155',
                         fontWeight: '600'
                       }}>
-                        📱 Dòng máy: {service.extra_attributes.compatible_devices}
+                        📱 {t('service_detail.sim_devices', 'Dòng máy')}: {tr(String(service.extra_attributes.compatible_devices))}
                       </span>
                     )}
 
@@ -1354,7 +1399,7 @@ export default function ServiceDetailPage() {
                       color: '#065f46',
                       fontWeight: '600'
                     }}>
-                      🔒 Mã kích hoạt SM-DP+ & Hotline kỹ thuật: <strong>Mở khóa ngay trên Voucher</strong>
+                      🔒 {t('service_detail.sim_code_locked', 'Mã kích hoạt SM-DP+ & Hotline kỹ thuật: Mở khóa ngay trên Voucher')}
                     </span>
                   </div>
                 </div>
@@ -1371,14 +1416,14 @@ export default function ServiceDetailPage() {
                 marginBottom: '28px'
               }}>
                 <h2 style={{ margin: '0 0 18px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                  Thông tin việc làm & Yêu cầu ứng tuyển
+                  {t('service_detail.job_specs_title', 'Thông tin việc làm & Yêu cầu ứng tuyển')}
                 </h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '14px' }}>
                   {Object.entries(service.extra_attributes).map(([k, v]) => (
                     <div key={k} style={{ padding: '12px 16px', backgroundColor: '#f8fafc', borderRadius: '10px' }}>
-                      <div style={{ fontSize: '12px', color: '#64748b', textTransform: 'capitalize' }}>{k}</div>
+                      <div style={{ fontSize: '12px', color: '#64748b', textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</div>
                       <div style={{ fontSize: '15px', fontWeight: '700', color: '#0f172a', marginTop: '4px' }}>
-                        {String(v)}
+                        {typeof v === 'boolean' ? (v ? t('service_detail.supported', 'Có hỗ trợ') : '—') : tr(String(v))}
                       </div>
                     </div>
                   ))}
@@ -1399,12 +1444,20 @@ export default function ServiceDetailPage() {
               {/* GIA NIEM YET */}
               <div style={{ marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ fontSize: '12px', color: '#64748b', textTransform: 'uppercase', fontWeight: '700' }}>
-                  Giá niêm yết chính thức
+                  {t('service_detail.official_price', 'Giá niêm yết chính thức')}
                 </span>
                 <div style={{ fontSize: '26px', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
                   {Number(service.price).toLocaleString('vi-VN')} đ
                   <span style={{ fontSize: '14px', fontWeight: '500', color: '#64748b', marginLeft: '6px' }}>
-                    {service.service_type === 'tour' ? '/ khách' : (service.service_type === 'house' ? '/ tháng' : '')}
+                    {service.service_type === 'tour'
+                      ? t('common.per_guest', '/ khách')
+                      : service.service_type === 'house'
+                        ? t('common.per_month', '/ tháng')
+                        : service.service_type === 'vehicle'
+                          ? t('common.per_day', '/ ngày')
+                          : service.service_type === 'sim'
+                            ? t('service_detail.per_package', '/ gói')
+                            : ''}
                   </span>
                 </div>
               </div>
@@ -1418,7 +1471,7 @@ export default function ServiceDetailPage() {
                 border: '1px solid #e2e8f0'
               }}>
                 <div style={{ fontSize: '11.5px', color: '#64748b', textTransform: 'uppercase', fontWeight: '700', marginBottom: '4px' }}>
-                  Đơn vị cung cấp
+                  {t('service_detail.provider_unit', 'Đơn vị cung cấp')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <CheckCircle2 size={16} color="#0284c7" />
@@ -1439,32 +1492,32 @@ export default function ServiceDetailPage() {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                       <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>
-                        Vé Người lớn ({service.has_child_pricing ? `từ ${(service.child_max_age ?? 11) + 1} tuổi` : `từ ${service.child_free_under_age ?? 5} tuổi`}):
+                        {t('service_detail.adult_ticket', 'Vé Người lớn')} ({t('service_detail.from_age', { age: service.has_child_pricing ? (service.child_max_age ?? 11) + 1 : (service.child_free_under_age ?? 5), defaultValue: `từ ${service.has_child_pricing ? (service.child_max_age ?? 11) + 1 : (service.child_free_under_age ?? 5)} tuổi` })}):
                       </span>
                       <strong style={{ fontSize: '14px', color: '#0284c7' }}>
-                        {Number(service.price).toLocaleString('vi-VN')} đ / vé
+                        {Number(service.price).toLocaleString('vi-VN')} đ / {t('service_detail.ticket_unit', 'vé')}
                       </strong>
                     </div>
                     {service.has_child_pricing ? (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                         <span style={{ fontSize: '13px', color: '#0369a1', fontWeight: '600' }}>
-                          Vé Trẻ em ({service.child_min_age ?? 5} – {service.child_max_age ?? 11} tuổi):
+                          {t('service_detail.child_ticket', 'Vé Trẻ em')} ({service.child_min_age ?? 5} – {service.child_max_age ?? 11}):
                         </span>
                         <strong style={{ fontSize: '14px', color: '#d97706' }}>
-                          {Number(service.child_price || 0).toLocaleString('vi-VN')} đ / vé
+                          {Number(service.child_price || 0).toLocaleString('vi-VN')} đ / {t('service_detail.ticket_unit', 'vé')}
                         </strong>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                        <span style={{ fontSize: '12.5px', color: '#64748b' }}>Chính sách trẻ em:</span>
-                        <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>Không tách giá riêng trẻ em</span>
+                        <span style={{ fontSize: '12.5px', color: '#64748b' }}>{t('service_detail.child_policy', 'Chính sách trẻ em')}:</span>
+                        <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>{t('service_detail.no_separate_child_price', 'Không tách giá riêng trẻ em')}</span>
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '5px', borderTop: '1px dashed #bae6fd' }}>
                       <span style={{ fontSize: '12.5px', color: '#15803d', fontWeight: '700' }}>
-                        👶 Mức tuổi miễn phí (Dưới {service.child_free_under_age ?? 5} tuổi):
+                        👶 {t('service_detail.free_under_age', { age: service.child_free_under_age ?? 5, defaultValue: `Mức tuổi miễn phí (Dưới ${service.child_free_under_age ?? 5} tuổi)` })}:
                       </span>
-                      <strong style={{ fontSize: '13px', color: '#059669' }}>Miễn phí (0 đ)</strong>
+                      <strong style={{ fontSize: '13px', color: '#059669' }}>{t('booking_modals.free_zero', 'Miễn phí (0 ₫)')}</strong>
                     </div>
                   </div>
 
@@ -1473,10 +1526,10 @@ export default function ServiceDetailPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
-                          Người lớn:
+                          {t('service_detail.adults_label', 'Người lớn')}:
                         </label>
                         <span style={{ fontSize: '11px', color: '#64748b' }}>
-                          {service.has_child_pricing ? `Từ ${(service.child_max_age ?? 11) + 1} tuổi trở lên` : `Từ ${service.child_free_under_age ?? 5} tuổi trở lên`}
+                          {t('service_detail.from_age', { age: service.has_child_pricing ? (service.child_max_age ?? 11) + 1 : (service.child_free_under_age ?? 5), defaultValue: `Từ ${service.has_child_pricing ? (service.child_max_age ?? 11) + 1 : (service.child_free_under_age ?? 5)} tuổi trở lên` })}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1504,10 +1557,10 @@ export default function ServiceDetailPage() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                           <label style={{ fontSize: '13px', fontWeight: '700', color: '#334155', display: 'block' }}>
-                            Trẻ em (Tính vé trẻ em):
+                            {t('service_detail.children_label', 'Trẻ em (Tính vé trẻ em)')}:
                           </label>
                           <span style={{ fontSize: '11px', color: '#d97706', fontWeight: 600 }}>
-                            Từ {service.child_min_age ?? 5} đến {service.child_max_age ?? 11} tuổi
+                            {service.child_min_age ?? 5} – {service.child_max_age ?? 11}
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1535,10 +1588,10 @@ export default function ServiceDetailPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <label style={{ fontSize: '13px', fontWeight: '700', color: '#15803d', display: 'block' }}>
-                          Trẻ nhỏ đi kèm (Miễn phí):
+                          {t('service_detail.free_children_label', 'Trẻ nhỏ đi kèm (Miễn phí)')}:
                         </label>
                         <span style={{ fontSize: '11px', color: '#059669' }}>
-                          Dưới {service.child_free_under_age ?? 5} tuổi • 0 đ
+                          &lt; {service.child_free_under_age ?? 5} • 0 đ
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1575,7 +1628,7 @@ export default function ServiceDetailPage() {
                     alignItems: 'center'
                   }}>
                     <span style={{ fontSize: '13px', color: '#475569', fontWeight: '600' }}>
-                      Tổng tiền ({adultQuantity + (service.has_child_pricing ? childQuantity : 0)} vé tính phí{freeChildQuantity > 0 ? ` + ${freeChildQuantity} bé miễn phí` : ''}):
+                      {t('service_detail.total_paid_tickets', { count: adultQuantity + (service.has_child_pricing ? childQuantity : 0), defaultValue: `Tổng tiền (${adultQuantity + (service.has_child_pricing ? childQuantity : 0)} vé tính phí)` })}{freeChildQuantity > 0 ? ` + ${freeChildQuantity}` : ''}:
                     </span>
                     <strong style={{ fontSize: '18px', color: '#0284c7', fontWeight: '800' }}>
                       {((adultQuantity * (Number(service.price) || 0)) + ((service.has_child_pricing ? childQuantity : 0) * (Number(service.child_price) || 0))).toLocaleString('vi-VN')} đ
@@ -1592,13 +1645,13 @@ export default function ServiceDetailPage() {
                       border: '1px solid #bbf7d0'
                     }}>
                       <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '800', color: '#166534', marginBottom: '6px' }}>
-                        🚕 Đón khách tận nơi — Nhập địa chỉ đón của bạn <span style={{ color: '#dc2626' }}>*</span>
+                        🚕 {t('service_detail.pickup_doorstep_label', 'Đón khách tận nơi — Nhập địa chỉ đón của bạn')} <span style={{ color: '#dc2626' }}>*</span>
                       </label>
                       <input
                         type="text"
                         value={customerPickupAddress}
                         onChange={(e) => setCustomerPickupAddress(e.target.value)}
-                        placeholder="VD: Khách sạn Mường Thanh, 270 Võ Nguyên Giáp..."
+                        placeholder={t('service_detail.pickup_placeholder', 'VD: Khách sạn, số nhà, tên đường...')}
                         style={{
                           width: '100%',
                           boxSizing: 'border-box',
@@ -1611,7 +1664,7 @@ export default function ServiceDetailPage() {
                         }}
                       />
                       <span style={{ display: 'block', marginTop: '4px', fontSize: '11px', color: '#15803d' }}>
-                        Tài xế sẽ mở Google Maps chỉ đường trực tiếp tới địa chỉ này để đón bạn.
+                        {t('service_detail.pickup_driver_hint', 'Tài xế sẽ mở Google Maps chỉ đường trực tiếp tới địa chỉ này để đón bạn.')}
                       </span>
                     </div>
                   ) : (
@@ -1624,9 +1677,9 @@ export default function ServiceDetailPage() {
                       fontSize: '12.5px',
                       color: '#1e40af'
                     }}>
-                      <div style={{ fontWeight: '800', marginBottom: '3px' }}>🚌 Hình thức: Đón tập trung tại điểm hẹn</div>
+                      <div style={{ fontWeight: '800', marginBottom: '3px' }}>🚌 {t('service_detail.pickup_meeting_title', 'Hình thức: Đón tập trung tại điểm hẹn')}</div>
                       <div style={{ color: '#334155', lineHeight: 1.45 }}>
-                        📍 {service.meeting_point_address || `Điểm tập kết trung tâm ${service.region_name}`}
+                        📍 {service.meeting_point_address ? tr(service.meeting_point_address) : `${t('service_detail.central_meeting_point', 'Điểm tập kết trung tâm')} ${service.region_name}`}
                       </div>
                     </div>
                   )}
@@ -1648,17 +1701,21 @@ export default function ServiceDetailPage() {
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span>
-                          🗓 {selectedDeparture ? new Date(selectedDeparture.departure_date).toLocaleDateString('vi-VN') : 'Chưa chọn'}
+                          🗓 {selectedDeparture ? new Date(selectedDeparture.departure_date).toLocaleDateString(dateLocale) : t('service_detail.not_selected', 'Chưa chọn')}
                           {selectedDeparture ? ` • ⏰ ${selectedDeparture.departure_time ? String(selectedDeparture.departure_time).slice(0, 5) : (service.default_departure_time || '08:00')}` : ''}
                         </span>
                         <span>
                           {selectedDeparture
-                            ? (isSelectedDepPastCutoff ? 'Đã khóa đặt chỗ' : (selectedDeparture.seats_available > 0 ? `Còn ${selectedDeparture.seats_available} chỗ` : 'Đã hết chỗ'))
+                            ? (isSelectedDepPastCutoff
+                              ? t('service_detail.dep_locked_short', 'Đã khóa đặt chỗ')
+                              : (selectedDeparture.seats_available > 0
+                                ? t('service_detail.seats_left', { count: selectedDeparture.seats_available, defaultValue: `Còn ${selectedDeparture.seats_available} chỗ` })
+                                : t('service_detail.sold_out', 'Đã hết chỗ')))
                             : ''}
                         </span>
                       </div>
                       <div style={{ fontSize: '11.2px', fontWeight: '600', color: '#475569' }}>
-                        🔒 Sàn tự động khóa đặt chỗ trước {selectedDeparture?.cutoff_hours || service.booking_cutoff_hours || 4} giờ trước khi khởi hành
+                        🔒 {t('service_detail.cutoff_badge', { hours: selectedDeparture?.cutoff_hours || service.booking_cutoff_hours || 4, defaultValue: `Tự động khóa đặt chỗ trước ${selectedDeparture?.cutoff_hours || service.booking_cutoff_hours || 4} giờ trước giờ khởi hành` })}
                       </div>
                     </div>
                   ) : (
@@ -1674,8 +1731,8 @@ export default function ServiceDetailPage() {
                       fontWeight: '700'
                     }}>
                       ⏳ {hasUpcomingDepartures && !hasOpenDepartures
-                        ? `Các chuyến hiện tại đã qua giờ khóa đặt chỗ (đóng trước ${service.booking_cutoff_hours || 4}h trước giờ khởi hành). Không cho phép đặt trực tuyến nữa.`
-                        : 'Tour này đã qua các đợt khởi hành cũ và hiện chưa mở lịch mới. Tạm ngưng đặt vé trực tuyến.'}
+                        ? t('service_detail.all_past_cutoff', { hours: service.booking_cutoff_hours || 4, defaultValue: `Các chuyến hiện tại đã qua giờ khóa đặt chỗ (đóng trước ${service.booking_cutoff_hours || 4}h trước giờ khởi hành).` })
+                        : t('service_detail.no_open_departures', 'Tour này hiện chưa mở lịch khởi hành mới. Tạm ngưng đặt vé trực tuyến.')}
                     </div>
                   )}
 
@@ -1703,23 +1760,23 @@ export default function ServiceDetailPage() {
                   >
                     {bookingSubmitting ? (
                       <>
-                        <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} /> Đang xử lý giữ chỗ...
+                        <RefreshCw size={18} style={{ animation: 'spin 1s linear infinite' }} /> {t('booking_modals.creating_hold', 'Đang xử lý giữ chỗ...')}
                       </>
                     ) : !hasUpcomingDepartures ? (
                       <>
-                        <Clock size={18} /> Đã qua lịch khởi hành / Chưa có lịch mới
+                        <Clock size={18} /> {t('service_detail.btn_no_schedule', 'Chưa có lịch khởi hành mới')}
                       </>
                     ) : !hasOpenDepartures || isSelectedDepPastCutoff ? (
                       <>
-                        <Clock size={18} /> Đã qua giờ khóa đặt chỗ
+                        <Clock size={18} /> {t('service_detail.dep_locked_short', 'Đã qua giờ khóa đặt chỗ')}
                       </>
                     ) : !hasAvailableTourSeats || isSelectedDepSoldOut ? (
                       <>
-                        <AlertCircle size={18} /> Đã hết chỗ trống
+                        <AlertCircle size={18} /> {t('service_detail.sold_out', 'Đã hết chỗ trống')}
                       </>
                     ) : (
                       <>
-                        <CreditCard size={18} /> Đặt Tour ngay (Thẻ Visa / Mastercard • Ví)
+                        <CreditCard size={18} /> {t('service_detail.btn_book_tour', 'Đặt Tour ngay (Thẻ Visa / Mastercard)')}
                       </>
                     )}
                   </button>
@@ -1746,7 +1803,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <MessageSquare size={16} color="#0284c7" /> Hỏi thông tin Tour / Yêu cầu ngày đi riêng
+                    <MessageSquare size={16} color="#0284c7" /> {t('service_detail.btn_ask_tour', 'Hỏi thông tin Tour / Yêu cầu ngày đi riêng')}
                   </button>
                 </div>
               ) : service.service_type === 'house' ? (
@@ -1758,15 +1815,14 @@ export default function ServiceDetailPage() {
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                     }}>
                       <div>
-                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#166534' }}>⚡ HỖ TRỢ THUÊ NGẮN NGÀY</div>
-                        <div style={{ fontSize: '11px', color: '#15803d' }}>Từ {service.min_lease_days || 1} ngày (chọn lịch nhận – trả)</div>
+                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#166534' }}>⚡ {t('service_detail.short_term_badge', 'HỖ TRỢ THUÊ NGẮN NGÀY')}</div>
+                        <div style={{ fontSize: '11px', color: '#15803d' }}>{t('service_detail.short_term_min', { days: service.min_lease_days || 1, defaultValue: `Từ ${service.min_lease_days || 1} ngày` })}</div>
                       </div>
                       <strong style={{ fontSize: '15px', color: '#15803d', fontWeight: 800 }}>
-                        {Number(service.daily_price).toLocaleString('vi-VN')} đ/ngày
+                        {Number(service.daily_price).toLocaleString('vi-VN')} đ{t('common.per_day', '/ngày')}
                       </strong>
                     </div>
                   )}
-                  {/* Nút 1: Đặt thuê nhà ngắn ngày / dài hạn Escrow */}
                   <button
                     type="button"
                     onClick={() => setIsHouseDepositOpen(true)}
@@ -1788,10 +1844,9 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <ShieldCheck size={18} /> {service.allows_short_term ? 'Đặt thuê nhà (Ngắn ngày / Theo tháng)' : 'Đặt thuê / Giữ chỗ căn hộ (Escrow)'}
+                    <ShieldCheck size={18} /> {service.allows_short_term ? t('service_detail.btn_book_house_short', 'Đặt thuê nhà (Ngắn ngày / Theo tháng)') : t('service_detail.btn_book_house', 'Đặt thuê / Giữ chỗ căn hộ (Escrow)')}
                   </button>
 
-                  {/* Nút 2: Hỏi Chủ nhà / Kiểm tra phòng trống trên Sàn */}
                   <button
                     type="button"
                     onClick={() => setIsHouseContactOpen(true)}
@@ -1812,7 +1867,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <MessageSquare size={16} /> Hỏi Chủ nhà / Kiểm tra phòng trống
+                    <MessageSquare size={16} /> {t('service_detail.btn_ask_house', 'Hỏi Chủ nhà / Kiểm tra phòng trống')}
                   </button>
 
                   <div style={{
@@ -1825,12 +1880,11 @@ export default function ServiceDetailPage() {
                     textAlign: 'center',
                     lineHeight: 1.4
                   }}>
-                    🛡 <strong>Bảo vệ cọc 100%:</strong> Tiền cọc giữ qua Sàn, hoàn 100% nếu hủy trước ngày nhận nhà $\ge 2$ ngày.
+                    🛡 {t('service_detail.house_protection_note', 'Bảo vệ cọc 100%: Tiền cọc giữ qua Sàn, hoàn 100% nếu hủy trước ngày nhận nhà ≥ 2 ngày.')}
                   </div>
                 </div>
               ) : service.service_type === 'vehicle' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Nút 1: Đặt thuê xe Escrow */}
                   <button
                     type="button"
                     onClick={() => setIsVehicleRentalOpen(true)}
@@ -1852,10 +1906,9 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <Car size={18} /> Đặt thuê xe ngay (Escrow)
+                    <Car size={18} /> {t('service_detail.btn_book_vehicle', 'Đặt thuê xe ngay (Escrow)')}
                   </button>
 
-                  {/* Nút 2: Hỏi Chủ xe / Kiểm tra xe trống */}
                   <button
                     type="button"
                     onClick={() => setIsContactModalOpen(true)}
@@ -1876,7 +1929,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <MessageSquare size={16} color="#ea580c" /> Hỏi Chủ xe / Kiểm tra xe trống
+                    <MessageSquare size={16} color="#ea580c" /> {t('service_detail.btn_ask_vehicle', 'Hỏi Chủ xe / Kiểm tra xe trống')}
                   </button>
 
                   <div style={{
@@ -1889,12 +1942,11 @@ export default function ServiceDetailPage() {
                     textAlign: 'center',
                     lineHeight: 1.4
                   }}>
-                    🛡 <strong>Bảo vệ tiền thuê 100%:</strong> Giữ qua Sàn Escrow, hoàn 100% nếu hủy trước ngày nhận xe ≥ 2 ngày.
+                    🛡 {t('service_detail.vehicle_protection_note', 'Bảo vệ tiền thuê 100%: Giữ qua Sàn Escrow, hoàn 100% nếu hủy trước ngày nhận xe ≥ 2 ngày.')}
                   </div>
                 </div>
               ) : service.service_type === 'sim' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Nút 1: Đặt mua SIM / eSIM ngay (Escrow) */}
                   <button
                     type="button"
                     onClick={() => setIsSimPurchaseOpen(true)}
@@ -1916,10 +1968,9 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <Smartphone size={18} /> Đặt Mua SIM / eSIM ngay (Escrow)
+                    <Smartphone size={18} /> {t('service_detail.btn_book_sim', 'Đặt Mua SIM / eSIM ngay (Escrow)')}
                   </button>
 
-                  {/* Nút 2: Hỏi Nhà mạng / Kiểm tra thiết bị */}
                   <button
                     type="button"
                     onClick={() => setIsContactModalOpen(true)}
@@ -1940,7 +1991,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <MessageSquare size={16} color="#059669" /> Tư vấn Nhà mạng / Kiểm tra máy
+                    <MessageSquare size={16} color="#059669" /> {t('service_detail.btn_ask_sim', 'Tư vấn Nhà mạng / Kiểm tra máy')}
                   </button>
 
                   <div style={{
@@ -1953,12 +2004,11 @@ export default function ServiceDetailPage() {
                     textAlign: 'center',
                     lineHeight: 1.4
                   }}>
-                    🛡 <strong>Bảo vệ hoàn tiền 100%:</strong> Giữ tiền qua Escrow, hoàn 100% nếu thiết bị không tương thích hoặc SIM không nhận sóng.
+                    🛡 {t('service_detail.sim_protection_note', 'Bảo vệ hoàn tiền 100%: Giữ tiền qua Escrow, hoàn 100% nếu thiết bị không tương thích hoặc SIM lỗi.')}
                   </div>
                 </div>
               ) : service.service_type === 'job' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Nút 1: Ứng tuyển ngay (Nộp CV trực tiếp) */}
                   <button
                     type="button"
                     onClick={() => setIsJobApplicationOpen(true)}
@@ -1980,10 +2030,9 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <Briefcase size={18} /> Ứng tuyển ngay (Nộp CV)
+                    <Briefcase size={18} /> {t('service_detail.btn_apply_job', 'Ứng tuyển ngay (Nộp CV)')}
                   </button>
 
-                  {/* Nút 2: Hỏi Nhà tuyển dụng / Liên hệ HR */}
                   <button
                     type="button"
                     onClick={() => setIsContactModalOpen(true)}
@@ -2004,7 +2053,7 @@ export default function ServiceDetailPage() {
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <MessageSquare size={16} color="#d97706" /> Trao đổi với Nhà tuyển dụng
+                    <MessageSquare size={16} color="#d97706" /> {t('service_detail.btn_ask_job', 'Trao đổi với Nhà tuyển dụng')}
                   </button>
 
                   <div style={{
@@ -2017,7 +2066,7 @@ export default function ServiceDetailPage() {
                     textAlign: 'center',
                     lineHeight: 1.4
                   }}>
-                    💼 <strong>Hồ sơ bảo mật:</strong> CV và thư giới thiệu được chuyển thẳng tới Bộ phận Tuyển dụng (HR).
+                    💼 {t('service_detail.job_privacy_note', 'Hồ sơ bảo mật: CV và thư giới thiệu được chuyển thẳng tới Bộ phận Tuyển dụng (HR).')}
                   </div>
                 </div>
               ) : (
@@ -2042,20 +2091,20 @@ export default function ServiceDetailPage() {
                     transition: 'all 0.15s ease'
                   }}
                 >
-                  <MessageSquare size={18} /> Gửi yêu cầu tư vấn / Liên hệ
+                  <MessageSquare size={18} /> {t('service_detail.btn_contact_default', 'Gửi yêu cầu tư vấn / Liên hệ')}
                 </button>
               )}
 
               {/* CAM KET SAN */}
               <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: '#64748b' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <ShieldCheck size={14} color="#059669" /> Đảm bảo nội dung đã kiểm duyệt chính xác
+                  <ShieldCheck size={14} color="#059669" /> {t('service_detail.trust_verified', 'Đảm bảo nội dung đã kiểm duyệt chính xác')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CreditCard size={14} color="#0284c7" /> Thanh toán trực tiếp Thẻ quốc tế Mastercard / Visa (Stripe)
+                  <CreditCard size={14} color="#0284c7" /> {t('service_detail.trust_stripe', 'Thanh toán trực tiếp Thẻ quốc tế Mastercard / Visa (Stripe)')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Clock size={14} color="#64748b" /> Phản hồi yêu cầu trong vòng 24 giờ
+                  <Clock size={14} color="#64748b" /> {t('service_detail.trust_response', 'Phản hồi yêu cầu trong vòng 24 giờ')}
                 </div>
               </div>
             </div>
@@ -2076,10 +2125,10 @@ export default function ServiceDetailPage() {
                   fontWeight: '700',
                   marginBottom: '4px'
                 }}>
-                  <Sparkles size={15} /> Gợi ý cùng danh mục
+                  <Sparkles size={15} /> {t('service_detail.related_badge', 'Gợi ý cùng danh mục')}
                 </div>
                 <h2 style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                  Dịch vụ tương tự bạn có thể quan tâm
+                  {t('service_detail.related_title', 'Dịch vụ tương tự bạn có thể quan tâm')}
                 </h2>
               </div>
               <Link
@@ -2094,7 +2143,7 @@ export default function ServiceDetailPage() {
                   textDecoration: 'none'
                 }}
               >
-                Xem tất cả <ArrowRight size={16} />
+                {t('home.view_all', 'Xem tất cả')} <ArrowRight size={16} />
               </Link>
             </div>
 
@@ -2136,7 +2185,7 @@ export default function ServiceDetailPage() {
                     <div style={{ height: '160px', position: 'relative', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
                       <img
                         src={relImg}
-                        alt={rel.title}
+                        alt={tr(rel.title)}
                         onError={(e) => {
                           if (e.target.src !== relFallback) e.target.src = relFallback;
                         }}
@@ -2158,7 +2207,7 @@ export default function ServiceDetailPage() {
                         backdropFilter: 'blur(4px)'
                       }}>
                         <MapPin size={11} color="#38bdf8" />
-                        <span>{rel.region_name || 'Toàn quốc'}</span>
+                        <span>{rel.region_name ? tr(rel.region_name) : t('service_detail.nationwide', 'Toàn quốc')}</span>
                       </div>
                     </div>
 
@@ -2177,14 +2226,14 @@ export default function ServiceDetailPage() {
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden'
                       }}>
-                        {rel.title}
+                        {tr(rel.title)}
                       </h4>
                       <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
                         <div style={{ fontSize: '14.5px', fontWeight: '800', color: '#0284c7' }}>
-                          {formatPrice(rel.price, rel.service_type)}
+                          {formatPrice(rel.price, rel.service_type, t)}
                         </div>
                         <span style={{ fontSize: '12px', color: '#0284c7', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                          Xem <ChevronRight size={13} />
+                          {t('common.view', 'Xem')} <ChevronRight size={13} />
                         </span>
                       </div>
                     </div>
@@ -2196,7 +2245,7 @@ export default function ServiceDetailPage() {
         )}
 
         {/* MODAL HỎI ĐÁP TRÊN SÀN DÀNH CHO TOUR & LISTING (TOUR, VEHICLE, SIM, JOB) */}
-        {isContactModalOpen && (
+        {isContactModalOpen && createPortal(
           <div style={{
             position: 'fixed',
             top: 0,
@@ -2207,7 +2256,7 @@ export default function ServiceDetailPage() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 1000,
+            zIndex: 9999,
             padding: '20px',
             backdropFilter: 'blur(4px)'
           }}>
@@ -2221,11 +2270,11 @@ export default function ServiceDetailPage() {
             }}>
               <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
                 {service.service_type === 'tour'
-                  ? `Hỏi thông tin Tour / Yêu cầu lịch riêng`
-                  : `Gửi câu hỏi tư vấn tới ${service.provider_business_name}`}
+                  ? t('service_detail.contact_modal_tour_title', 'Hỏi thông tin Tour / Yêu cầu lịch riêng')
+                  : `${t('service_detail.contact_modal_title', 'Gửi câu hỏi tư vấn tới')} ${service.provider_business_name}`}
               </h3>
               <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#64748b', lineHeight: 1.45 }}>
-                Đặt câu hỏi trực tiếp cho <strong>{service.provider_business_name}</strong> trên Sàn. Bạn sẽ nhận được thông báo ngay tại Chuông thông báo & Hộp thư Hỏi đáp khi đối tác trả lời.
+                {t('service_detail.contact_modal_desc', { provider: service.provider_business_name, defaultValue: `Đặt câu hỏi trực tiếp cho ${service.provider_business_name} trên Sàn. Bạn sẽ nhận được thông báo ngay khi đối tác trả lời.` })}
               </p>
 
               {/* Banner bảo vệ giao dịch trên Sàn */}
@@ -2244,18 +2293,17 @@ export default function ServiceDetailPage() {
               }}>
                 <ShieldCheck size={16} color="#d97706" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <span>
-                  <strong>Bảo mật Thông tin:</strong> Số điện thoại & Email của bạn được ẩn an toàn. Vui lòng không gửi SĐT/Zalo trong tin nhắn để được bảo vệ 100% quyền lợi trên Vietual.
+                  {t('service_detail.contact_privacy_warning', 'Bảo mật Thông tin: Số điện thoại & Email của bạn được ẩn an toàn. Vui lòng không gửi SĐT/Zalo trong tin nhắn để được bảo vệ 100% quyền lợi trên Vietual.')}
                 </span>
               </div>
 
               <form onSubmit={handleSendContact}>
-                {/* Chọn ngày dự kiến khởi hành / sử dụng dịch vụ (Tùy chọn) */}
                 {(service.service_type === 'tour' || service.service_type === 'vehicle') && (
                   <div style={{ marginBottom: '12px' }}>
                     <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#334155', marginBottom: '5px' }}>
                       {service.service_type === 'tour'
-                        ? 'Ngày dự kiến muốn khởi hành (nếu yêu cầu ngày riêng):'
-                        : 'Ngày dự kiến thuê xe:'}
+                        ? t('service_detail.contact_date_tour', 'Ngày dự kiến muốn khởi hành (nếu yêu cầu ngày riêng):')
+                        : t('service_detail.contact_date_vehicle', 'Ngày dự kiến thuê xe:')}
                     </label>
                     <input
                       type="date"
@@ -2275,28 +2323,27 @@ export default function ServiceDetailPage() {
                   </div>
                 )}
 
-                {/* Gợi ý câu hỏi nhanh theo loại dịch vụ */}
                 <div style={{ marginBottom: '10px' }}>
                   <div style={{ fontSize: '12px', fontWeight: '700', color: '#475569', marginBottom: '6px' }}>
-                    Gợi ý câu hỏi nhanh (Bấm để chọn):
+                    {t('service_detail.quick_questions_label', 'Gợi ý câu hỏi nhanh (Bấm để chọn):')}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     {(service.service_type === 'tour'
                       ? [
-                          'Tour có xe đón tận nơi tại khách sạn không?',
-                          'Có hỗ trợ thực đơn ăn chay (Vegetarian/Halal) không?',
-                          'Tôi muốn yêu cầu mở lịch khởi hành riêng cho nhóm.',
-                          'Hướng dẫn viên của tour sử dụng ngôn ngữ nào?'
-                        ]
+                        t('service_detail.qq_tour_1', 'Tour có xe đón tận nơi tại khách sạn không?'),
+                        t('service_detail.qq_tour_2', 'Có hỗ trợ thực đơn ăn chay (Vegetarian/Halal) không?'),
+                        t('service_detail.qq_tour_3', 'Tôi muốn yêu cầu mở lịch khởi hành riêng cho nhóm.'),
+                        t('service_detail.qq_tour_4', 'Hướng dẫn viên của tour sử dụng ngôn ngữ nào?')
+                      ]
                       : service.service_type === 'vehicle'
-                      ? [
-                          'Xe hiện còn trống vào ngày tôi cần thuê không?',
-                          'Thủ tục thuê xe cho người nước ngoài cần giấy tờ gì?',
-                          'Có hỗ trợ giao xe tận nơi tại khách sạn/sân bay không?'
+                        ? [
+                          t('service_detail.qq_vehicle_1', 'Xe hiện còn trống vào ngày tôi cần thuê không?'),
+                          t('service_detail.qq_vehicle_2', 'Thủ tục thuê xe cho người nước ngoài cần giấy tờ gì?'),
+                          t('service_detail.qq_vehicle_3', 'Có hỗ trợ giao xe tận nơi tại khách sạn/sân bay không?')
                         ]
-                      : [
-                          'Dịch vụ hiện còn sẵn sàng cung cấp không?',
-                          'Vui lòng tư vấn chi tiết thủ tục và chi phí trọn gói.'
+                        : [
+                          t('service_detail.qq_other_1', 'Dịch vụ hiện còn sẵn sàng cung cấp không?'),
+                          t('service_detail.qq_other_2', 'Vui lòng tư vấn chi tiết thủ tục và chi phí trọn gói.')
                         ]
                     ).map((qText, idx) => (
                       <button
@@ -2326,8 +2373,8 @@ export default function ServiceDetailPage() {
                   rows="4"
                   placeholder={
                     service.service_type === 'tour'
-                      ? 'Nhập câu hỏi về lịch trình, điểm đón, suất ăn đặc biệt hoặc số lượng khách đoàn riêng...'
-                      : 'Nhập nội dung cần tư vấn chi tiết về dịch vụ...'
+                      ? t('service_detail.contact_placeholder_tour', 'Nhập câu hỏi về lịch trình, điểm đón, suất ăn đặc biệt hoặc số lượng khách đoàn riêng...')
+                      : t('service_detail.contact_placeholder_other', 'Nhập nội dung cần tư vấn chi tiết về dịch vụ...')
                   }
                   value={contactMessage}
                   onChange={(e) => setContactMessage(e.target.value)}
@@ -2359,7 +2406,7 @@ export default function ServiceDetailPage() {
                       cursor: 'pointer'
                     }}
                   >
-                    Hủy bỏ
+                    {t('common.cancel', 'Hủy bỏ')}
                   </button>
 
                   <button
@@ -2376,12 +2423,13 @@ export default function ServiceDetailPage() {
                       cursor: contactSubmitting ? 'not-allowed' : 'pointer'
                     }}
                   >
-                    {contactSubmitting ? 'Đang gửi...' : 'Gửi câu hỏi trên Sàn'}
+                    {contactSubmitting ? t('common.sending', 'Đang gửi...') : t('service_detail.contact_submit', 'Gửi câu hỏi trên Sàn')}
                   </button>
                 </div>
               </form>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
         {/* MODAL THANH TOÁN VIETQR THEO MÔ HÌNH TRUNG GIAN ESCROW (CHỨC NĂNG #8) */}
@@ -2413,7 +2461,7 @@ export default function ServiceDetailPage() {
             setPaymentData(newBooking);
             setIsPaymentModalOpen(true);
           }}
-          onSuccess={() => {}}
+          onSuccess={() => { }}
         />
 
         {/* MODAL ĐẶT THUÊ XE ESCROW */}
@@ -2425,7 +2473,7 @@ export default function ServiceDetailPage() {
             setPaymentData(newBooking);
             setIsPaymentModalOpen(true);
           }}
-          onSuccess={() => {}}
+          onSuccess={() => { }}
         />
 
         {/* MODAL ĐẶT MUA SIM & ESIM DU LỊCH ESCROW */}
@@ -2437,7 +2485,7 @@ export default function ServiceDetailPage() {
             setPaymentData(newBooking);
             setIsPaymentModalOpen(true);
           }}
-          onSuccess={() => {}}
+          onSuccess={() => { }}
         />
 
         {/* MODAL ỨNG TUYỂN VIỆC LÀM & TẢI CV TRỰC TIẾP (JOB APPLICATION) */}
