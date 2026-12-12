@@ -79,13 +79,9 @@ class CategoryWriteSerializer(serializers.ModelSerializer):
         validated_data['slug'] = _build_unique_slug(name, model_cls=Category, max_len=140)
         instance = Category(**validated_data)
         instance.name_vi = name
-        if not getattr(instance, 'name_en', None):
-            instance.name_en = name
         desc = validated_data.get('description', '')
         if desc:
             instance.description_vi = desc
-            if not getattr(instance, 'description_en', None):
-                instance.description_en = desc
         instance.save()
         return instance
 
@@ -185,7 +181,6 @@ class ArticleWriteSerializer(serializers.ModelSerializer):
             if field in validated_data:
                 val = validated_data[field]
                 setattr(instance, f"{field}_vi", val)
-                setattr(instance, f"{field}_en", val)
 
     def create(self, validated_data):
         validated_data['slug'] = _build_unique_slug(validated_data.get('title', ''))

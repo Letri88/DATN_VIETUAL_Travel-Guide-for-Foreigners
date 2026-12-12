@@ -17,6 +17,7 @@ import BookingBillModal from '../components/BookingBillModal';
 import BookingReviewModal from '../components/BookingReviewModal';
 import HouseDepositModal from '../components/HouseDepositModal';
 import CustomerDisputeModal from '../components/CustomerDisputeModal';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();
@@ -52,6 +53,26 @@ export default function MyBookingsPage() {
 
   // Modal Đặt cọc trực tiếp từ phiếu Hỏi đáp Chủ nhà
   const [depositTargetInquiry, setDepositTargetInquiry] = useState(null);
+
+  const { tr } = useAutoTranslate(
+    [
+      ...bookings.flatMap((b) => [
+        b.tour_title,
+        b.meeting_point,
+        b.customer_pickup_address,
+        b.tour_region_name,
+      ]),
+      ...inquiries.flatMap((req) => [
+        req.service_title,
+        req.message,
+        req.provider_note,
+      ]),
+    ],
+    [
+      ...bookings.map((b) => b.provider_business_name),
+      ...inquiries.map((req) => req.provider_business_name),
+    ]
+  );
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -321,7 +342,7 @@ export default function MyBookingsPage() {
                 fontSize: '0.74rem',
                 fontWeight: 800
               }}>
-                {respondedInquiriesCount} phản hồi
+                {respondedInquiriesCount} {t('my_bookings.replies', 'phản hồi')}
               </span>
             )}
           </button>
@@ -562,7 +583,7 @@ export default function MyBookingsPage() {
                         {booking.tour_image ? (
                           <img
                             src={booking.tour_image}
-                            alt={booking.tour_title}
+                            alt={tr(booking.tour_title)}
                             style={{ width: '90px', height: '90px', borderRadius: '10px', objectFit: 'cover' }}
                           />
                         ) : (
@@ -593,12 +614,12 @@ export default function MyBookingsPage() {
                               lineHeight: 1.35
                             }}
                           >
-                            {booking.tour_title}
+                            {tr(booking.tour_title)}
                           </Link>
 
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginTop: '8px', fontSize: '0.82rem', color: '#64748b' }}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <MapPin size={14} color="#e11d48" /> {booking.tour_region_name || 'Việt Nam'}
+                              <MapPin size={14} color="#e11d48" /> {tr(booking.tour_region_name || 'Việt Nam')}
                             </span>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <Building2 size={14} color="#0284c7" /> {booking.provider_business_name}
@@ -606,37 +627,37 @@ export default function MyBookingsPage() {
                             {isVehicleRental ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#ea580c" /> Nhận xe: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
+                                  <Calendar size={14} color="#ea580c" /> {t('my_bookings.pickup_vehicle', 'Nhận xe')}: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} ngày ({booking.quantity} xe)
+                                  <Building2 size={14} color="#059669" /> {t('my_bookings.rental', 'Thuê')}: {booking.lease_duration_months || 1} {t('booking_modals.days', 'ngày')} ({booking.quantity} {t('booking_modals.vehicles', 'xe')})
                                 </span>
                               </>
                             ) : isHouseDeposit ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#7c3aed" /> Nhận nhà: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
+                                  <Calendar size={14} color="#7c3aed" /> {t('my_bookings.move_in', 'Nhận nhà')}: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Building2 size={14} color="#059669" /> Thuê: {booking.lease_duration_months || 1} tháng
+                                  <Building2 size={14} color="#059669" /> {t('my_bookings.rental', 'Thuê')}: {booking.lease_duration_months || 1} {t('booking_modals.months', 'tháng')}
                                 </span>
                               </>
                             ) : isSimPurchase ? (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#059669" /> Ngày dùng/kích hoạt: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
+                                  <Calendar size={14} color="#059669" /> {t('my_bookings.sim_date', 'Ngày dùng/kích hoạt')}: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Building2 size={14} color="#059669" /> Số lượng: {booking.quantity} SIM 4G
+                                  <Building2 size={14} color="#059669" /> {t('my_bookings.quantity', 'Số lượng')}: {booking.quantity} SIM 4G
                                 </span>
                               </>
                             ) : (
                               <>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Calendar size={14} color="#2563eb" /> Khởi hành: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
+                                  <Calendar size={14} color="#2563eb" /> {t('my_bookings.departure', 'Khởi hành')}: {new Date(booking.departure_date).toLocaleDateString('vi-VN')}{booking.departure_time ? ` • ${booking.departure_time}` : ''}
                                 </span>
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f172a', fontWeight: 600 }}>
-                                  <Users size={14} color="#059669" /> {booking.quantity} khách
+                                  <Users size={14} color="#059669" /> {booking.quantity} {t('booking_modals.guests', 'khách')}
                                 </span>
                               </>
                             )}
@@ -707,13 +728,13 @@ export default function MyBookingsPage() {
                                 {booking.pickup_type === 'customer_location' ? '🚕 Đón tận nơi tại:' : '🚌 Điểm tập trung:'}
                               </strong>{' '}
                               {booking.pickup_type === 'customer_location'
-                                ? booking.customer_pickup_address
-                                : booking.meeting_point}
+                                ? tr(booking.customer_pickup_address)
+                                : tr(booking.meeting_point)}
                             </div>
                           )}
 
                           <div style={{ marginTop: '6px', fontSize: '0.78rem', color: '#1d4ed8', fontWeight: 600 }}>
-                            Nội dung chuyển khoản: <strong style={{ color: '#1e40af' }}>{booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}</strong>
+                            {t('my_bookings.reference_code', 'Mã đối soát')}: <strong style={{ color: '#1e40af' }}>{booking.transfer_memo || `VIETUAL BOOKING ${booking.id}`}</strong>
                           </div>
 
                           {/* Hộp nhắc hạn 2 ngày (48h) khiếu nại hoặc tự động hoàn thành sau khi NCC hoàn tất dịch vụ */}
@@ -752,7 +773,7 @@ export default function MyBookingsPage() {
 
                         {/* Price & Actions */}
                         <div style={{ textAlign: 'right', minWidth: '180px' }}>
-                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Tổng tiền thanh toán:</div>
+                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{t('my_bookings.total_amount', 'Tổng tiền thanh toán')}:</div>
                           <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#e11d48', marginTop: '2px' }}>
                             {formatVND(booking.total_amount)}
                           </div>
@@ -774,7 +795,7 @@ export default function MyBookingsPage() {
                                 cursor: 'pointer'
                               }}
                             >
-                              <Receipt size={14} /> Xem Bill
+                              <Receipt size={14} /> {t('my_bookings.view_bill', 'Xem Bill')}
                             </button>
 
                             {/* Nút chỉ đường Google Maps khi đơn đã thanh toán thành công */}
@@ -807,7 +828,9 @@ export default function MyBookingsPage() {
                                 title="Mở bản đồ Google Maps chỉ đường tới điểm đón/điểm hẹn"
                               >
                                 <MapPin size={14} color="#2563eb" />{' '}
-                                {booking.pickup_type === 'customer_location' ? 'Vị trí đón Maps' : 'Chỉ đường Maps'}
+                                {booking.pickup_type === 'customer_location'
+                                  ? t('my_bookings.pickup_maps', 'Vị trí đón Maps')
+                                  : t('my_bookings.directions_maps', 'Chỉ đường Maps')}
                               </button>
                             )}
 
@@ -826,9 +849,9 @@ export default function MyBookingsPage() {
                                     fontSize: '0.76rem',
                                     fontWeight: 700
                                   }}>
-                                    <Clock size={13} /> Giữ chỗ tới {new Date(booking.payment_expires_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                                  </span>
-                                )}
+                                      <Clock size={13} /> {t('my_bookings.held_until', 'Giữ chỗ tới')} {new Date(booking.payment_expires_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  )}
                                 <button
                                   onClick={() => handleOpenPaymentQR(booking)}
                                   style={{
@@ -846,7 +869,7 @@ export default function MyBookingsPage() {
                                     boxShadow: '0 2px 4px rgba(37, 99, 235, 0.25)'
                                   }}
                                 >
-                                  <CreditCard size={14} /> Thanh toán ngay
+                                  <CreditCard size={14} /> {t('my_bookings.pay_now', 'Thanh toán ngay')}
                                 </button>
 
                                 <button
@@ -867,7 +890,7 @@ export default function MyBookingsPage() {
                                   }}
                                 >
                                   <Trash2 size={13} />
-                                  {cancellingId === booking.id ? 'Đang hủy...' : 'Hủy giữ chỗ'}
+                                  {cancellingId === booking.id ? t('my_bookings.cancelling', 'Đang hủy...') : t('my_bookings.cancel_hold', 'Hủy giữ chỗ')}
                                 </button>
                               </>
                             )}
@@ -899,7 +922,7 @@ export default function MyBookingsPage() {
                                       }}
                                     >
                                       <CheckCircle2 size={13} />
-                                      {completingId === booking.id ? 'Đang lưu...' : 'Hoàn thành chuyến đi'}
+                                      {completingId === booking.id ? t('common.saving', 'Đang lưu...') : t('my_bookings.complete_trip', 'Hoàn thành chuyến đi')}
                                     </button>
                                   ) : (
                                     <span
@@ -927,12 +950,12 @@ export default function MyBookingsPage() {
                                     >
                                       <Clock size={12} color="#94a3b8" />
                                       {isHouseDeposit
-                                        ? 'Chờ Nhà cung cấp bàn giao nhà'
+                                        ? t('my_bookings.wait_house_handover', 'Chờ Nhà cung cấp bàn giao nhà')
                                         : isVehicleRental
-                                        ? 'Chờ Nhà cung cấp bàn giao xe'
+                                        ? t('my_bookings.wait_vehicle_handover', 'Chờ Nhà cung cấp bàn giao xe')
                                         : isSimPurchase
-                                        ? 'Chờ Nhà cung cấp xác nhận giao SIM'
-                                        : 'Chờ Nhà cung cấp hoàn tất tour'}
+                                        ? t('my_bookings.wait_sim_handover', 'Chờ Nhà cung cấp xác nhận giao SIM')
+                                        : t('my_bookings.wait_tour_complete', 'Chờ Nhà cung cấp hoàn tất tour')}
                                     </span>
                                   )}
 
@@ -955,11 +978,11 @@ export default function MyBookingsPage() {
                                       }}
                                     >
                                       <XCircle size={13} />
-                                      {cancellingId === booking.id ? 'Đang xử lý...' : `Hủy & Hoàn ${rate}%`}
+                                      {cancellingId === booking.id ? t('common.processing', 'Đang xử lý...') : `${t('my_bookings.cancel_refund', 'Hủy & Hoàn')} ${rate}%`}
                                     </button>
                                   ) : (
                                     <span
-                                      title={preview?.reason || 'Đã qua thời hạn hủy hoàn tiền tự động'}
+                                      title={preview?.reason || t('my_bookings.cancel_locked_tip', 'Đã qua thời hạn hủy hoàn tiền tự động')}
                                       style={{
                                         display: 'inline-flex',
                                         alignItems: 'center',
@@ -974,7 +997,7 @@ export default function MyBookingsPage() {
                                       }}
                                     >
                                       <AlertCircle size={12} color="#f59e0b" />
-                                      Đã khóa hủy tự động
+                                      {t('my_bookings.cancel_locked', 'Đã khóa hủy tự động')}
                                     </span>
                                   )}
                                 </>
@@ -1001,7 +1024,7 @@ export default function MyBookingsPage() {
                                   }}
                                   title="Xem tiến độ xử lý khiếu nại của Sàn"
                                 >
-                                  <AlertTriangle size={13} /> Đang khiếu nại
+                                  <AlertTriangle size={13} /> {t('my_bookings.disputing', 'Đang khiếu nại')}
                                 </button>
                               ) : booking.can_dispute === true ? (
                                 <button
@@ -1019,13 +1042,13 @@ export default function MyBookingsPage() {
                                     fontWeight: 700,
                                     cursor: 'pointer'
                                   }}
-                                  title="Gửi khiếu nại kèm dẫn chứng yêu cầu hoàn tiền nếu dịch vụ không đúng mô tả (có hiệu lực sau giờ khởi hành và trong vòng 2 ngày sau khi NCC báo hoàn thành)"
+                                  title={t('my_bookings.dispute_tip', 'Gửi khiếu nại kèm dẫn chứng yêu cầu hoàn tiền nếu dịch vụ không đúng mô tả')}
                                 >
-                                  <AlertTriangle size={13} /> Khiếu nại / Báo cáo hoàn tiền
+                                  <AlertTriangle size={13} /> {t('my_bookings.dispute_btn', 'Khiếu nại / Hoàn tiền')}
                                 </button>
                               ) : (booking.status === 'confirmed' && booking.service_start_at && new Date() < new Date(booking.service_start_at)) ? (
                                 <span
-                                  title={booking.can_dispute_reason || 'Quyền bấm khiếu nại báo cáo hoàn tiền sẽ tự động mở sau giờ khởi hành'}
+                                  title={booking.can_dispute_reason || t('my_bookings.dispute_after_start_tip', 'Quyền bấm khiếu nại sẽ tự động mở sau giờ khởi hành')}
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -1040,7 +1063,7 @@ export default function MyBookingsPage() {
                                   }}
                                 >
                                   <Clock size={12} color="#94a3b8" />
-                                  Mở khiếu nại sau {booking.departure_time || 'giờ khởi hành'}
+                                  {t('my_bookings.dispute_after', 'Mở khiếu nại sau')} {booking.departure_time || ''}
                                 </span>
                               ) : null
                             )}
@@ -1063,7 +1086,7 @@ export default function MyBookingsPage() {
                                   }}
                                 >
                                   <Star size={13} fill="#f59e0b" color="#f59e0b" />
-                                  Đã đánh giá {booking.review.rating}/5
+                                  {t('my_bookings.reviewed', 'Đã đánh giá')} {booking.review.rating}/5
                                 </span>
                               ) : (
                                 <button
@@ -1084,7 +1107,7 @@ export default function MyBookingsPage() {
                                     boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)'
                                   }}
                                 >
-                                  <Star size={14} fill="#ffffff" /> Đánh giá dịch vụ
+                                  <Star size={14} fill="#ffffff" /> {t('my_bookings.review_btn', 'Đánh giá dịch vụ')}
                                 </button>
                               )
                             )}
@@ -1260,7 +1283,7 @@ export default function MyBookingsPage() {
                                 gap: '6px'
                               }}
                             >
-                              {req.service_title} <ExternalLink size={14} color="#0284c7" />
+                              {tr(req.service_title)} <ExternalLink size={14} color="#0284c7" />
                             </Link>
                             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px', fontSize: '0.82rem', color: '#475569' }}>
                               {req.move_in_date && (
@@ -1289,7 +1312,7 @@ export default function MyBookingsPage() {
                           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px', textTransform: 'uppercase' }}>
                             Câu hỏi của bạn gửi Đối tác:
                           </div>
-                          <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{req.message}</div>
+                          <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{tr(req.message)}</div>
                         </div>
 
                         {/* PHẢN HỒI TỪ CHỦ NHÀ / ĐỐI TÁC (PROVIDER NOTE) */}
@@ -1312,7 +1335,7 @@ export default function MyBookingsPage() {
                               )}
                             </div>
                             <div style={{ fontSize: '0.92rem', lineHeight: 1.55, whiteSpace: 'pre-line', fontWeight: 500 }}>
-                              {req.provider_note}
+                              {tr(req.provider_note)}
                             </div>
                           </div>
                         ) : (

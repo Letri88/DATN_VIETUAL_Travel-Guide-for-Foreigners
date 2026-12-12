@@ -2,12 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlert, PhoneCall, MapPin, Search } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function EmergencyPage() {
   const { t, i18n } = useTranslation();
   const [contacts, setContacts] = useState([]);
   const [filterType, setFilterType] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+
+  const { tr } = useAutoTranslate(
+    contacts.flatMap((c) => [c.title, c.description, c.address, c.city])
+  );
 
   useEffect(() => {
     async function loadContacts() {
@@ -137,21 +142,21 @@ export default function EmergencyPage() {
                     background: contact.contact_type === 'medical' ? '#fee2e2' : contact.contact_type === 'police' ? '#dbeafe' : 'var(--primary-light)',
                     color: contact.contact_type === 'medical' ? '#dc2626' : contact.contact_type === 'police' ? '#2563eb' : 'var(--primary)',
                   }}>
-                    {contact.city || 'Việt Nam'}
+                    {tr(contact.city || 'Việt Nam')}
                   </span>
                 </div>
 
                 <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                  {contact.title}
+                  {tr(contact.title)}
                 </h3>
                 {contact.description && (
                   <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '1.25rem' }}>
-                    {contact.description}
+                    {tr(contact.description)}
                   </p>
                 )}
                 {contact.address && (
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '1.25rem' }}>
-                    <MapPin size={14} /> {contact.address}
+                    <MapPin size={14} /> {tr(contact.address)}
                   </p>
                 )}
               </div>

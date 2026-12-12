@@ -116,7 +116,7 @@ export default function HomePage() {
       setLoading(true);
       try {
         const [arts, servicesRes, vidsRes] = await Promise.all([
-          handbookAPI.getArticles({ featured: true, lang: i18n.language }),
+          handbookAPI.getArticles({ featured: true, lang: 'vi' }),
           getPublicServices({ page_size: 4 }).catch(() => ({ results: [] })),
           videosAPI.getPublicVideos({ cat: 'all' }).catch(() => ({ results: [] })),
         ]);
@@ -133,7 +133,7 @@ export default function HomePage() {
     }
     loadHomeData();
     return () => { isMounted = false; };
-  }, [i18n.language]);
+  }, []);
 
   return (
     <div>

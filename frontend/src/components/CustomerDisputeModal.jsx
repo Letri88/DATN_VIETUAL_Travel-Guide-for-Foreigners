@@ -1,21 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { 
-  AlertTriangle, X, UploadCloud, Image as Clock, DollarSign, Info
+  AlertTriangle, X, UploadCloud, Clock, DollarSign, Info
 } from 'lucide-react';
 import { createBookingDispute } from '../api/bookings';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 import { notify } from '../utils/notify';
 
-const REASON_OPTIONS = [
-  { value: 'not_as_described', label: 'Dịch vụ không đúng như mô tả / cam kết ban đầu' },
-  { value: 'provider_no_show', label: 'Nhà cung cấp / Hướng dẫn viên không đón, không xuất hiện' },
-  { value: 'unauthorized_fees', label: 'Bị ép đóng thêm phụ phí trái phép ngoài thỏa thuận' },
-  { value: 'poor_quality', label: 'Cơ sở vật chất quá kém / không đảm bảo an toàn, vệ sinh' },
-  { value: 'bad_attitude', label: 'Thái độ phục vụ thô bạo / xúc phạm khách hàng' },
-  { value: 'other', label: 'Lý do khác' },
-];
-
 export default function CustomerDisputeModal({ isOpen, booking, onClose, onSuccess }) {
+  const { t } = useTranslation();
   const [reasonCategory, setReasonCategory] = useState('not_as_described');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -23,6 +17,19 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [previewUrls, setPreviewUrls] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  const dynamicTexts = useMemo(() => {
+    if (!booking) return [];
+    const latest = booking.latest_dispute;
+    return [
+      booking.tour_title,
+      latest?.reason_category_display,
+      latest?.title,
+      latest?.description,
+    ].filter(Boolean);
+  }, [booking]);
+
+  const { tr } = useAutoTranslate(dynamicTexts);
 
   useEffect(() => {
     if (booking) {
@@ -36,6 +43,15 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
   }, [booking]);
 
   if (!isOpen || !booking) return null;
+
+  const reasonOptions = [
+    { value: 'not_as_described', label: t('booking_modals.dispute_reason_1', 'Dịch vụ không đúng như mô tả / cam kết ban đầu') },
+    { value: 'provider_no_show', label: t('booking_modals.dispute_reason_2', 'Nhà cung cấp / Hướng dẫn viên không đón, không xuất hiện') },
+    { value: 'unauthorized_fees', label: t('booking_modals.dispute_reason_3', 'Bị ép đóng thêm phụ phí trái phép ngoài thỏa thuận') },
+    { value: 'poor_quality', label: t('booking_modals.dispute_reason_4', 'Cơ sở vật chất quá kém / không đảm bảo an toàn, vệ sinh') },
+    { value: 'bad_attitude', label: t('booking_modals.dispute_reason_5', 'Thái độ phục vụ thô bạo / xúc phạm khách hàng') },
+    { value: 'other', label: t('booking_modals.dispute_reason_other', 'Lý do khác') },
+  ];
 
   const totalAmount = Number(booking.total_amount || 0);
   const formatVND = (val) => Number(val || 0).toLocaleString('vi-VN') + ' ₫';
@@ -72,7 +88,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
       setLoading(true);
       const formData = new FormData();
       formData.append('reason_category', reasonCategory);
-      formData.append('title', title.trim() || `${REASON_OPTIONS.find(o => o.value === reasonCategory)?.label} - Đơn #${booking.id}`);
+      formData.append('title', title.trim() || `${reasonOptions.find(o => o.value === reasonCategory)?.label} - #${booking.id}`);
       formData.append('description', description.trim());
       formData.append('requested_refund_amount', requestedRefund || String(totalAmount));
 
@@ -141,10 +157,12 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                {isAlreadyDisputed ? 'Tiến độ Xử lý Khiếu nại' : 'Báo cáo sự cố / Khiếu nại dịch vụ'}
+                {isAlreadyDisputed
+                  ? t('booking_modals.dispute_progress_title', 'Tiến độ Xử lý Khiếu nại')
+                  : t('booking_modals.dispute_new_title', 'Báo cáo sự cố / Khiếu nại dịch vụ')}
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                Đơn #{booking.id} — {booking.tour_title || 'Dịch vụ'}
+                #{booking.id} — {tr(booking.tour_title) || t('common.service', 'Dịch vụ')}
               </p>
             </div>
           </div>
@@ -173,10 +191,10 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
                 <Clock size={18} color="#ea580c" style={{ marginTop: '2px', flexShrink: 0 }} />
                 <div>
                   <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#9a3412' }}>
-                    Hồ sơ đang chờ Quản trị viên Sàn thẩm định
+                    {t('booking_modals.dispute_pending_title', 'Hồ sơ đang chờ Quản trị viên Sàn thẩm định')}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#c2410c', marginTop: '4px', lineHeight: 1.5 }}>
-                    Sàn đang đối chiếu dẫn chứng với Nhà cung cấp và sẽ hoàn tiền trực tiếp về thẻ thanh toán Visa/Mastercard của bạn nếu khiếu nại hợp lệ. Dòng tiền giải ngân đang được tạm đóng băng để bảo vệ bạn.
+                    {t('booking_modals.dispute_pending_desc', 'Sàn đang đối chiếu dẫn chứng với Nhà cung cấp và sẽ hoàn tiền trực tiếp về thẻ thanh toán Visa/Mastercard của bạn nếu khiếu nại hợp lệ. Dòng tiền giải ngân đang được tạm đóng băng để bảo vệ bạn.')}
                   </div>
                 </div>
               </div>
@@ -184,23 +202,23 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               {latestDispute && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.88rem' }}>
                   <div>
-                    <span style={{ color: '#64748b', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase' }}>Lý do phản ánh</span>
+                    <span style={{ color: '#64748b', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase' }}>{t('booking_modals.dispute_reason_label', 'Lý do phản ánh')}</span>
                     <div style={{ fontWeight: 700, color: '#dc2626', marginTop: '2px' }}>
-                      {latestDispute.reason_category_display || latestDispute.title}
+                      {tr(latestDispute.reason_category_display || latestDispute.title)}
                     </div>
                   </div>
 
                   <div>
-                    <span style={{ color: '#64748b', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase' }}>Nội dung chi tiết</span>
+                    <span style={{ color: '#64748b', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase' }}>{t('booking_modals.dispute_detail_label', 'Nội dung chi tiết')}</span>
                     <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', marginTop: '4px', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                      {latestDispute.description}
+                      {tr(latestDispute.description)}
                     </div>
                   </div>
 
                   {latestDispute.evidence_images?.length > 0 && (
                     <div>
                       <span style={{ color: '#64748b', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px', display: 'block' }}>
-                        Dẫn chứng đã gửi ({latestDispute.evidence_images.length})
+                        {t('booking_modals.dispute_evidence_sent', 'Dẫn chứng đã gửi')} ({latestDispute.evidence_images.length})
                       </span>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: '8px' }}>
                         {latestDispute.evidence_images.map((img, idx) => (
@@ -214,7 +232,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
 
                   {latestDispute.requested_refund_amount > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <span style={{ color: '#64748b' }}>Số tiền bạn yêu cầu bồi hoàn:</span>
+                      <span style={{ color: '#64748b' }}>{t('booking_modals.dispute_requested_refund', 'Số tiền bạn yêu cầu bồi hoàn:')}</span>
                       <strong style={{ color: '#dc2626' }}>{formatVND(latestDispute.requested_refund_amount)}</strong>
                     </div>
                   )}
@@ -248,7 +266,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               {/* Phân loại lý do */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Vấn đề bạn gặp phải <span style={{ color: '#dc2626' }}>*</span>
+                  {t('booking_modals.dispute_issue_label', 'Vấn đề bạn gặp phải')} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <select
                   value={reasonCategory}
@@ -263,7 +281,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
                     color: '#0f172a'
                   }}
                 >
-                  {REASON_OPTIONS.map(opt => (
+                  {reasonOptions.map(opt => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
@@ -272,13 +290,13 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               {/* Mô tả chi tiết */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Mô tả chi tiết sự việc <span style={{ color: '#dc2626' }}>*</span>
+                  {t('booking_modals.dispute_desc_label', 'Mô tả chi tiết sự việc')} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <textarea
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Vui lòng mô tả cụ thể điểm sai khác so với cam kết ban đầu, thời điểm xảy ra sự cố, và các trao đổi với đối tác (nếu có)..."
+                  placeholder={t('booking_modals.dispute_desc_placeholder', 'Vui lòng mô tả cụ thể điểm sai khác so với cam kết ban đầu, thời điểm xảy ra sự cố, và các trao đổi với đối tác (nếu có)...')}
                   style={{
                     width: '100%',
                     padding: '10px 12px',
@@ -294,7 +312,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               {/* Tải ảnh dẫn chứng */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Dẫn chứng hình ảnh / hóa đơn (Tối đa 5 ảnh)
+                  {t('booking_modals.dispute_evidence_label', 'Dẫn chứng hình ảnh / hóa đơn (Tối đa 5 ảnh)')}
                 </label>
                 <div style={{
                   border: '2px dashed #cbd5e1',
@@ -322,10 +340,10 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
                   />
                   <UploadCloud size={24} style={{ color: '#64748b', margin: '0 auto 6px' }} />
                   <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#0f172a' }}>
-                    Bấm để chọn ảnh từ thiết bị
+                    {t('booking_modals.dispute_upload_cta', 'Bấm để chọn ảnh từ thiết bị')}
                   </div>
                   <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '2px' }}>
-                    PNG, JPG, JPEG (Ảnh chụp phòng, xe, lịch trình, hóa đơn phụ phí...)
+                    PNG, JPG, JPEG
                   </div>
                 </div>
 
@@ -364,7 +382,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               {/* Yêu cầu bồi hoàn */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Số tiền bạn đề xuất hoàn lại (VND)
+                  {t('booking_modals.dispute_refund_input', 'Số tiền bạn đề xuất hoàn lại (VND)')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
@@ -386,13 +404,13 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
                   <DollarSign size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: '#64748b', marginTop: '4px' }}>
-                  <span>Tối đa: {formatVND(totalAmount)} (100% giá trị đơn)</span>
+                  <span>{t('booking_modals.dispute_max_refund', 'Tối đa')}: {formatVND(totalAmount)} (100%)</span>
                   <button
                     type="button"
                     onClick={() => setRequestedRefund(String(Math.round(totalAmount)))}
                     style={{ background: 'none', border: 'none', color: '#2563eb', fontWeight: 600, cursor: 'pointer', padding: 0 }}
                   >
-                    Hoàn toàn bộ 100%
+                    {t('booking_modals.dispute_full_refund', 'Hoàn toàn bộ 100%')}
                   </button>
                 </div>
               </div>
@@ -424,7 +442,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               cursor: 'pointer'
             }}
           >
-            {isAlreadyDisputed ? 'Đóng' : 'Hủy bỏ'}
+            {isAlreadyDisputed ? t('common.close', 'Đóng') : t('common.cancel', 'Hủy bỏ')}
           </button>
 
           {!isAlreadyDisputed && (
@@ -448,7 +466,7 @@ export default function CustomerDisputeModal({ isOpen, booking, onClose, onSucce
               }}
             >
               <AlertTriangle size={14} />
-              {loading ? 'Đang gửi hồ sơ...' : 'Gửi Báo cáo Khiếu nại'}
+              {loading ? t('common.sending', 'Đang gửi...') : t('booking_modals.dispute_submit', 'Gửi Báo cáo Khiếu nại')}
             </button>
           )}
         </div>

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import {
   X, ShieldCheck, CreditCard,
   Calendar, Lock, Info
@@ -6,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import { createBooking } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
+import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function HouseDepositModal({
   isOpen,
@@ -16,7 +19,9 @@ export default function HouseDepositModal({
   onOpenPaymentModal,
   onSuccess
 }) {
+  const { t } = useTranslation();
   const { isAuthenticated } = useAuth();
+  const { tr } = useAutoTranslate(isOpen && service ? [service.title] : []);
 
   const allowsShortTerm = Boolean(service?.allows_short_term);
   const dailyPrice = Number(service?.daily_price || 0);
@@ -195,9 +200,9 @@ export default function HouseDepositModal({
         { label: '12 tháng', days: 360 },
       ];
 
-  return (
+  return createPortal(
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 1050,
+      position: 'fixed', inset: 0, zIndex: 9999,
       backgroundColor: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
     }}>
@@ -221,10 +226,10 @@ export default function HouseDepositModal({
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
-                Đặt Thuê Nhà / Căn Hộ (Ngắn Ngày & Dài Hạn)
+                {t('booking_modals.house_title', 'Đặt Thuê Nhà / Căn Hộ (Ngắn Ngày & Dài Hạn)')}
               </h3>
               <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>
-                {service.title} • Giờ nhận nhà tiêu chuẩn: {handoverTimeStr}
+                {tr(service.title)} • {t('booking_modals.handover_time', 'Giờ nhận nhà')}: {handoverTimeStr}
               </p>
             </div>
           </div>
@@ -387,10 +392,13 @@ export default function HouseDepositModal({
             }}
           >
             <Lock size={17} />
-            {submitting ? 'Đang tạo đơn giữ chỗ...' : `Tiếp tục thanh toán (${totalAmount.toLocaleString('vi-VN')} ₫)`}
+            {submitting
+              ? t('booking_modals.creating_hold', 'Đang tạo đơn giữ chỗ...')
+              : `${t('booking_modals.continue_payment', 'Tiếp tục thanh toán')} (${totalAmount.toLocaleString('vi-VN')} ₫)`}
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
