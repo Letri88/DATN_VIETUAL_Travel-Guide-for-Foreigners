@@ -226,6 +226,19 @@ class Booking(models.Model):
 
     booked_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian đặt")
     cancelled_at = models.DateTimeField(blank=True, null=True, verbose_name="Thời gian hủy")
+    checked_in_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Thời điểm Provider quét QR Check-in"
+    )
+    checked_in_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='checked_in_bookings',
+        verbose_name="Người thực hiện Check-in QR"
+    )
 
     class Meta:
         verbose_name = "Đơn đặt Tour"

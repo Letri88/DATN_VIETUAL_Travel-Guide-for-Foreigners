@@ -48,6 +48,7 @@ from apps.interactions.wishlist_views import (
     WishlistToggleView,
     WishlistDeleteView,
 )
+from apps.interactions.eticket_views import BookingETicketPDFView, ProviderQRCheckInView
 
 app_name = 'interactions'
 
@@ -77,6 +78,8 @@ urlpatterns = [
     
     # API Sinh mã QR thanh toán VietQR (Mô hình Escrow Sàn giữ tiền)
     path('bookings/<int:pk>/payment-qr/', BookingPaymentQRView.as_view(), name='booking_payment_qr'),
+    path('bookings/<int:pk>/e-ticket/', BookingETicketPDFView.as_view(), name='booking_eticket_pdf'),
+    path('provider/bookings/qr-checkin/', ProviderQRCheckInView.as_view(), name='provider_booking_qr_checkin'),
 
     # APIs Quản trị viên Sàn xác nhận tiền, giải ngân và hoàn tiền (Escrow Admin)
     path('admin/bookings/<int:pk>/confirm-payment/', AdminConfirmBookingPaymentView.as_view(), name='admin_confirm_payment'),

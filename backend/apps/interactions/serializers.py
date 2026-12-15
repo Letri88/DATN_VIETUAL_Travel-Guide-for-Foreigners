@@ -923,6 +923,11 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'resolved_at': d.resolved_at,
         }
 
+    is_checked_in = serializers.SerializerMethodField()
+
+    def get_is_checked_in(self, obj):
+        return bool(obj.checked_in_at)
+
     class Meta:
         model = Booking
         fields = [
@@ -1002,7 +1007,9 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'payout_at',
             'refunded_at',
             'refund_reason',
-            'cancelled_at'
+            'cancelled_at',
+            'checked_in_at',
+            'is_checked_in'
         ]
         read_only_fields = fields
 

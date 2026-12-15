@@ -32,3 +32,7 @@ django-allauth>=65.0.0
 celery>=5.4.0
 redis>=5.0.0
 django-celery-beat>=2.7.0
+
+# E-Ticket PDF & QR Code Generation
+reportlab>=4.0.0
+qrcode>=7.4.0
