@@ -165,25 +165,70 @@ class ProviderAnalyticsDashboardView(APIView):
         configs = _get_commission_configs()
         current_rate = float(configs[0].rate_percent) if configs else 10.0
 
-        # 1. Danh mục Dịch vụ của Provider
-        services_qs = list(Service.objects.filter(provider=provider).order_by('-created_at'))
-        service_map = {
-            s.id: {
+        # 1. Danh mục Dịch vụ của Provider (kèm prefetch lịch khởi hành Tour để tính lấp đầy)
+        services_qs = list(
+            Service.objects.filter(provider=provider)
+            .select_related('tour_detail', 'region')
+            .prefetch_related('tour_detail__departures')
+            .order_by('-created_at')
+        )
+        service_map = {}
+        departure_map = {}  # departure_id -> dict stats
+        for s in services_qs:
+            td = getattr(s, 'tour_detail', None) if s.service_type == 'tour' else None
+            max_seats = int(td.max_seats_per_departure or 0) if td else 0
+            deps_list = list(td.departures.all().order_by('-departure_date', '-departure_time')) if td else []
+
+            dep_entries = {}
+            for dep in deps_list:
+                # Lọc các đợt khởi hành nằm trong khoảng lọc ngày nếu có (hoặc giữ tất cả khi preset=all)
+                cap = max(max_seats, int(dep.seats_available or 0))
+                dep_time_obj = dep.get_effective_departure_time()
+                dep_entry = {
+                    'departure_id': dep.id,
+                    'departure_date': dep.departure_date.isoformat() if dep.departure_date else None,
+                    'departure_time': dep_time_obj.strftime('%H:%M') if dep_time_obj else '08:00',
+                    'capacity': cap,
+                    'seats_available': int(dep.seats_available or 0),
+                    'booked_seats': 0,
+                    'paid_orders': 0,
+                    'adult_guests': 0,
+                    'child_guests': 0,
+                    'free_child_guests': 0,
+                    'total_guests': 0,
+                    'gross_gmv': Decimal('0.00'),
+                    'net_revenue': Decimal('0.00'),
+                    'commission': Decimal('0.00'),
+                }
+                dep_entries[dep.id] = dep_entry
+                departure_map[dep.id] = dep_entry
+
+            service_map[s.id] = {
                 'service_id': s.id,
                 'title': s.title,
                 'service_type': s.service_type,
+                'region_name': s.region.name if getattr(s, 'region', None) else '',
                 'status': s.status,
                 'price': float(s.price or 0),
                 'booking_count': 0,
                 'paid_booking_count': 0,
+                'confirmed_count': 0,
+                'completed_count': 0,
+                'cancelled_count': 0,
+                'refunded_count': 0,
                 'inquiry_count': 0,
+                'adult_guests': 0,
+                'child_guests': 0,
+                'free_child_guests': 0,
+                'total_guests': 0,
+                'total_units': 0,
                 'gross_gmv': Decimal('0.00'),
                 'net_revenue': Decimal('0.00'),
                 'commission': Decimal('0.00'),
                 'ratings': [],
+                'departures_dict': dep_entries,
+                'bookings_detail': [],
             }
-            for s in services_qs
-        }
 
         portfolio_counts = {
             'total_services': len(services_qs),
@@ -251,6 +296,10 @@ class ProviderAnalyticsDashboardView(APIView):
         period_comm = Decimal('0.00')
         period_net = Decimal('0.00')
         paid_orders_count = 0
+        period_adult_guests = 0
+        period_child_guests = 0
+        period_free_child_guests = 0
+        period_total_guests = 0
 
         funnel_counts = {
             'total_bookings': 0,
@@ -333,6 +382,14 @@ class ProviderAnalyticsDashboardView(APIView):
             svc_entry = service_map.get(svc.id) if svc else None
             if svc_entry:
                 svc_entry['booking_count'] += 1
+                if b.status == BookingStatus.CONFIRMED:
+                    svc_entry['confirmed_count'] += 1
+                elif b.status == BookingStatus.COMPLETED:
+                    svc_entry['completed_count'] += 1
+                elif b.status == BookingStatus.CANCELLED:
+                    svc_entry['cancelled_count'] += 1
+                elif b.status == BookingStatus.REFUNDED:
+                    svc_entry['refunded_count'] += 1
 
             c_entry = _ensure_customer_entry(b.user)
             if c_entry:
@@ -340,11 +397,61 @@ class ProviderAnalyticsDashboardView(APIView):
                 if not c_entry['last_interaction_at'] or b.booked_at > c_entry['last_interaction_at']:
                     c_entry['last_interaction_at'] = b.booked_at
 
+            is_tour_booking = (b.booking_type == 'tour') or (svc and svc.service_type == 'tour')
+            adult_q = int(b.adult_quantity or 0) if is_tour_booking else 0
+            child_q = int(b.child_quantity or 0) if is_tour_booking else 0
+            free_q = int(b.free_child_quantity or 0) if is_tour_booking else 0
+            qty_units = int(b.quantity or 1)
+            if is_tour_booking:
+                if adult_q == 0 and child_q == 0:
+                    adult_q = qty_units
+                booking_guests = adult_q + child_q + free_q
+            else:
+                booking_guests = qty_units
+
+            prof_b = getattr(b.user, 'foreigner_profile', None) if b.user else None
+            cust_name_b = (prof_b.full_name if prof_b and prof_b.full_name else '') or (b.user.username if b.user else 'Khách hàng')
+            cust_nat_b = (prof_b.nationality if prof_b and prof_b.nationality else 'Quốc tế')
+            dep_date_str = None
+            dep_time_str = None
+            if b.tour_departure_id and b.tour_departure:
+                dep_date_str = b.tour_departure.departure_date.isoformat() if b.tour_departure.departure_date else None
+                eff_t = b.tour_departure.get_effective_departure_time()
+                dep_time_str = eff_t.strftime('%H:%M') if eff_t else None
+            elif b.move_in_date:
+                dep_date_str = b.move_in_date.isoformat()
+
+            if svc_entry:
+                svc_entry['bookings_detail'].append({
+                    'id': b.id,
+                    'customer_name': cust_name_b,
+                    'customer_email': b.user.email if b.user else '',
+                    'nationality': cust_nat_b,
+                    'departure_date': dep_date_str,
+                    'departure_time': dep_time_str,
+                    'booked_at': b.booked_at,
+                    'status': b.status,
+                    'payout_status': b.payout_status,
+                    'adult_quantity': adult_q,
+                    'child_quantity': child_q,
+                    'free_child_quantity': free_q,
+                    'total_guests': booking_guests,
+                    'quantity': qty_units,
+                    'gross_amount': float(gross) if is_paid else float(b.total_amount or 0),
+                    'commission_amount': float(comm) if is_paid else 0.0,
+                    'net_payout_amount': float(net) if is_paid else 0.0,
+                })
+
             if is_paid:
                 paid_orders_count += 1
                 period_gross += gross
                 period_comm += comm
                 period_net += net
+                period_total_guests += booking_guests
+                if is_tour_booking:
+                    period_adult_guests += adult_q
+                    period_child_guests += child_q
+                    period_free_child_guests += free_q
 
                 slot = buckets[_bucket_key(tx_date)]
                 slot['gross_gmv'] += gross
@@ -357,6 +464,24 @@ class ProviderAnalyticsDashboardView(APIView):
                     svc_entry['gross_gmv'] += gross
                     svc_entry['net_revenue'] += net
                     svc_entry['commission'] += comm
+                    svc_entry['total_guests'] += booking_guests
+                    svc_entry['total_units'] += qty_units
+                    if is_tour_booking:
+                        svc_entry['adult_guests'] += adult_q
+                        svc_entry['child_guests'] += child_q
+                        svc_entry['free_child_guests'] += free_q
+
+                if b.tour_departure_id and b.tour_departure_id in departure_map:
+                    dep_stat = departure_map[b.tour_departure_id]
+                    dep_stat['paid_orders'] += 1
+                    dep_stat['booked_seats'] += (adult_q + child_q) if is_tour_booking else qty_units
+                    dep_stat['adult_guests'] += adult_q
+                    dep_stat['child_guests'] += child_q
+                    dep_stat['free_child_guests'] += free_q
+                    dep_stat['total_guests'] += booking_guests
+                    dep_stat['gross_gmv'] += gross
+                    dep_stat['net_revenue'] += net
+                    dep_stat['commission'] += comm
 
                 if c_entry:
                     c_entry['paid_booking_count'] += 1
@@ -503,30 +628,88 @@ class ProviderAnalyticsDashboardView(APIView):
                 'inquiries_count': val['inquiries_count'],
             })
 
-        # 7. Xếp hạng hiệu suất từng Dịch vụ / Tour
+        # 7. Xếp hạng hiệu suất từng Dịch vụ / Tour (kèm lượng khách, tỷ lệ lấp đầy & chi tiết đợt khởi hành)
         service_performance = []
+        tour_occupancy_ratios = []
         for s_data in service_map.values():
             g_val = float(s_data['gross_gmv'])
             r_list = s_data['ratings']
+            paid_cnt = s_data['paid_booking_count']
+            total_b = s_data['booking_count']
+            cancel_refund_cnt = s_data['cancelled_count'] + s_data['refunded_count']
+
+            departures_breakdown = []
+            total_cap = 0
+            total_booked_seats = 0
+            for d_stat in s_data['departures_dict'].values():
+                cap = max(d_stat['capacity'], d_stat['booked_seats'] + d_stat['seats_available'])
+                occ_pct = round((d_stat['booked_seats'] / cap) * 100, 1) if cap > 0 else 0.0
+                total_cap += cap
+                total_booked_seats += d_stat['booked_seats']
+                departures_breakdown.append({
+                    'departure_id': d_stat['departure_id'],
+                    'departure_date': d_stat['departure_date'],
+                    'departure_time': d_stat['departure_time'],
+                    'capacity': cap,
+                    'booked_seats': d_stat['booked_seats'],
+                    'seats_available': d_stat['seats_available'],
+                    'occupancy_pct': occ_pct,
+                    'paid_orders': d_stat['paid_orders'],
+                    'adult_guests': d_stat['adult_guests'],
+                    'child_guests': d_stat['child_guests'],
+                    'free_child_guests': d_stat['free_child_guests'],
+                    'total_guests': d_stat['total_guests'],
+                    'gross_gmv': float(d_stat['gross_gmv']),
+                    'net_revenue': float(d_stat['net_revenue']),
+                    'commission': float(d_stat['commission']),
+                })
+
+            svc_occupancy_pct = round((total_booked_seats / total_cap) * 100, 1) if total_cap > 0 else 0.0
+            if s_data['service_type'] == 'tour' and total_cap > 0:
+                tour_occupancy_ratios.append(svc_occupancy_pct)
+
             service_performance.append({
                 'service_id': s_data['service_id'],
                 'title': s_data['title'],
                 'service_type': s_data['service_type'],
+                'region_name': s_data['region_name'],
                 'status': s_data['status'],
                 'price': s_data['price'],
-                'booking_count': s_data['booking_count'],
-                'paid_booking_count': s_data['paid_booking_count'],
+                'booking_count': total_b,
+                'paid_booking_count': paid_cnt,
+                'confirmed_count': s_data['confirmed_count'],
+                'completed_count': s_data['completed_count'],
+                'cancelled_count': s_data['cancelled_count'],
+                'refunded_count': s_data['refunded_count'],
+                'cancellation_rate_pct': round((cancel_refund_cnt / total_b) * 100, 1) if total_b > 0 else 0.0,
                 'inquiry_count': s_data['inquiry_count'],
+                'adult_guests': s_data['adult_guests'],
+                'child_guests': s_data['child_guests'],
+                'free_child_guests': s_data['free_child_guests'],
+                'total_guests': s_data['total_guests'],
+                'total_units': s_data['total_units'],
                 'gross_gmv': g_val,
                 'net_revenue': float(s_data['net_revenue']),
                 'commission': float(s_data['commission']),
+                'avg_order_value': round(g_val / paid_cnt, 0) if paid_cnt > 0 else 0.0,
                 'share_pct': round((g_val / float(period_gross)) * 100, 1) if period_gross > 0 else 0.0,
                 'avg_rating': round(sum(r_list) / len(r_list), 1) if r_list else None,
                 'review_count': len(r_list),
+                'departures_count': len(departures_breakdown),
+                'total_capacity': total_cap,
+                'booked_seats': total_booked_seats,
+                'occupancy_pct': svc_occupancy_pct,
+                'departures_breakdown': departures_breakdown,
+                'bookings_detail': s_data['bookings_detail'],
             })
         service_performance.sort(
-            key=lambda x: (x['gross_gmv'], x['paid_booking_count'], x['inquiry_count']),
+            key=lambda x: (x['gross_gmv'], x['total_guests'], x['paid_booking_count'], x['inquiry_count']),
             reverse=True,
+        )
+        avg_tour_occupancy_pct = (
+            round(sum(tour_occupancy_ratios) / len(tour_occupancy_ratios), 1)
+            if tour_occupancy_ratios
+            else 0.0
         )
 
         # 8. Top Khách hàng nước ngoài tương tác & đặt chỗ + Thống kê theo Quốc gia
@@ -653,6 +836,11 @@ class ProviderAnalyticsDashboardView(APIView):
                 'unique_customers_count': len(top_customers),
                 'repeat_customers_count': sum(1 for c in top_customers if c['is_repeat']),
                 'total_country_count': len(country_usage_stats),
+                'total_guests_served': period_total_guests,
+                'total_adult_guests': period_adult_guests,
+                'total_child_guests': period_child_guests,
+                'total_free_child_guests': period_free_child_guests,
+                'avg_tour_occupancy_pct': avg_tour_occupancy_pct,
             },
             'escrow_wallet': {
                 'wallet_balance': float(request.user.wallet_balance or 0),

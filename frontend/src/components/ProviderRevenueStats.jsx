@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DollarSign,
   TrendingUp,
@@ -22,6 +23,7 @@ import {
   MoreHorizontal,
   ShoppingBag,
   X,
+  Eye,
 } from 'lucide-react';
 import {
   getProviderAnalyticsDashboard,
@@ -943,6 +945,14 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
   const [countrySearch, setCountrySearch] = useState('');
   const [countrySortBy, setCountrySortBy] = useState('total_usage');
 
+  // Per-Service / Tour Detailed Analytics Filters & Drill-down Modal
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [serviceTypeFilter, setServiceTypeFilter] = useState('all');
+  const [serviceSortBy, setServiceSortBy] = useState('gross_gmv');
+  const [serviceChartMetric, setServiceChartMetric] = useState('gross_gmv');
+  const [selectedServiceDetail, setSelectedServiceDetail] = useState(null);
+  const [serviceModalTab, setServiceModalTab] = useState('departures');
+
   const [dashboardData, setDashboardData] = useState(null);
   const [withdrawals, setWithdrawals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1120,6 +1130,30 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
     );
   }, [dashboardData, ledgerSearch]);
 
+  const filteredServicePerf = useMemo(() => {
+    const raw = dashboardData?.service_performance || [];
+    const q = serviceSearch.trim().toLowerCase();
+    const list = raw.filter((s) => {
+      if (serviceTypeFilter !== 'all' && s.service_type !== serviceTypeFilter) return false;
+      if (q && !(s.title || '').toLowerCase().includes(q) && !(s.region_name || '').toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+    return [...list].sort((a, b) => {
+      if (serviceSortBy === 'total_guests') return (b.total_guests || 0) - (a.total_guests || 0);
+      if (serviceSortBy === 'paid_booking_count') return (b.paid_booking_count || 0) - (a.paid_booking_count || 0);
+      if (serviceSortBy === 'occupancy_pct') return (b.occupancy_pct || 0) - (a.occupancy_pct || 0);
+      if (serviceSortBy === 'avg_rating') return (b.avg_rating || 0) - (a.avg_rating || 0);
+      return (b.gross_gmv || 0) - (a.gross_gmv || 0);
+    });
+  }, [dashboardData, serviceSearch, serviceTypeFilter, serviceSortBy]);
+
+  const openServiceDetailModal = (svc) => {
+    setSelectedServiceDetail(svc);
+    setServiceModalTab(svc?.service_type === 'tour' ? 'departures' : 'customers');
+  };
+
   const activeFilterLabel = useMemo(() => {
     if (dashboardData?.filter?.start_date && dashboardData?.filter?.end_date) {
       return `${dashboardData.filter.start_date} → ${dashboardData.filter.end_date}`;
@@ -1185,30 +1219,71 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
         },
         {
           name: '3_HieuSuat_DichVu',
-          title: `XẾP HẠNG HIỆU SUẤT KINH DOANH THEO DỊCH VỤ - ${partnerName.toUpperCase()}`,
+          title: `XẾP HẠNG HIỆU SUẤT KINH DOANH & LƯỢNG KHÁCH THEO DỊCH VỤ - ${partnerName.toUpperCase()}`,
           subtitle: `Kỳ thống kê: ${activeFilterLabel}`,
           columns: [
-            { header: 'Mã DV', width: 70, type: 'number' },
-            { header: 'Tên Dịch vụ / Tour', width: 250, type: 'string' },
-            { header: 'Loại hình', width: 120, type: 'string' },
-            { header: 'Số đơn Paid', width: 95, type: 'number' },
-            { header: 'Lượt hỏi đáp', width: 95, type: 'number' },
-            { header: 'Điểm đánh giá', width: 100, type: 'string' },
-            { header: 'Doanh thu GMV (VND)', width: 150, type: 'currency' },
-            { header: 'Thực nhận Net (VND)', width: 150, type: 'currency' },
-            { header: 'Tỷ trọng GMV (%)', width: 110, type: 'percent' },
+            { header: 'Mã DV', width: 65, type: 'number' },
+            { header: 'Tên Dịch vụ / Tour', width: 240, type: 'string' },
+            { header: 'Loại hình', width: 110, type: 'string' },
+            { header: 'Tổng khách', width: 90, type: 'number' },
+            { header: 'Chi tiết khách (NL/TE/MP)', width: 140, type: 'string' },
+            { header: 'Đơn Paid', width: 85, type: 'number' },
+            { header: 'Đơn Hủy/Hoàn', width: 95, type: 'number' },
+            { header: 'Lấp đầy (%)', width: 90, type: 'percent' },
+            { header: 'Điểm đánh giá', width: 95, type: 'string' },
+            { header: 'Doanh thu GMV (VND)', width: 145, type: 'currency' },
+            { header: 'Thực nhận Net (VND)', width: 145, type: 'currency' },
+            { header: 'AOV (VND)', width: 125, type: 'currency' },
           ],
           rows: (dashboardData?.service_performance || []).map((s) => [
             s.service_id,
             s.title,
             SERVICE_TYPE_LABELS[s.service_type]?.label || s.service_type,
+            s.total_guests || 0,
+            s.service_type === 'tour'
+              ? `${s.adult_guests || 0} NL / ${s.child_guests || 0} TE / ${s.free_child_guests || 0} MP`
+              : `${s.total_units || 0} đơn vị`,
             s.paid_booking_count,
-            s.inquiry_count,
+            (s.cancelled_count || 0) + (s.refunded_count || 0),
+            s.service_type === 'tour' ? (s.occupancy_pct || 0) : 0,
             s.avg_rating ? `${s.avg_rating} ★ (${s.review_count})` : 'Chưa có',
             s.gross_gmv,
             s.net_revenue,
-            s.share_pct,
+            s.avg_order_value || 0,
           ]),
+        },
+        {
+          name: '3B_DotKhoiHanh_Tour',
+          title: `THỐNG KÊ CHI TIẾT THEO TỪNG ĐỢT KHỞI HÀNH TOUR - ${partnerName.toUpperCase()}`,
+          subtitle: `Kỳ thống kê: ${activeFilterLabel}`,
+          columns: [
+            { header: 'Tên Tour', width: 230, type: 'string' },
+            { header: 'Ngày khởi hành', width: 110, type: 'string' },
+            { header: 'Giờ đi', width: 70, type: 'string' },
+            { header: 'Ghế đã bán', width: 90, type: 'number' },
+            { header: 'Sức chứa', width: 85, type: 'number' },
+            { header: 'Lấp đầy (%)', width: 90, type: 'percent' },
+            { header: 'Tổng khách', width: 90, type: 'number' },
+            { header: 'Chi tiết (NL/TE/MP)', width: 135, type: 'string' },
+            { header: 'Doanh thu GMV (VND)', width: 145, type: 'currency' },
+            { header: 'Thực nhận Net (VND)', width: 145, type: 'currency' },
+          ],
+          rows: (dashboardData?.service_performance || [])
+            .filter((s) => s.service_type === 'tour')
+            .flatMap((s) =>
+              (s.departures_breakdown || []).map((d) => [
+                s.title,
+                formatDateVN(d.departure_date),
+                d.departure_time || '08:00',
+                d.booked_seats || 0,
+                d.capacity || 0,
+                d.occupancy_pct || 0,
+                d.total_guests || 0,
+                `${d.adult_guests || 0} NL / ${d.child_guests || 0} TE / ${d.free_child_guests || 0} MP`,
+                d.gross_gmv || 0,
+                d.net_revenue || 0,
+              ])
+            ),
         },
         {
           name: '4_BangKe_DoiSoat',
@@ -1329,22 +1404,24 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
           ]),
         },
         {
-          title: '2. Hiệu suất kinh doanh theo từng Dịch vụ / Tour',
+          title: '2. Hiệu suất doanh thu & lượng khách theo từng Dịch vụ / Tour',
           headers: [
             { label: 'Tên Dịch vụ / Tour', align: 'left' },
             { label: 'Loại hình', align: 'left' },
-            { label: 'Đơn Paid', align: 'center' },
-            { label: 'Hỏi đáp', align: 'center' },
-            { label: 'Đánh giá', align: 'center' },
+            { label: 'Tổng khách (NL/TE/MP)', align: 'center' },
+            { label: 'Đơn Paid / Hủy', align: 'center' },
+            { label: 'Lấp đầy', align: 'center' },
             { label: 'Doanh thu GMV', align: 'right' },
             { label: 'Thực nhận Net', align: 'right' },
           ],
           rows: (dashboardData?.service_performance || []).map((s) => [
             s.title,
             SERVICE_TYPE_LABELS[s.service_type]?.label || s.service_type,
-            s.paid_booking_count,
-            s.inquiry_count,
-            s.avg_rating ? `${s.avg_rating} ★` : '—',
+            s.service_type === 'tour'
+              ? `${s.total_guests || 0} (${s.adult_guests || 0}/${s.child_guests || 0}/${s.free_child_guests || 0})`
+              : `${s.total_guests || 0} đv`,
+            `${s.paid_booking_count} / ${(s.cancelled_count || 0) + (s.refunded_count || 0)}`,
+            s.service_type === 'tour' && s.total_capacity > 0 ? `${s.occupancy_pct}%` : '—',
             formatVND(s.gross_gmv),
             formatVND(s.net_revenue),
           ]),
@@ -2305,7 +2382,7 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
           alignItems: 'start',
         }}
       >
-        {/* LEFT: PER-SERVICE PERFORMANCE TABLE */}
+        {/* LEFT: PER-SERVICE / TOUR DETAILED ANALYTICS */}
         <div
           style={{
             backgroundColor: '#ffffff',
@@ -2315,75 +2392,319 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
             boxShadow: '0 6px 24px rgba(15, 23, 42, 0.035)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '14px',
+            gap: '16px',
           }}
         >
-          <div>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-              <Award size={18} color="#f59e0b" /> Xếp hạng Hiệu suất từng Dịch vụ / Tour
-            </h3>
-            <p style={{ margin: '3px 0 0', fontSize: '0.79rem', color: '#64748b' }}>
-              So sánh doanh thu, số đơn Paid, lượt hỏi đáp và điểm đánh giá giữa các bài đăng của đại lý
-            </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                <Award size={18} color="#f59e0b" /> Thống kê Chi tiết Doanh thu &amp; Lượng khách theo Tour / Dịch vụ
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: '0.79rem', color: '#64748b' }}>
+                Theo dõi doanh thu GMV/Net, số khách (Người lớn / Trẻ em / Miễn phí), tỷ lệ lấp đầy ghế và bấm xem danh sách khách từng Tour
+              </p>
+            </div>
+          </div>
+
+          {/* 3 MINI-KPI TỔNG HỢP LƯỢNG KHÁCH & LẤP ĐẦY */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+            <div style={{ padding: '12px 14px', borderRadius: '14px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0369a1' }}>Tổng lượt khách phục vụ</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0c4a6e', marginTop: '2px' }}>
+                {(summary.total_guests_served || 0).toLocaleString('vi-VN')} khách
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#0284c7', fontWeight: 600, marginTop: '2px' }}>
+                Tour: {summary.total_adult_guests || 0} NL • {summary.total_child_guests || 0} TE • {summary.total_free_child_guests || 0} MP
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '14px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#047857' }}>Tỷ lệ lấp đầy Tour TB</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#065f46', marginTop: '2px' }}>
+                {summary.avg_tour_occupancy_pct || 0}%
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600, marginTop: '2px' }}>
+                Trên tổng sức chứa các đợt khởi hành
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '14px', backgroundColor: '#fefce8', border: '1px solid #fde68a' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a16207' }}>Dịch vụ phát sinh đơn</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#713f12', marginTop: '2px' }}>
+                {(dashboardData?.service_performance || []).filter((s) => s.paid_booking_count > 0).length} / {(dashboardData?.service_performance || []).length}
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 600, marginTop: '2px' }}>
+                AOV toàn kỳ: {formatCompactVND(summary.avg_order_value || 0)} ₫/đơn
+              </div>
+            </div>
+          </div>
+
+          {/* BIỂU ĐỒ NGANG SO SÁNH TOP 5 TOUR / DỊCH VỤ */}
+          {filteredServicePerf.length > 0 && (
+            <div style={{ padding: '14px 16px', borderRadius: '14px', backgroundColor: '#f8fafc', border: '1px solid #eef2f6' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1e293b' }}>
+                  Top 5 Dịch vụ / Tour nổi bật theo {serviceChartMetric === 'gross_gmv' ? 'Doanh thu GMV' : 'Số lượng khách'}
+                </span>
+                <div style={{ display: 'inline-flex', gap: '4px', backgroundColor: '#e2e8f0', padding: '3px', borderRadius: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setServiceChartMetric('gross_gmv')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      backgroundColor: serviceChartMetric === 'gross_gmv' ? '#ffffff' : 'transparent',
+                      color: serviceChartMetric === 'gross_gmv' ? '#0284c7' : '#475569',
+                    }}
+                  >
+                    Doanh thu GMV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setServiceChartMetric('total_guests')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      backgroundColor: serviceChartMetric === 'total_guests' ? '#ffffff' : 'transparent',
+                      color: serviceChartMetric === 'total_guests' ? '#059669' : '#475569',
+                    }}
+                  >
+                    Số lượng khách
+                  </button>
+                </div>
+              </div>
+              {(() => {
+                const top5 = [...filteredServicePerf]
+                  .sort((a, b) => Number(b[serviceChartMetric] || 0) - Number(a[serviceChartMetric] || 0))
+                  .slice(0, 5);
+                const maxVal = Math.max(...top5.map((x) => Number(x[serviceChartMetric] || 0)), 1);
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {top5.map((item) => {
+                      const val = Number(item[serviceChartMetric] || 0);
+                      const pct = Math.max(4, Math.round((val / maxVal) * 100));
+                      return (
+                        <div
+                          key={item.service_id}
+                          onClick={() => openServiceDetailModal(item)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '3px', gap: '8px' }}>
+                            <span style={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {item.title}
+                            </span>
+                            <span style={{ fontWeight: 800, color: serviceChartMetric === 'gross_gmv' ? '#0284c7' : '#059669', flexShrink: 0 }}>
+                              {serviceChartMetric === 'gross_gmv'
+                                ? formatVND(val)
+                                : `${val} khách (${item.paid_booking_count} đơn)`}
+                            </span>
+                          </div>
+                          <div style={{ width: '100%', height: '8px', borderRadius: '999px', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                            <div
+                              style={{
+                                width: `${val > 0 ? pct : 0}%`,
+                                height: '100%',
+                                borderRadius: '999px',
+                                background: serviceChartMetric === 'gross_gmv'
+                                  ? 'linear-gradient(90deg, #0284c7, #38bdf8)'
+                                  : 'linear-gradient(90deg, #059669, #34d399)',
+                                transition: 'width 0.3s ease',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* THANH TÌM KIẾM, LỌC LOẠI HÌNH & SẮP XẾP */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ position: 'relative', flex: '1 1 200px', minWidth: '180px' }}>
+              <Search size={14} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+              <input
+                type="text"
+                value={serviceSearch}
+                onChange={(e) => setServiceSearch(e.target.value)}
+                placeholder="Tìm theo tên Tour / Dịch vụ..."
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '7px 10px 7px 30px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.8rem',
+                  color: '#0f172a',
+                  outline: 'none',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                value={serviceTypeFilter}
+                onChange={(e) => setServiceTypeFilter(e.target.value)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: '#334155',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="all">Tất cả loại hình</option>
+                <option value="tour">Tour du lịch</option>
+                <option value="house">Căn hộ &amp; Nhà ở</option>
+                <option value="vehicle">Thuê xe</option>
+                <option value="sim">SIM / eSIM</option>
+                <option value="job">Tuyển dụng</option>
+              </select>
+
+              <select
+                value={serviceSortBy}
+                onChange={(e) => setServiceSortBy(e.target.value)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: '#334155',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="gross_gmv">Sắp xếp: Doanh thu cao nhất</option>
+                <option value="total_guests">Sắp xếp: Đông khách nhất</option>
+                <option value="paid_booking_count">Sắp xếp: Đơn Paid nhiều nhất</option>
+                <option value="occupancy_pct">Sắp xếp: Lấp đầy cao nhất</option>
+                <option value="avg_rating">Sắp xếp: Đánh giá cao nhất</option>
+              </select>
+            </div>
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
-                  <th style={{ padding: '10px 12px', fontWeight: 800 }}>Dịch vụ / Bài đăng</th>
-                  <th style={{ padding: '10px 10px', fontWeight: 800, textAlign: 'center' }}>Đơn Paid</th>
-                  <th style={{ padding: '10px 10px', fontWeight: 800, textAlign: 'center' }}>Hỏi đáp</th>
-                  <th style={{ padding: '10px 10px', fontWeight: 800, textAlign: 'center' }}>Đánh giá</th>
-                  <th style={{ padding: '10px 12px', fontWeight: 800, textAlign: 'right' }}>Doanh thu GMV</th>
-                  <th style={{ padding: '10px 12px', fontWeight: 800, textAlign: 'right' }}>Thực nhận Net</th>
+                  <th style={{ padding: '10px 10px', fontWeight: 800 }}>Dịch vụ / Tour</th>
+                  <th style={{ padding: '10px 8px', fontWeight: 800, textAlign: 'center' }}>Số khách</th>
+                  <th style={{ padding: '10px 8px', fontWeight: 800, textAlign: 'center' }}>Đơn Paid / Hủy</th>
+                  <th style={{ padding: '10px 8px', fontWeight: 800, textAlign: 'center' }}>Lấp đầy / Sao</th>
+                  <th style={{ padding: '10px 10px', fontWeight: 800, textAlign: 'right' }}>Doanh thu GMV</th>
+                  <th style={{ padding: '10px 10px', fontWeight: 800, textAlign: 'right' }}>Thực nhận Net</th>
+                  <th style={{ padding: '10px 8px', fontWeight: 800, textAlign: 'center' }}>Chi tiết</th>
                 </tr>
               </thead>
               <tbody>
-                {(dashboardData?.service_performance || []).length === 0 ? (
+                {filteredServicePerf.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ padding: '28px', textAlign: 'center', color: '#94a3b8' }}>
-                      Bạn chưa đăng tải dịch vụ nào trên hệ thống.
+                    <td colSpan={7} style={{ padding: '28px', textAlign: 'center', color: '#94a3b8' }}>
+                      Không tìm thấy dịch vụ / tour nào khớp bộ lọc.
                     </td>
                   </tr>
                 ) : (
-                  (dashboardData?.service_performance || []).map((svc) => {
+                  filteredServicePerf.map((svc) => {
                     const typeMeta = SERVICE_TYPE_LABELS[svc.service_type] || {
                       label: svc.service_type,
                       color: '#475569',
                       bg: '#f1f5f9',
                     };
+                    const cancelTotal = (svc.cancelled_count || 0) + (svc.refunded_count || 0);
                     return (
                       <tr key={svc.service_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '11px 12px', maxWidth: '250px' }}>
+                        <td style={{ padding: '11px 10px', maxWidth: '230px' }}>
                           <div style={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {svc.title}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
-                            <span style={{ padding: '1px 7px', borderRadius: '999px', backgroundColor: typeMeta.bg, color: typeMeta.color, fontSize: '0.68rem', fontWeight: 800 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px', flexWrap: 'wrap' }}>
+                            <span style={{ padding: '1px 7px', borderRadius: '999px', backgroundColor: typeMeta.bg, color: typeMeta.color, fontSize: '0.67rem', fontWeight: 800 }}>
                               {typeMeta.label}
                             </span>
                             {svc.share_pct > 0 && (
-                              <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>
-                                {svc.share_pct}% tỷ trọng
+                              <span style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 600 }}>
+                                {svc.share_pct}% GMV
                               </span>
                             )}
                           </div>
                         </td>
-                        <td style={{ padding: '11px 10px', textAlign: 'center', fontWeight: 800, color: '#0284c7' }}>
-                          {svc.paid_booking_count}
+                        <td style={{ padding: '11px 8px', textAlign: 'center' }}>
+                          <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.84rem' }}>
+                            {svc.total_guests || 0} {svc.service_type === 'tour' ? 'khách' : 'đv'}
+                          </div>
+                          {svc.service_type === 'tour' && (
+                            <div style={{ fontSize: '0.68rem', color: '#64748b', whiteSpace: 'nowrap' }}>
+                              {svc.adult_guests || 0} NL • {svc.child_guests || 0} TE{svc.free_child_guests > 0 ? ` • ${svc.free_child_guests} MP` : ''}
+                            </div>
+                          )}
                         </td>
-                        <td style={{ padding: '11px 10px', textAlign: 'center', fontWeight: 700, color: '#ea580c' }}>
-                          {svc.inquiry_count}
+                        <td style={{ padding: '11px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span style={{ fontWeight: 800, color: '#0284c7' }}>{svc.paid_booking_count}</span>
+                          <span style={{ color: '#94a3b8', margin: '0 3px' }}>/</span>
+                          <span style={{ fontWeight: 700, color: cancelTotal > 0 ? '#dc2626' : '#94a3b8' }}>{cancelTotal}</span>
                         </td>
-                        <td style={{ padding: '11px 10px', textAlign: 'center', fontWeight: 700, color: '#d97706' }}>
-                          {svc.avg_rating ? `${svc.avg_rating} ★ (${svc.review_count})` : '—'}
+                        <td style={{ padding: '11px 8px', textAlign: 'center' }}>
+                          {svc.service_type === 'tour' && svc.total_capacity > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: svc.occupancy_pct >= 70 ? '#059669' : '#0284c7' }}>
+                                {svc.occupancy_pct}% ({svc.booked_seats}/{svc.total_capacity})
+                              </span>
+                              <span style={{ fontSize: '0.68rem', color: '#d97706', fontWeight: 700 }}>
+                                {svc.avg_rating ? `${svc.avg_rating} ★ (${svc.review_count})` : 'Chưa có ★'}
+                              </span>
+                            </div>
+                          ) : (
+                            <span style={{ fontWeight: 700, color: '#d97706', fontSize: '0.76rem' }}>
+                              {svc.avg_rating ? `${svc.avg_rating} ★ (${svc.review_count})` : '—'}
+                            </span>
+                          )}
                         </td>
-                        <td style={{ padding: '11px 12px', textAlign: 'right', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                          {formatVND(svc.gross_gmv)}
+                        <td style={{ padding: '11px 10px', textAlign: 'right', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                          <div>{formatVND(svc.gross_gmv)}</div>
+                          {svc.avg_order_value > 0 && (
+                            <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
+                              AOV: {formatCompactVND(svc.avg_order_value)}
+                            </div>
+                          )}
                         </td>
-                        <td style={{ padding: '11px 12px', textAlign: 'right', fontWeight: 800, color: '#059669', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '11px 10px', textAlign: 'right', fontWeight: 800, color: '#059669', whiteSpace: 'nowrap' }}>
                           {formatVND(svc.net_revenue)}
+                        </td>
+                        <td style={{ padding: '11px 8px', textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => openServiceDetailModal(svc)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '5px 9px',
+                              borderRadius: '8px',
+                              border: '1px solid #bae6fd',
+                              backgroundColor: '#f0f9ff',
+                              color: '#0369a1',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <Eye size={13} /> Xem
+                          </button>
                         </td>
                       </tr>
                     );
@@ -3047,6 +3368,328 @@ export default function ProviderRevenueStats({ providerProfile, onNavigateTab })
           </div>
         </div>
       )}
+
+      {/* MODAL DRILL-DOWN CHI TIẾT DOANH THU & LƯỢNG KHÁCH THEO TỪNG TOUR / DỊCH VỤ */}
+      {selectedServiceDetail &&
+        createPortal(
+          <div
+            onClick={() => setSelectedServiceDetail(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(15, 23, 42, 0.65)',
+              backdropFilter: 'blur(4px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 9999,
+              padding: '16px',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                backgroundColor: '#ffffff',
+                borderRadius: '20px',
+                width: '100%',
+                maxWidth: '880px',
+                maxHeight: '90vh',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                boxShadow: '0 25px 60px rgba(15, 23, 42, 0.3)',
+              }}
+            >
+              {/* Modal Header */}
+              <div
+                style={{
+                  padding: '18px 24px',
+                  background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                    <span
+                      style={{
+                        padding: '2px 9px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(56, 189, 248, 0.2)',
+                        color: '#7dd3fc',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {SERVICE_TYPE_LABELS[selectedServiceDetail.service_type]?.label || selectedServiceDetail.service_type}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                      Kỳ thống kê: {activeFilterLabel}
+                    </span>
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+                    {selectedServiceDetail.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedServiceDetail(null)}
+                  style={{
+                    border: 'none',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: '#e2e8f0',
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '10px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div style={{ padding: '20px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* 4 KPI RIÊNG CỦA TOUR / DỊCH VỤ */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>Doanh thu Gộp (GMV)</div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginTop: '3px' }}>
+                      {formatVND(selectedServiceDetail.gross_gmv)}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>
+                      {selectedServiceDetail.paid_booking_count} đơn Paid • AOV {formatCompactVND(selectedServiceDetail.avg_order_value || 0)}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#047857', fontWeight: 700 }}>Thực nhận ròng (Net)</div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#065f46', marginTop: '3px' }}>
+                      {formatVND(selectedServiceDetail.net_revenue)}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#059669', marginTop: '2px' }}>
+                      Phí Sàn: {formatVND(selectedServiceDetail.commission)}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#0369a1', fontWeight: 700 }}>Tổng số khách phục vụ</div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0c4a6e', marginTop: '3px' }}>
+                      {selectedServiceDetail.total_guests || 0} {selectedServiceDetail.service_type === 'tour' ? 'khách' : 'đơn vị'}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#0284c7', marginTop: '2px' }}>
+                      {selectedServiceDetail.service_type === 'tour'
+                        ? `${selectedServiceDetail.adult_guests || 0} NL • ${selectedServiceDetail.child_guests || 0} TE • ${selectedServiceDetail.free_child_guests || 0} Miễn phí`
+                        : `Tổng đơn vị đã đặt: ${selectedServiceDetail.total_units || 0}`}
+                    </div>
+                  </div>
+
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', backgroundColor: '#fefce8', border: '1px solid #fde68a' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#a16207', fontWeight: 700 }}>
+                      {selectedServiceDetail.service_type === 'tour' ? 'Lấp đầy ghế & Đánh giá' : 'Tỷ lệ hủy & Đánh giá'}
+                    </div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#713f12', marginTop: '3px' }}>
+                      {selectedServiceDetail.service_type === 'tour' && selectedServiceDetail.total_capacity > 0
+                        ? `${selectedServiceDetail.occupancy_pct}% (${selectedServiceDetail.booked_seats}/${selectedServiceDetail.total_capacity})`
+                        : `${selectedServiceDetail.cancellation_rate_pct || 0}% hủy`}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#b45309', marginTop: '2px' }}>
+                      {selectedServiceDetail.avg_rating
+                        ? `${selectedServiceDetail.avg_rating} ★ (${selectedServiceDetail.review_count} đánh giá)`
+                        : 'Chưa có đánh giá'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* TABS CHUYỂN ĐỔI GIỮA ĐỢT KHỞI HÀNH & DANH SÁCH KHÁCH */}
+                <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+                  {selectedServiceDetail.service_type === 'tour' && (
+                    <button
+                      type="button"
+                      onClick={() => setServiceModalTab('departures')}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '10px',
+                        border: serviceModalTab === 'departures' ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                        backgroundColor: serviceModalTab === 'departures' ? '#f0f9ff' : '#ffffff',
+                        color: serviceModalTab === 'departures' ? '#0369a1' : '#475569',
+                        fontSize: '0.82rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🗓 Đợt khởi hành ({(selectedServiceDetail.departures_breakdown || []).length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setServiceModalTab('customers')}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: serviceModalTab === 'customers' ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                      backgroundColor: serviceModalTab === 'customers' ? '#f0f9ff' : '#ffffff',
+                      color: serviceModalTab === 'customers' ? '#0369a1' : '#475569',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    👥 Danh sách khách đặt ({(selectedServiceDetail.bookings_detail || []).length})
+                  </button>
+                </div>
+
+                {/* TAB 1: THỐNG KÊ TỪNG ĐỢT KHỞI HÀNH */}
+                {serviceModalTab === 'departures' && selectedServiceDetail.service_type === 'tour' && (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', textAlign: 'left' }}>
+                          <th style={{ padding: '9px 10px', fontWeight: 800 }}>Ngày &amp; Giờ khởi hành</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Lấp đầy ghế</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Số khách (NL/TE/MP)</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Đơn Paid</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'right' }}>Doanh thu GMV</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'right' }}>Thực nhận Net</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(selectedServiceDetail.departures_breakdown || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ padding: '24px', textAlign: 'center', color: '#94a3b8' }}>
+                              Tour này chưa có đợt khởi hành nào được thiết lập.
+                            </td>
+                          </tr>
+                        ) : (
+                          (selectedServiceDetail.departures_breakdown || []).map((dep) => (
+                            <tr key={dep.departure_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td style={{ padding: '10px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                🗓 {formatDateVN(dep.departure_date)} • {dep.departure_time || '08:00'}
+                              </td>
+                              <td style={{ padding: '10px', textAlign: 'center', minWidth: '130px' }}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: dep.occupancy_pct >= 75 ? '#059669' : '#0284c7' }}>
+                                  {dep.booked_seats}/{dep.capacity} ghế ({dep.occupancy_pct}%)
+                                </div>
+                                <div style={{ width: '100%', height: '6px', borderRadius: '999px', backgroundColor: '#e2e8f0', overflow: 'hidden', marginTop: '4px' }}>
+                                  <div
+                                    style={{
+                                      width: `${Math.min(100, dep.occupancy_pct || 0)}%`,
+                                      height: '100%',
+                                      backgroundColor: dep.occupancy_pct >= 75 ? '#10b981' : '#38bdf8',
+                                    }}
+                                  />
+                                </div>
+                              </td>
+                              <td style={{ padding: '10px', textAlign: 'center' }}>
+                                <strong>{dep.total_guests} khách</strong>
+                                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                                  {dep.adult_guests} NL • {dep.child_guests} TE{dep.free_child_guests > 0 ? ` • ${dep.free_child_guests} MP` : ''}
+                                </div>
+                              </td>
+                              <td style={{ padding: '10px', textAlign: 'center', fontWeight: 800, color: '#0284c7' }}>
+                                {dep.paid_orders}
+                              </td>
+                              <td style={{ padding: '10px', textAlign: 'right', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                                {formatVND(dep.gross_gmv)}
+                              </td>
+                              <td style={{ padding: '10px', textAlign: 'right', fontWeight: 800, color: '#059669', whiteSpace: 'nowrap' }}>
+                                {formatVND(dep.net_revenue)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* TAB 2: DANH SÁCH KHÁCH HÀNG TRONG TOUR / DỊCH VỤ */}
+                {serviceModalTab === 'customers' && (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', textAlign: 'left' }}>
+                          <th style={{ padding: '9px 10px', fontWeight: 800 }}>Đơn</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800 }}>Khách hàng</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Ngày đi / nhận</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Số khách</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'center' }}>Trạng thái</th>
+                          <th style={{ padding: '9px 10px', fontWeight: 800, textAlign: 'right' }}>GMV / Thực nhận</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(selectedServiceDetail.bookings_detail || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ padding: '24px', textAlign: 'center', color: '#94a3b8' }}>
+                              Chưa có khách hàng nào đặt dịch vụ này trong kỳ thống kê.
+                            </td>
+                          </tr>
+                        ) : (
+                          (selectedServiceDetail.bookings_detail || []).map((bk) => {
+                            const statusColors = {
+                              completed: { bg: '#ecfdf5', color: '#059669', label: 'Hoàn thành' },
+                              confirmed: { bg: '#eff6ff', color: '#0284c7', label: 'Đã thanh toán' },
+                              cancelled: { bg: '#fef2f2', color: '#dc2626', label: 'Đã hủy' },
+                              refunded: { bg: '#f5f3ff', color: '#7c3aed', label: 'Đã hoàn tiền' },
+                            };
+                            const st = statusColors[bk.status] || { bg: '#fefce8', color: '#a16207', label: bk.status };
+                            return (
+                              <tr key={bk.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                <td style={{ padding: '10px', fontWeight: 800, color: '#0284c7' }}>#{bk.id}</td>
+                                <td style={{ padding: '10px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <CountryFlagBadge nationality={bk.nationality} size={26} />
+                                    <div>
+                                      <div style={{ fontWeight: 700, color: '#0f172a' }}>{bk.customer_name}</div>
+                                      <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                                        {bk.nationality} • {bk.customer_email}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td style={{ padding: '10px', textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 600, color: '#334155' }}>
+                                  {bk.departure_date ? formatDateVN(bk.departure_date) : formatDateVN(bk.booked_at)}
+                                  {bk.departure_time ? ` • ${bk.departure_time}` : ''}
+                                </td>
+                                <td style={{ padding: '10px', textAlign: 'center' }}>
+                                  <strong>{bk.total_guests}</strong>
+                                  {selectedServiceDetail.service_type === 'tour' && (
+                                    <div style={{ fontSize: '0.69rem', color: '#64748b' }}>
+                                      {bk.adult_quantity} NL • {bk.child_quantity} TE{bk.free_child_quantity > 0 ? ` • ${bk.free_child_quantity} MP` : ''}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ padding: '10px', textAlign: 'center' }}>
+                                  <span style={{ padding: '3px 8px', borderRadius: '999px', backgroundColor: st.bg, color: st.color, fontSize: '0.7rem', fontWeight: 800 }}>
+                                    {st.label}
+                                  </span>
+                                </td>
+                                <td style={{ padding: '10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{formatVND(bk.gross_amount)}</div>
+                                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#059669' }}>
+                                    Net: {formatVND(bk.net_payout_amount)}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
