@@ -22,7 +22,17 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
-from .models import User, UserRole, AuthProvider, ForeignerProfile, EmailVerificationToken, ProviderProfile, ProviderServiceCategory, VerificationStatusEnum
+from .models import (
+    User,
+    UserRole,
+    AuthProvider,
+    ForeignerProfile,
+    EmailVerificationToken,
+    PasswordResetToken,
+    ProviderProfile,
+    ProviderServiceCategory,
+    VerificationStatusEnum,
+)
 from .serializers import (
     ProviderRegisterSerializer, ProviderProfileSerializer, ProviderProfileUpdateSerializer, ProviderCategoryAddSerializer,
     ProviderCategorySerializer,
@@ -953,3 +963,250 @@ class SafeTokenRefreshView(APIView):
                 {'detail': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+
+
+def send_password_reset_email_to_user(user, reset_token):
+    """Gửi email đặt lại mật khẩu chứa cả Link Token lẫn mã OTP 6 chữ số (hiệu lực 15 phút)."""
+    frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
+    reset_url = f"{frontend_base}/reset-password?token={reset_token.token}"
+    subject = "[Vietual] Yêu cầu đặt lại mật khẩu / Password Reset Request"
+    message = (
+        f"Xin chào {user.username},\n\n"
+        f"Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản Vietual của bạn.\n"
+        f"- Mã OTP khôi phục (6 chữ số): {reset_token.otp_code}\n"
+        f"- Hoặc nhấn vào liên kết sau để đặt lại mật khẩu ngay:\n{reset_url}\n\n"
+        f"Mã OTP và liên kết có hiệu lực trong vòng 15 phút.\n"
+        f"Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.\n\n"
+        f"Trân trọng,\nĐội ngũ Vietual"
+    )
+    html_message = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <style>
+            body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; margin: 0; padding: 0; }}
+            .container {{ max-width: 600px; margin: 40px auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }}
+            .header {{ background: linear-gradient(135deg, #0f172a, #1e293b); padding: 28px 24px; text-align: center; }}
+            .logo-text {{ font-size: 26px; font-weight: 800; color: #ffffff; }}
+            .logo-accent {{ color: #01b3a7; }}
+            .content {{ padding: 30px 24px; color: #334155; line-height: 1.6; }}
+            .otp-box {{ margin: 18px auto; padding: 14px 24px; background-color: #f0f9ff; border: 2px dashed #0284c7; border-radius: 12px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0369a1; max-width: 240px; }}
+            .btn-reset {{ display: inline-block; background-color: #0284c7; color: #ffffff !important; font-weight: 700; text-decoration: none; padding: 13px 28px; border-radius: 10px; margin: 18px 0; font-size: 15px; }}
+            .footer {{ background-color: #f1f5f9; padding: 18px; text-align: center; font-size: 13px; color: #64748b; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <div class="logo-text">VIET<span class="logo-accent">UAL</span></div>
+                <div style="color: #94a3b8; font-size: 13px; margin-top: 4px;">Password Recovery / Khôi phục mật khẩu</div>
+            </div>
+            <div class="content">
+                <h2 style="color: #0f172a; margin-top: 0;">Đặt lại mật khẩu tài khoản</h2>
+                <p>Xin chào <strong>{user.username}</strong>,</p>
+                <p>Bạn có thể sử dụng mã OTP 6 chữ số bên dưới hoặc bấm trực tiếp vào nút để đặt lại mật khẩu (hiệu lực <strong>15 phút</strong>):</p>
+                <div class="otp-box">{reset_token.otp_code}</div>
+                <div style="text-align: center;">
+                    <a href="{reset_url}" class="btn-reset" target="_blank">Đặt lại mật khẩu / Reset Password</a>
+                </div>
+                <p style="font-size: 13px; color: #64748b;">Liên kết trực tiếp: <a href="{reset_url}" style="color: #0284c7; word-break: break-all;">{reset_url}</a></p>
+                <p style="font-size: 12.5px; color: #94a3b8;">Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.</p>
+            </div>
+            <div class="footer">&copy; {timezone.now().year} Vietual. All rights reserved.</div>
+        </div>
+    </body>
+    </html>
+    """
+    send_mail(
+        subject=subject,
+        message=message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        html_message=html_message,
+        fail_silently=False,
+    )
+
+
+class ForgotPasswordRateThrottle(AnonRateThrottle):
+    scope = 'login'
+
+
+class ForgotPasswordView(APIView):
+    """
+    POST /api/auth/forgot-password/
+    Gửi link đặt lại mật khẩu + mã OTP 6 chữ số qua email cho tài khoản đăng ký bằng Email/Mật khẩu.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = [ForgotPasswordRateThrottle]
+
+    def post(self, request):
+        email = (request.data.get('email') or '').strip().lower()
+        if not email or '@' not in email:
+            return Response(
+                {'status': 'error', 'message': 'Vui lòng nhập địa chỉ email hợp lệ.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(email__iexact=email).first()
+        if not user:
+            # Trả về phản hồi an toàn để không làm lộ danh sách email đã đăng ký
+            return Response(
+                {
+                    'status': 'success',
+                    'message': 'Nếu email tồn tại trên hệ thống, liên kết và mã OTP đặt lại mật khẩu đã được gửi tới hộp thư của bạn.',
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        if user.is_locked_by_admin:
+            return Response(
+                {'status': 'error', 'message': 'Tài khoản này đang bị khóa bởi Quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if user.auth_provider != AuthProvider.EMAIL and not user.has_usable_password():
+            return Response(
+                {
+                    'status': 'error',
+                    'message': f'Tài khoản này đăng ký qua {user.get_auth_provider_display()}. Vui lòng đăng nhập trực tiếp bằng nút {user.get_auth_provider_display()}.',
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            PasswordResetToken.objects.filter(user=user, is_used=False).update(is_used=True)
+            reset_token = PasswordResetToken.objects.create(user=user)
+
+        try:
+            send_password_reset_email_to_user(user, reset_token)
+        except Exception as exc:
+            return Response(
+                {'status': 'error', 'message': f'Không thể gửi email khôi phục lúc này: {exc}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        return Response(
+            {
+                'status': 'success',
+                'message': 'Đã gửi liên kết và mã OTP 6 chữ số đặt lại mật khẩu tới email của bạn (hiệu lực 15 phút).',
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResetPasswordView(APIView):
+    """
+    POST /api/auth/reset-password/
+    Đặt lại mật khẩu mới bằng Link Token hoặc cặp (Email + Mã OTP 6 chữ số).
+    """
+    permission_classes = [AllowAny]
+
+    @transaction.atomic
+    def post(self, request):
+        token_str = (request.data.get('token') or '').strip()
+        email = (request.data.get('email') or '').strip().lower()
+        otp_code = (request.data.get('otp_code') or '').strip()
+        new_password = request.data.get('new_password') or ''
+        confirm_password = request.data.get('confirm_password') or ''
+
+        if len(new_password) < 8:
+            return Response(
+                {'status': 'error', 'message': 'Mật khẩu mới phải có ít nhất 8 ký tự.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if confirm_password and new_password != confirm_password:
+            return Response(
+                {'status': 'error', 'message': 'Mật khẩu xác nhận không khớp.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reset_obj = None
+        if token_str:
+            reset_obj = (
+                PasswordResetToken.objects.select_for_update()
+                .select_related('user')
+                .filter(token=token_str)
+                .first()
+            )
+            if not reset_obj:
+                return Response(
+                    {'status': 'error', 'message': 'Liên kết đặt lại mật khẩu không hợp lệ.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif email and otp_code:
+            user = User.objects.filter(email__iexact=email).first()
+            if not user:
+                return Response(
+                    {'status': 'error', 'message': 'Email hoặc mã OTP không chính xác.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            reset_obj = (
+                PasswordResetToken.objects.select_for_update()
+                .select_related('user')
+                .filter(user=user, is_used=False)
+                .order_by('-created_at')
+                .first()
+            )
+            if not reset_obj:
+                return Response(
+                    {'status': 'error', 'message': 'Không tìm thấy yêu cầu đặt lại mật khẩu hợp lệ. Vui lòng gửi lại mã OTP mới.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if reset_obj.is_expired:
+                return Response(
+                    {'status': 'error', 'message': 'Mã OTP đã hết hạn (15 phút). Vui lòng yêu cầu gửi lại mã mới.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if reset_obj.attempts >= 5:
+                reset_obj.is_used = True
+                reset_obj.save(update_fields=['is_used'])
+                return Response(
+                    {'status': 'error', 'message': 'Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if reset_obj.otp_code != otp_code:
+                reset_obj.attempts += 1
+                if reset_obj.attempts >= 5:
+                    reset_obj.is_used = True
+                reset_obj.save(update_fields=['attempts', 'is_used'])
+                return Response(
+                    {'status': 'error', 'message': 'Mã OTP không chính xác. Vui lòng kiểm tra lại email.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            return Response(
+                {'status': 'error', 'message': 'Vui lòng cung cấp liên kết token hoặc cặp Email + mã OTP 6 chữ số.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if reset_obj.is_used:
+            return Response(
+                {'status': 'error', 'message': 'Mã / liên kết đặt lại mật khẩu đã được sử dụng.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if reset_obj.is_expired:
+            return Response(
+                {'status': 'error', 'message': 'Liên kết / mã OTP đã hết hạn (15 phút). Vui lòng yêu cầu lại.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = reset_obj.user
+        if user.is_locked_by_admin:
+            return Response(
+                {'status': 'error', 'message': 'Tài khoản này đang bị khóa bởi Quản trị viên.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=['password'])
+        reset_obj.is_used = True
+        reset_obj.save(update_fields=['is_used'])
+
+        return Response(
+            {
+                'status': 'success',
+                'message': 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.',
+            },
+            status=status.HTTP_200_OK,
+        )

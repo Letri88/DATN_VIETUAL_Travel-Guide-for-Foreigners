@@ -6,7 +6,7 @@ import {
   ArrowLeft, MapPin, CheckCircle2, ShieldCheck,
   Clock, Share2, Compass, Home, Car, Smartphone, Briefcase,
   MessageSquare, CreditCard, ChevronRight, RefreshCw, AlertCircle,
-  Sparkles, Check, ArrowRight
+  Sparkles, Check, ArrowRight, Heart
 } from 'lucide-react';
 import { toast } from 'sonner';
 import notify from '../utils/notify';
@@ -18,7 +18,9 @@ import HouseDepositModal from '../components/HouseDepositModal';
 import VehicleRentalModal from '../components/VehicleRentalModal';
 import SimPurchaseModal from '../components/SimPurchaseModal';
 import JobApplicationModal from '../components/JobApplicationModal';
+import TourRouteMap from '../components/TourRouteMap';
 import { useAuth } from '../context/AuthContext';
+import { useWishlist } from '../context/WishlistContext';
 import { splitTextParagraphs, useAutoTranslate } from '../hooks/useAutoTranslate';
 
 const CATEGORY_CONFIG = {
@@ -56,6 +58,7 @@ export default function ServiceDetailPage() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { user, isAuthenticated } = useAuth();
+  const { isServiceSaved, toggleWishlist } = useWishlist();
   const dateLocale = i18n.language === 'vi' ? 'vi-VN' : i18n.language === 'ja' ? 'ja-JP' : i18n.language === 'ko' ? 'ko-KR' : i18n.language === 'ru' ? 'ru-RU' : i18n.language === 'zh' ? 'zh-CN' : 'en-US';
 
   const [service, setService] = useState(null);
@@ -444,25 +447,48 @@ export default function ServiceDetailPage() {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleShare}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
-                fontSize: '13.5px',
-                fontWeight: '600',
-                cursor: 'pointer'
-              }}
-            >
-              <Share2 size={15} /> {t('handbook.share', 'Chia sẻ')}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => toggleWishlist('service', service.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: isServiceSaved(service.id) ? '1px solid #fecdd3' : '1px solid #cbd5e1',
+                  backgroundColor: isServiceSaved(service.id) ? '#fff1f2' : '#ffffff',
+                  color: isServiceSaved(service.id) ? '#e11d48' : '#475569',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                <Heart size={15} color="#e11d48" fill={isServiceSaved(service.id) ? '#e11d48' : 'none'} />
+                {isServiceSaved(service.id) ? t('wishlist.saved_btn', 'Đã lưu') : t('wishlist.save_btn', 'Lưu')}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontSize: '13.5px',
+                  fontWeight: '600',
+                  cursor: 'pointer'
+                }}
+              >
+                <Share2 size={15} /> {t('handbook.share', 'Chia sẻ')}
+              </button>
+            </div>
           </div>
 
           <h1 style={{ fontSize: '26px', fontWeight: '800', color: '#0f172a', margin: '0 0 16px', lineHeight: 1.35 }}>
@@ -617,12 +643,26 @@ export default function ServiceDetailPage() {
                           <h4 style={{ margin: '0 0 6px', fontSize: '15.5px', fontWeight: '700', color: '#0f172a' }}>
                             {step.title ? tr(step.title) : `${t('service_detail.day_prefix', 'Ngày')} ${idx + 1}`}
                           </h4>
+                          {step.location_name && (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12.5px', fontWeight: 600, color: '#0284c7', marginBottom: '4px' }}>
+                              <MapPin size={13} color="#e11d48" /> {tr(step.location_name)}
+                            </div>
+                          )}
                           <p style={{ margin: 0, fontSize: '14px', color: '#475569', lineHeight: 1.6 }}>
                             {trLong(step.desc || step.description || step.content)}
                           </p>
                         </div>
                       </div>
                     ))}
+
+                    {/* BẢN ĐỒ LỘ TRÌNH TOUR TƯƠNG TÁC (GOOGLE MAPS HD) */}
+                    <div style={{ marginTop: '8px' }}>
+                      <TourRouteMap
+                        itinerary={service.itinerary}
+                        height="360px"
+                        tr={tr}
+                      />
+                    </div>
                   </div>
                 ) : (
                   <p style={{ margin: 0, fontSize: '14px', color: '#64748b', fontStyle: 'italic' }}>

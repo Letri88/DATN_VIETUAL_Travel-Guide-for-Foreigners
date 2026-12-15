@@ -229,3 +229,55 @@ class EmailVerificationToken(models.Model):
     @property
     def is_expired(self):
         return timezone.now() > self.expires_at
+
+
+def default_password_reset_expiry():
+    return timezone.now() + timedelta(minutes=15)
+
+
+def default_password_reset_otp():
+    return f"{secrets.randbelow(900000) + 100000}"
+
+
+class PasswordResetToken(models.Model):
+    """
+    Mã Token + OTP 6 chữ số bảo mật dùng cho luồng Quên mật khẩu & Đặt lại mật khẩu qua Email.
+    Hiệu lực mặc định 15 phút, tối đa 5 lần nhập sai OTP.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='password_reset_tokens',
+        verbose_name="Người dùng"
+    )
+    token = models.CharField(
+        max_length=64,
+        unique=True,
+        default=default_verification_token,
+        verbose_name="Token đặt lại mật khẩu"
+    )
+    otp_code = models.CharField(
+        max_length=6,
+        default=default_password_reset_otp,
+        verbose_name="Mã OTP 6 chữ số"
+    )
+    is_used = models.BooleanField(default=False, verbose_name="Đã sử dụng")
+    attempts = models.PositiveSmallIntegerField(default=0, verbose_name="Số lần nhập sai OTP")
+    expires_at = models.DateTimeField(default=default_password_reset_expiry, verbose_name="Thời gian hết hạn")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
+
+    class Meta:
+        verbose_name = "Mã đặt lại mật khẩu"
+        verbose_name_plural = "Danh sách mã đặt lại mật khẩu"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['token', 'is_used', 'expires_at'], name='idx_pwd_reset_token'),
+            models.Index(fields=['user', 'is_used', 'expires_at'], name='idx_pwd_reset_user'),
+        ]
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.expires_at
+
+    def is_valid(self):
+        return (not self.is_used) and (not self.is_expired) and (self.attempts < 5)

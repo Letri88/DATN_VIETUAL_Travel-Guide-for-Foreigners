@@ -875,3 +875,68 @@ class WithdrawalRequest(models.Model):
         return f"Withdrawal #{self.id} - {self.provider.username} ({int(self.amount):,} ₫) [{self.get_status_display()}]"
 
 
+class WishlistItemType(models.TextChoices):
+    SERVICE = 'service', 'Dịch vụ (Tour / Nhà / Xe / SIM / Việc làm)'
+    FOOD_SPOT = 'food_spot', 'Địa điểm Ẩm thực (FoodMap)'
+
+
+class WishlistItem(models.Model):
+    """
+    Danh sách Yêu thích (Wishlist / Saved) của người dùng:
+    Hỗ trợ lưu nhanh Dịch vụ (Tour, Căn hộ, Xe, SIM, Việc làm) và Địa điểm ẩm thực trên FoodMap.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='wishlist_items',
+        verbose_name="Người dùng"
+    )
+    item_type = models.CharField(
+        max_length=20,
+        choices=WishlistItemType.choices,
+        default=WishlistItemType.SERVICE,
+        verbose_name="Loại mục đã lưu"
+    )
+    service = models.ForeignKey(
+        Service,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='wishlisted_by',
+        verbose_name="Dịch vụ yêu thích"
+    )
+    food_spot = models.ForeignKey(
+        'handbook.FoodSpot',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='wishlisted_by',
+        verbose_name="Địa điểm ẩm thực yêu thích"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời điểm lưu")
+
+    class Meta:
+        verbose_name = "Mục yêu thích"
+        verbose_name_plural = "Danh sách yêu thích"
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'service'],
+                condition=models.Q(service__isnull=False),
+                name='uniq_wishlist_user_service',
+            ),
+            models.UniqueConstraint(
+                fields=['user', 'food_spot'],
+                condition=models.Q(food_spot__isnull=False),
+                name='uniq_wishlist_user_food_spot',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['user', 'item_type', '-created_at'], name='idx_wishlist_user_type'),
+        ]
+
+    def __str__(self):
+        target = self.service.title if self.service_id else (self.food_spot.name if self.food_spot_id else 'N/A')
+        return f"Wishlist({self.user.username}) -> {target}"
+
+

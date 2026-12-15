@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 import {
   Search, MapPin, Filter, ArrowRight, Compass, Home,
   Car, Smartphone, Briefcase, Calendar, Users, Layers,
-  ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, CheckCircle2, Tag
+  ChevronLeft, ChevronRight, X, Sparkles, RefreshCw, CheckCircle2, Tag, Heart
 } from 'lucide-react';
 import { getPublicServices, getPublicServicesMeta, getMediaUrl } from '../api/publicServices';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
+import { useWishlist } from '../context/WishlistContext';
 
 // Cau hinh danh muc & bieu tuong
 const CATEGORY_CONFIG = {
@@ -45,6 +46,7 @@ export default function ServicesPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isServiceSaved, toggleWishlist } = useWishlist();
 
   // URL Query Params la Single Source of Truth cho 2-way sync
   const activeType = searchParams.get('type') || 'all';
@@ -1371,6 +1373,36 @@ export default function ServicesPage() {
                       <MapPin size={12} color="#5eead4" />
                       <span>{svc.region_name || t('common.all_locations')}</span>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleWishlist('service', svc.id);
+                      }}
+                      title={isServiceSaved(svc.id) ? t('wishlist.remove_btn', 'Bỏ lưu') : t('wishlist.save_btn', 'Lưu yêu thích')}
+                      style={{
+                        position: 'absolute',
+                        top: '10px',
+                        right: '10px',
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.16)',
+                      }}
+                    >
+                      <Heart
+                        size={16}
+                        color="#e11d48"
+                        fill={isServiceSaved(svc.id) ? '#e11d48' : 'none'}
+                      />
+                    </button>
                   </div>
 
                   {/* THONG TIN NOI DUNG */}

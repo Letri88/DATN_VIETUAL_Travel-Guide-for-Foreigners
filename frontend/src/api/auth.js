@@ -73,6 +73,18 @@ export const authAPI = {
     return response.data;
   },
 
+  // Quên mật khẩu (gửi link + mã OTP 6 chữ số qua email)
+  async forgotPassword(email) {
+    const response = await apiClient.post('/api/auth/forgot-password/', { email });
+    return response.data;
+  },
+
+  // Đặt lại mật khẩu mới bằng token (từ link) hoặc email + otp_code
+  async resetPassword(payload) {
+    const response = await apiClient.post('/api/auth/reset-password/', payload);
+    return response.data;
+  },
+
   // Đăng nhập Google
   async loginGoogle(payload) {
     const response = await apiClient.post('/api/auth/social/google/', payload);

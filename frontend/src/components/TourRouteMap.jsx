@@ -31,13 +31,13 @@ export default function TourRouteMap({
   const [activeStopIndex, setActiveStopIndex] = useState(null);
   const [layerMode, setLayerMode] = useState('roadmap');
 
-  // Lọc các điểm dừng có tọa độ hợp lệ [lat, lng]
+  // Lọc các điểm dừng có tọa độ hợp lệ [lat, lng] (hỗ trợ cả lat/lng lẫn latitude/longitude)
   const validStops = itinerary
     .map((item, index) => ({
       ...item,
       dayNum: item.day || index + 1,
-      latNum: parseFloat(item.lat),
-      lngNum: parseFloat(item.lng)
+      latNum: parseFloat(item.lat ?? item.latitude),
+      lngNum: parseFloat(item.lng ?? item.longitude)
     }))
     .filter(item => !isNaN(item.latNum) && !isNaN(item.lngNum) && item.latNum !== 0 && item.lngNum !== 0);
 

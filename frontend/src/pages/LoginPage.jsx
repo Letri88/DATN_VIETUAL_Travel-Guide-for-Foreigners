@@ -261,7 +261,20 @@ export default function LoginPage() {
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">{t('auth.password_label')}</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <label htmlFor="password" style={{ marginBottom: 0 }}>{t('auth.password_label')}</label>
+              <Link
+                to="/forgot-password"
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  color: 'var(--primary, #0284c7)',
+                  textDecoration: 'none',
+                }}
+              >
+                {t('auth.forgot_link', 'Quên mật khẩu?')}
+              </Link>
+            </div>
             <div className="input-with-icon">
               <Lock className="input-icon" size={18} />
               <input

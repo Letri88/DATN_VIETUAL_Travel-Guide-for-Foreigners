@@ -43,6 +43,11 @@ from apps.interactions.views import (
     AdminDisputeResolveView
 )
 from apps.interactions.provider_analytics_views import ProviderAnalyticsDashboardView
+from apps.interactions.wishlist_views import (
+    WishlistListView,
+    WishlistToggleView,
+    WishlistDeleteView,
+)
 
 app_name = 'interactions'
 
@@ -113,6 +118,11 @@ urlpatterns = [
     path('wallet/withdrawals/', WithdrawalRequestListView.as_view(), name='wallet_withdrawals_list'),
     path('admin/wallet/withdrawals/<int:pk>/complete/', AdminWithdrawalCompleteView.as_view(), name='admin_withdrawal_complete'),
     path('admin/wallet/withdrawals/<int:pk>/reject/', AdminWithdrawalRejectView.as_view(), name='admin_withdrawal_reject'),
+
+    # Danh sách Yêu thích (Wishlist / Saved: Tour, Căn hộ, Xe, SIM, FoodMap)
+    path('wishlist/', WishlistListView.as_view(), name='wishlist_list'),
+    path('wishlist/toggle/', WishlistToggleView.as_view(), name='wishlist_toggle'),
+    path('wishlist/<int:pk>/', WishlistDeleteView.as_view(), name='wishlist_delete'),
 ]
 
 
