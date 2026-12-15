@@ -5,11 +5,12 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   Flame, Navigation, Search, Clock, DollarSign,
-  ExternalLink, Crosshair, Layers, Utensils
+  ExternalLink, Crosshair, Layers, Utensils, Heart
 } from 'lucide-react';
 import { handbookAPI } from '../api/handbook';
 import { getMediaUrl } from '../api/publicServices';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
+import { useWishlist } from '../context/WishlistContext';
 import notify from '../utils/notify';
 
 const GOOGLE_TILES = {
@@ -58,6 +59,7 @@ function calcDistanceKm(lat1, lon1, lat2, lon2) {
 
 export default function FoodMapPage() {
   const { t } = useTranslation();
+  const { isFoodSpotSaved, toggleWishlist } = useWishlist();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCat = searchParams.get('cat') || 'all';
 
@@ -596,6 +598,30 @@ export default function FoodMapPage() {
                         >
                           <ExternalLink size={12} /> Google Maps
                         </a>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWishlist('food_spot', spot.id);
+                          }}
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: '8px',
+                            border: isFoodSpotSaved(spot.id) ? '1px solid #fecdd3' : '1px solid #cbd5e1',
+                            backgroundColor: isFoodSpotSaved(spot.id) ? '#fff1f2' : '#ffffff',
+                            color: isFoodSpotSaved(spot.id) ? '#e11d48' : '#475569',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Heart size={13} color="#e11d48" fill={isFoodSpotSaved(spot.id) ? '#e11d48' : 'none'} />
+                          {isFoodSpotSaved(spot.id) ? t('wishlist.saved_btn', 'Đã lưu') : t('wishlist.save_btn', 'Lưu')}
+                        </button>
                       </div>
                     </div>
                   </div>

@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { DialogProvider } from './context/DialogContext';
+import { WishlistProvider } from './context/WishlistContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import EmergencyModal from './components/EmergencyModal';
@@ -18,6 +19,9 @@ const ProviderDashboard = lazy(() => import('./pages/provider/ProviderDashboard'
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const ResendVerificationPage = lazy(() => import('./pages/ResendVerificationPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const FloatingChatWidget = lazy(() => import('./components/FloatingChatWidget'));
@@ -113,6 +117,16 @@ export default function App() {
               <Route path="/register-provider" element={<ProviderRegisterPage />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route path="/resend-verification" element={<ResendVerificationPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route
+                path="/wishlist"
+                element={
+                  <ProtectedRoute>
+                    <WishlistPage />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Protected Profile Route */}
               <Route
@@ -175,21 +189,23 @@ export default function App() {
   return (
     <ErrorBoundary>
       <DialogProvider>
-        {/* Global Unified Toast System - Không bị unmount khi chuyển route */}
-        <Toaster
-          richColors
-          position="top-right"
-          duration={3800}
-          closeButton
-          toastOptions={{
-            style: {
-              borderRadius: '14px',
-              boxShadow: '0 14px 34px -6px rgba(15, 23, 42, 0.14)',
-              fontSize: '13.5px',
-            },
-          }}
-        />
-        {layoutContent}
+        <WishlistProvider>
+          {/* Global Unified Toast System - Không bị unmount khi chuyển route */}
+          <Toaster
+            richColors
+            position="top-right"
+            duration={3800}
+            closeButton
+            toastOptions={{
+              style: {
+                borderRadius: '14px',
+                boxShadow: '0 14px 34px -6px rgba(15, 23, 42, 0.14)',
+                fontSize: '13.5px',
+              },
+            }}
+          />
+          {layoutContent}
+        </WishlistProvider>
       </DialogProvider>
     </ErrorBoundary>
   );

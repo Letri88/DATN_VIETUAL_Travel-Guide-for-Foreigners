@@ -23,10 +23,12 @@ import {
   BookOpen,
   Flame,
   Film,
+  Heart,
 } from 'lucide-react';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useWishlist } from '../context/WishlistContext';
 import WalletWidget from './WalletWidget';
 import NotificationBell from './NotificationBell';
 import notify from '../utils/notify';
@@ -46,6 +48,7 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
+  const { totalCount: wishlistCount } = useWishlist();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileToursOpen, setMobileToursOpen] = useState(false);
@@ -437,6 +440,27 @@ export default function Navbar() {
                       >
                         <Receipt size={15} />
                         <span>{t('nav.my_bookings', 'Đơn của tôi')}</span>
+                      </Link>
+
+                      <Link
+                        to="/wishlist"
+                        className="wt-user-dropdown-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <Heart size={15} color="#e11d48" />
+                        <span style={{ flex: 1 }}>{t('wishlist.nav_label', 'Yêu thích')}</span>
+                        {wishlistCount > 0 && (
+                          <span style={{
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                            backgroundColor: '#ffe4e6',
+                            color: '#e11d48',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                          }}>
+                            {wishlistCount}
+                          </span>
+                        )}
                       </Link>
 
                       <button
