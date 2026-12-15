@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Users, Wallet, CheckCircle2, Clock, XCircle, Search, RefreshCw, Eye, Building2, 
-  AlertTriangle, User, MapPin, ArrowDownToLine, X
+  AlertTriangle, User, MapPin, ArrowDownToLine, X, QrCode
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProviderBookings, providerCompleteService } from '../api/bookings';
 import { getMyWalletBalance, createWithdrawal, getWithdrawalRequests } from '../api/wallet';
 import { useDialog } from '../context/DialogContext';
 import BookingBillModal from './BookingBillModal';
+import ProviderQRCheckInModal from './ProviderQRCheckInModal';
 
 export default function ProviderBookingManagement({ providerProfile, hasTour = false, hasHouse = false, hasVehicle = false, hasSim = false }) {
   const dialog = useDialog();
@@ -34,6 +35,7 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
   const [activeTab, setActiveTab] = useState('bookings'); // 'bookings' | 'withdrawals'
   const [selectedBillBooking, setSelectedBillBooking] = useState(null);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
+  const [isQRModalOpen, setIsQRModalOpen] = useState(false);
 
   // Ví Doanh thu & Rút tiền
   const [walletBalance, setWalletBalance] = useState(0);
@@ -508,6 +510,27 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
         </select>
 
         <button
+          onClick={() => setIsQRModalOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '8px 14px',
+            backgroundColor: '#0f172a',
+            border: '1px solid #0f172a',
+            borderRadius: '8px',
+            color: '#ffffff',
+            fontSize: '0.85rem',
+            fontWeight: 700,
+            cursor: 'pointer',
+            boxShadow: '0 2px 4px rgba(15, 23, 42, 0.18)'
+          }}
+          title="Quét hoặc nhập mã QR trên Vé điện tử PDF để xác thực và Check-in khách"
+        >
+          <QrCode size={15} /> Quét QR Check-in
+        </button>
+
+        <button
           onClick={fetchBookings}
           style={{
             display: 'inline-flex',
@@ -585,9 +608,29 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
                         <strong style={{ color: '#0f172a', fontSize: '0.92rem', display: 'block' }}>
                           #{booking.id}
                         </strong>
-                        <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        <span style={{ fontSize: '0.76rem', color: '#64748b', display: 'block' }}>
                           {new Date(booking.booked_at).toLocaleDateString('vi-VN')}
                         </span>
+                        {(booking.is_checked_in || booking.checked_in_at) && (
+                          <span
+                            style={{
+                              marginTop: '4px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                              backgroundColor: '#ecfdf5',
+                              border: '1px solid #a7f3d0',
+                              color: '#047857',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                            }}
+                            title={booking.checked_in_at ? `Đã Check-in lúc ${new Date(booking.checked_in_at).toLocaleString('vi-VN')}` : 'Đã Check-in'}
+                          >
+                            <CheckCircle2 size={11} /> Đã Check-in
+                          </span>
+                        )}
                       </td>
 
                       {/* Tour */}
@@ -1318,6 +1361,11 @@ export default function ProviderBookingManagement({ providerProfile, hasTour = f
         </div>,
         document.body
       )}
+      <ProviderQRCheckInModal
+        isOpen={isQRModalOpen}
+        onClose={() => setIsQRModalOpen(false)}
+        onCheckedIn={() => fetchBookings()}
+      />
     </div>
   );
 }

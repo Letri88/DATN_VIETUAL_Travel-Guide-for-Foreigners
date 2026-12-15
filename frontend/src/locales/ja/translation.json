@@ -843,7 +843,11 @@
     "vehicle_title": "車両レンタル予約（エスクロー）",
     "vehicles": "台",
     "view_pickup_maps": "Googleマップでお迎え場所を確認",
-    "your_pickup_addr": "お迎え住所:"
+    "your_pickup_addr": "お迎え住所:",
+    "download_eticket_pdf": "PDF電子チケット (QR付き)",
+    "downloading_pdf": "PDF出力中...",
+    "eticket_downloaded": "QRコード付きPDF電子チケットをダウンロードしました！",
+    "eticket_download_error": "PDF電子チケットをダウンロードできませんでした。再度お試しください。"
   },
   "my_bookings": {
     "cancel_hold": "仮予約をキャンセル",
@@ -876,7 +880,8 @@
     "wait_house_handover": "物件の引き渡し待ち",
     "wait_sim_handover": "SIM引き渡し確認待ち",
     "wait_tour_complete": "ツアー完了確認待ち",
-    "wait_vehicle_handover": "車両の引き渡し待ち"
+    "wait_vehicle_handover": "車両の引き渡し待ち",
+    "download_eticket": "PDFチケット (QR)"
   },
   "wishlist": {
     "nav_label": "お気に入り",
@@ -899,5 +904,38 @@
     "empty_desc": "ツアー、物件、車両、またはFoodMapのお店のハートアイコンを押して保存しましょう。",
     "explore_now": "今すぐ探す",
     "food_spot_label": "ローカルスポット"
+  },
+  "provider_qr": {
+    "modal_title": "電子チケットQRチェックイン",
+    "modal_subtitle": "HMAC-SHA256署名を検証し、お客様の到着を記録します",
+    "tab_camera": "カメラでスキャン",
+    "tab_upload": "QR画像をアップロード",
+    "tab_manual": "QRコード入力",
+    "camera_unavailable": "カメラを起動できません。「QR画像をアップロード」または「QRコード入力」をご利用ください。",
+    "camera_notice": "カメラに関する注意",
+    "camera_hint": "PDFチケットのQRコードを枠の中央に合わせてください。",
+    "camera_starting": "カメラを起動しています...",
+    "upload_title": "PDFチケットのQRコード画像を選択",
+    "upload_desc": "PNG、JPG、WEBPに対応。WebカメラがないPCでも利用できます。",
+    "choose_image": "QR画像を選択",
+    "manual_label": "PDFチケットから読み取ったQR文字列を貼り付け",
+    "verifying": "検証中...",
+    "verify_and_checkin": "検証してチェックイン",
+    "empty_payload": "QRコードを入力またはスキャンしてください。",
+    "already_checked_in": "このチケットは既にチェックイン済みです。",
+    "checkin_success": "チェックインが完了しました！",
+    "invalid_qr": "無効なQRコード、または検証に失敗しました。",
+    "image_decode_failed": "画像からQRコードを検出できませんでした。QR部分を切り取るか「QRコード入力」をお試しください。",
+    "result_valid_title": "有効なチケット — チェックイン完了",
+    "result_dup_title": "チェックイン済みのチケット",
+    "result_error_title": "チケット検証失敗",
+    "order_code": "注文番号",
+    "service": "サービス",
+    "customer": "お客様",
+    "schedule": "スケジュール",
+    "quantity": "数量",
+    "amount_paid": "支払済み金額",
+    "checked_in_time": "チェックイン時刻",
+    "scan_next": "次のチケットをスキャン"
   }
 }

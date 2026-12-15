@@ -1,16 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { 
   X, CheckCircle2, Clock, XCircle, ShieldCheck, 
   Printer, Calendar, Users, MapPin, Building2, 
-  Receipt, CreditCard, Unlock
+  Receipt, CreditCard, Unlock, Download
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { downloadBookingETicket } from '../api/bookings';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
 export default function BookingBillModal({ booking, isOpen, onClose, onOpenPaymentQR }) {
   const { t, i18n } = useTranslation();
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const dynamicTexts = useMemo(() => {
     if (!booking) return [];
@@ -46,6 +48,19 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!booking?.id || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadBookingETicket(booking.id);
+      toast.success(t('booking_modals.eticket_downloaded', 'Đã tải Vé điện tử PDF (kèm mã QR)!'));
+    } catch (err) {
+      toast.error(err?.response?.data?.message || t('booking_modals.eticket_download_error', 'Không thể tải Vé PDF lúc này.'));
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const handleCopy = (text, label) => {
@@ -575,24 +590,53 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
           alignItems: 'center',
           justifyContent: 'space-between'
         }}>
-          <button
-            onClick={handlePrint}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 14px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#fff',
-              color: '#334155',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              cursor: 'pointer'
-            }}
-          >
-            <Printer size={15} /> {t('booking_modals.print_bill', 'In / Lưu Hóa đơn')}
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {isConfirmed && (
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={downloadingPdf}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: downloadingPdf ? '#94a3b8' : '#0284c7',
+                  color: '#ffffff',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  cursor: downloadingPdf ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 2px 6px rgba(2, 132, 199, 0.28)',
+                }}
+              >
+                <Download size={15} />
+                {downloadingPdf
+                  ? t('booking_modals.downloading_pdf', 'Đang tạo PDF...')
+                  : t('booking_modals.download_eticket_pdf', 'Tải Vé PDF (kèm QR)')}
+              </button>
+            )}
+
+            <button
+              onClick={handlePrint}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#fff',
+                color: '#334155',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <Printer size={15} /> {t('booking_modals.print_bill', 'In / Lưu Hóa đơn')}
+            </button>
+          </div>
 
           <div style={{ display: 'flex', gap: '10px' }}>
             {isAwaiting && onOpenPaymentQR && (

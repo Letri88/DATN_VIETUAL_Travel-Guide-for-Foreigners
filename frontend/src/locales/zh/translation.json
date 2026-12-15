@@ -843,7 +843,11 @@
     "vehicle_title": "预订租车（托管担保）",
     "vehicles": "辆",
     "view_pickup_maps": "在 Google 地图查看接送地点",
-    "your_pickup_addr": "您的接送地址："
+    "your_pickup_addr": "您的接送地址：",
+    "download_eticket_pdf": "下载 PDF 电子票（含二维码）",
+    "downloading_pdf": "正在导出 PDF...",
+    "eticket_downloaded": "已下载含二维码的 PDF 电子票！",
+    "eticket_download_error": "无法下载 PDF 电子票，请重试。"
   },
   "my_bookings": {
     "cancel_hold": "取消预留",
@@ -876,7 +880,8 @@
     "wait_house_handover": "等待服务商交房",
     "wait_sim_handover": "等待服务商确认交付 SIM",
     "wait_tour_complete": "等待服务商确认完成",
-    "wait_vehicle_handover": "等待服务商交车"
+    "wait_vehicle_handover": "等待服务商交车",
+    "download_eticket": "PDF 电子票 (QR)"
   },
   "wishlist": {
     "nav_label": "收藏夹",
@@ -899,5 +904,38 @@
     "empty_desc": "点击任意行程、公寓、租车或美食地点上的心形图标即可收藏。",
     "explore_now": "立即探索",
     "food_spot_label": "本地美食"
+  },
+  "provider_qr": {
+    "modal_title": "电子票二维码核销签到",
+    "modal_subtitle": "验证 HMAC-SHA256 防伪签名并标记游客已到场",
+    "tab_camera": "摄像头扫码",
+    "tab_upload": "上传二维码图片",
+    "tab_manual": "输入二维码",
+    "camera_unavailable": "无法打开摄像头，请切换至“上传二维码图片”或“输入二维码”。",
+    "camera_notice": "摄像头提示",
+    "camera_hint": "请将游客 PDF 电子票上的二维码对准取景框中央。",
+    "camera_starting": "正在启动摄像头...",
+    "upload_title": "选择 PDF 电子票中的二维码截图",
+    "upload_desc": "支持 PNG、JPG、WEBP，适合无摄像头的电脑使用。",
+    "choose_image": "选择二维码图片",
+    "manual_label": "粘贴从 PDF 电子票读取的二维码内容",
+    "verifying": "正在验证...",
+    "verify_and_checkin": "验证并签到",
+    "empty_payload": "请先扫描或输入二维码内容。",
+    "already_checked_in": "该电子票此前已完成签到。",
+    "checkin_success": "电子票核销签到成功！",
+    "invalid_qr": "二维码无效或验证失败。",
+    "image_decode_failed": "未能从图片中识别到清晰的二维码，请裁剪二维码区域或使用“输入二维码”。",
+    "result_valid_title": "电子票有效 — 核销签到成功",
+    "result_dup_title": "电子票已签到过",
+    "result_error_title": "电子票验证失败",
+    "order_code": "订单号",
+    "service": "服务",
+    "customer": "游客",
+    "schedule": "行程时间",
+    "quantity": "数量",
+    "amount_paid": "已支付金额",
+    "checked_in_time": "签到时间",
+    "scan_next": "继续扫描下一张"
   }
 }

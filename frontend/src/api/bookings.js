@@ -75,6 +75,25 @@ export async function getBookingDetail(bookingId) {
 }
 
 /**
+ * Tải file Vé điện tử / Hóa đơn PDF kèm mã QR cho đơn đã thanh toán (Tour / eSIM / Dịch vụ)
+ * @param {number|string} bookingId
+ */
+export async function downloadBookingETicket(bookingId) {
+  const res = await apiClient.get(`/api/bookings/${bookingId}/e-ticket/`, {
+    responseType: 'blob',
+  });
+  const blob = new Blob([res.data], { type: 'application/pdf' });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `Vietual_ETicket_${bookingId}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+}
+
+/**
  * API Quản trị viên Sàn xác nhận đã nhận tiền chuyển khoản (Admin Confirm)
  * Chuyển trạng thái sang confirmed và payout sang eligible
  * @param {number|string} bookingId
@@ -119,6 +138,15 @@ export async function refundBooking(bookingId, reason) {
 export async function getProviderBookings(params = {}) {
   const res = await apiClient.get('/api/provider/bookings/', { params });
   return res.data;
+}
+
+/**
+ * API Nhà cung cấp (Provider) quét/nhập mã QR trên Vé điện tử PDF để xác thực và đánh dấu Check-in
+ * @param {string} qrPayload Chuỗi mã QR (VD: VIETUAL-ETICKET|ID:...|SIG:... hoặc LPA:1$...)
+ */
+export async function providerQRCheckIn(qrPayload) {
+  const res = await apiClient.post('/api/provider/bookings/qr-checkin/', { qr_payload: qrPayload });
+  return res;
 }
 
 /**
