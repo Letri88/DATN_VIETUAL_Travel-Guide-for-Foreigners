@@ -843,7 +843,11 @@
     "vehicle_title": "Rent Vehicle (Escrow)",
     "vehicles": "vehicles",
     "view_pickup_maps": "View Your Pickup Location on Google Maps",
-    "your_pickup_addr": "Your Pickup Address:"
+    "your_pickup_addr": "Your Pickup Address:",
+    "download_eticket_pdf": "Download PDF E-Ticket (QR)",
+    "downloading_pdf": "Exporting PDF...",
+    "eticket_downloaded": "PDF E-Ticket (with QR code) downloaded!",
+    "eticket_download_error": "Could not download PDF E-Ticket. Please try again."
   },
   "my_bookings": {
     "cancel_hold": "Cancel Hold",
@@ -876,7 +880,8 @@
     "wait_house_handover": "Awaiting apartment handover",
     "wait_sim_handover": "Awaiting SIM delivery confirmation",
     "wait_tour_complete": "Awaiting tour completion",
-    "wait_vehicle_handover": "Awaiting vehicle handover"
+    "wait_vehicle_handover": "Awaiting vehicle handover",
+    "download_eticket": "PDF Ticket (QR)"
   },
   "wishlist": {
     "nav_label": "Wishlist",
@@ -899,5 +904,38 @@
     "empty_desc": "Tap the heart icon on any Tour, Apartment, Vehicle, or FoodMap spot to save it here.",
     "explore_now": "Explore Now",
     "food_spot_label": "Local spot"
+  },
+  "provider_qr": {
+    "modal_title": "Scan E-Ticket QR for Check-in",
+    "modal_subtitle": "Verify HMAC-SHA256 anti-tamper signature and mark guest arrival",
+    "tab_camera": "Scan Camera",
+    "tab_upload": "Upload QR Image",
+    "tab_manual": "Enter QR Code",
+    "camera_unavailable": "Cannot open camera on this device. Switch to \"Upload QR Image\" or \"Enter QR Code\".",
+    "camera_notice": "Camera notice",
+    "camera_hint": "Align the QR code from the guest's PDF ticket inside the frame.",
+    "camera_starting": "Starting camera...",
+    "upload_title": "Select a screenshot/photo of the QR code",
+    "upload_desc": "Supports PNG, JPG, WEBP. Ideal for computers without a webcam.",
+    "choose_image": "Choose QR Image",
+    "manual_label": "Paste the QR code string from the PDF ticket",
+    "verifying": "Verifying...",
+    "verify_and_checkin": "Verify & Check-in",
+    "empty_payload": "Please enter or scan a QR code before confirming.",
+    "already_checked_in": "This ticket was already checked in earlier.",
+    "checkin_success": "Ticket checked in successfully!",
+    "invalid_qr": "Invalid QR code or verification failed.",
+    "image_decode_failed": "No readable QR code found in this image. Try cropping closely around the QR or use \"Enter QR Code\".",
+    "result_valid_title": "VALID TICKET — CHECK-IN SUCCESSFUL",
+    "result_dup_title": "TICKET ALREADY CHECKED IN",
+    "result_error_title": "TICKET VERIFICATION FAILED",
+    "order_code": "Order ID",
+    "service": "Service",
+    "customer": "Customer",
+    "schedule": "Schedule",
+    "quantity": "Quantity",
+    "amount_paid": "Amount Paid",
+    "checked_in_time": "Check-in Time",
+    "scan_next": "Scan Next Ticket"
   }
 }

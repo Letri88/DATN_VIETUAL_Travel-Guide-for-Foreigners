@@ -5,10 +5,10 @@ import {
   Calendar, Users, MapPin, Building2, Clock, CheckCircle2, 
   XCircle, Receipt, CreditCard, AlertCircle, AlertTriangle, Compass, 
   RefreshCw, Search, ArrowRight, ShieldCheck, Trash2,
-  MessageSquare, Lock, Unlock, ExternalLink, Star
+  MessageSquare, Lock, Unlock, ExternalLink, Star, Download
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getUserBookings, cancelBooking, customerConfirmBookingComplete, getMyContactRequests } from '../api/bookings';
+import { getUserBookings, cancelBooking, customerConfirmBookingComplete, getMyContactRequests, downloadBookingETicket } from '../api/bookings';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import notify from '../utils/notify';
@@ -40,6 +40,20 @@ export default function MyBookingsPage() {
   const [disputeTargetBooking, setDisputeTargetBooking] = useState(null);
   const [completingId, setCompletingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState(null);
+
+  const handleDownloadETicket = async (booking) => {
+    if (!booking?.id || downloadingPdfId === booking.id) return;
+    setDownloadingPdfId(booking.id);
+    try {
+      await downloadBookingETicket(booking.id);
+      toast.success(t('booking_modals.eticket_downloaded', 'Đã tải xuống Vé điện tử PDF (kèm mã QR)!'));
+    } catch (err) {
+      toast.error(err?.message || t('booking_modals.eticket_download_error', 'Không thể tải Vé điện tử PDF. Vui lòng thử lại.'));
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
 
   // State cho Inquiries (ContactRequests)
   const [inquiries, setInquiries] = useState([]);
@@ -797,6 +811,33 @@ export default function MyBookingsPage() {
                             >
                               <Receipt size={14} /> {t('my_bookings.view_bill', 'Xem Bill')}
                             </button>
+
+                            {/* Nút tải nhanh Vé điện tử PDF kèm mã QR cho đơn đã thanh toán */}
+                            {isConfirmed && (
+                              <button
+                                onClick={() => handleDownloadETicket(booking)}
+                                disabled={downloadingPdfId === booking.id}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '7px 12px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #0f172a',
+                                  backgroundColor: downloadingPdfId === booking.id ? '#475569' : '#0f172a',
+                                  color: '#ffffff',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 700,
+                                  cursor: downloadingPdfId === booking.id ? 'not-allowed' : 'pointer'
+                                }}
+                                title={t('booking_modals.download_eticket_pdf', 'Tải Vé PDF (kèm QR)')}
+                              >
+                                <Download size={14} />{' '}
+                                {downloadingPdfId === booking.id
+                                  ? t('booking_modals.downloading_pdf', 'Đang xuất PDF...')
+                                  : t('my_bookings.download_eticket', 'Vé PDF (QR)')}
+                              </button>
+                            )}
 
                             {/* Nút chỉ đường Google Maps khi đơn đã thanh toán thành công */}
                             {isConfirmed && (

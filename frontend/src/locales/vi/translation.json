@@ -843,7 +843,11 @@
     "vehicle_title": "Đặt thuê xe (Escrow)",
     "vehicles": "xe",
     "view_pickup_maps": "Xem vị trí đón của bạn trên Google Maps",
-    "your_pickup_addr": "Địa chỉ đón bạn:"
+    "your_pickup_addr": "Địa chỉ đón bạn:",
+    "download_eticket_pdf": "Tải Vé PDF (kèm QR)",
+    "downloading_pdf": "Đang xuất PDF...",
+    "eticket_downloaded": "Đã tải xuống Vé điện tử PDF (kèm mã QR)!",
+    "eticket_download_error": "Không thể tải Vé điện tử PDF. Vui lòng thử lại."
   },
   "my_bookings": {
     "cancel_hold": "Hủy giữ chỗ",
@@ -876,7 +880,8 @@
     "wait_house_handover": "Chờ Nhà cung cấp bàn giao nhà",
     "wait_sim_handover": "Chờ Nhà cung cấp xác nhận giao SIM",
     "wait_tour_complete": "Chờ Nhà cung cấp hoàn tất tour",
-    "wait_vehicle_handover": "Chờ Nhà cung cấp bàn giao xe"
+    "wait_vehicle_handover": "Chờ Nhà cung cấp bàn giao xe",
+    "download_eticket": "Vé PDF (QR)"
   },
   "wishlist": {
     "nav_label": "Yêu thích",
@@ -899,5 +904,38 @@
     "empty_desc": "Hãy bấm biểu tượng trái tim trên Tour, Căn hộ, Xe hoặc quán ăn trên FoodMap để lưu lại xem sau.",
     "explore_now": "Khám phá ngay",
     "food_spot_label": "Quán địa phương"
+  },
+  "provider_qr": {
+    "modal_title": "Quét mã QR Check-in Vé điện tử",
+    "modal_subtitle": "Xác thực chữ ký HMAC-SHA256 chống giả mạo và đánh dấu khách đã đến",
+    "tab_camera": "Quét Camera",
+    "tab_upload": "Tải ảnh QR",
+    "tab_manual": "Nhập mã QR",
+    "camera_unavailable": "Không thể mở camera trên thiết bị này. Bạn có thể chuyển sang tab \"Tải ảnh QR\" hoặc \"Nhập mã QR\".",
+    "camera_notice": "Lưu ý camera",
+    "camera_hint": "Đưa mã QR trên vé PDF của khách vào chính giữa khung hình.",
+    "camera_starting": "Đang khởi động camera...",
+    "upload_title": "Chọn ảnh chụp mã QR từ vé PDF",
+    "upload_desc": "Hỗ trợ PNG, JPG, WEBP. Phù hợp khi demo trên máy tính không có webcam.",
+    "choose_image": "Chọn ảnh mã QR",
+    "manual_label": "Dán chuỗi mã QR đọc được từ vé PDF",
+    "verifying": "Đang xác thực...",
+    "verify_and_checkin": "Xác thực & Check-in",
+    "empty_payload": "Vui lòng nhập hoặc quét mã QR trước khi xác nhận.",
+    "already_checked_in": "Vé này đã được Check-in trước đó.",
+    "checkin_success": "Check-in vé thành công!",
+    "invalid_qr": "Mã QR không hợp lệ hoặc không thể xác thực.",
+    "image_decode_failed": "Không tìm thấy mã QR rõ nét trong ảnh này. Hãy cắt sát khung QR trên vé PDF hoặc dùng tab \"Nhập mã QR\".",
+    "result_valid_title": "VÉ HỢP LỆ — CHECK-IN THÀNH CÔNG",
+    "result_dup_title": "VÉ ĐÃ ĐƯỢC CHECK-IN TRƯỚC ĐÓ",
+    "result_error_title": "XÁC THỰC VÉ THẤT BẠI",
+    "order_code": "Mã đơn",
+    "service": "Dịch vụ",
+    "customer": "Khách hàng",
+    "schedule": "Lịch trình",
+    "quantity": "Số lượng",
+    "amount_paid": "Đã thanh toán",
+    "checked_in_time": "Giờ Check-in",
+    "scan_next": "Quét vé tiếp theo"
   }
 }

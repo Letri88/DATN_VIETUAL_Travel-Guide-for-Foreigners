@@ -843,7 +843,11 @@
     "vehicle_title": "Аренда транспорта (Escrow)",
     "vehicles": "шт.",
     "view_pickup_maps": "Показать место посадки на Google Картах",
-    "your_pickup_addr": "Адрес подачи:"
+    "your_pickup_addr": "Адрес подачи:",
+    "download_eticket_pdf": "Скачать PDF-билет (с QR)",
+    "downloading_pdf": "Экспорт PDF...",
+    "eticket_downloaded": "Электронный PDF-билет (с QR-кодом) загружен!",
+    "eticket_download_error": "Не удалось скачать PDF-билет. Пожалуйста, попробуйте снова."
   },
   "my_bookings": {
     "cancel_hold": "Отменить бронь",
@@ -876,7 +880,8 @@
     "wait_house_handover": "Ожидание передачи жилья",
     "wait_sim_handover": "Ожидание подтверждения SIM",
     "wait_tour_complete": "Ожидание завершения тура",
-    "wait_vehicle_handover": "Ожидание выдачи транспорта"
+    "wait_vehicle_handover": "Ожидание выдачи транспорта",
+    "download_eticket": "PDF-билет (QR)"
   },
   "wishlist": {
     "nav_label": "Избранное",
@@ -899,5 +904,38 @@
     "empty_desc": "Нажмите на сердечко у любого тура, жилья, транспорта или кафе на FoodMap.",
     "explore_now": "Исследовать",
     "food_spot_label": "Местное заведение"
+  },
+  "provider_qr": {
+    "modal_title": "QR Check-in электронного билета",
+    "modal_subtitle": "Проверка подписи HMAC-SHA256 и отметка о прибытии клиента",
+    "tab_camera": "Камера",
+    "tab_upload": "Загрузить QR",
+    "tab_manual": "Ввести код",
+    "camera_unavailable": "Не удалось открыть камеру. Перейдите на вкладку «Загрузить QR» или «Ввести код».",
+    "camera_notice": "Камера",
+    "camera_hint": "Наведите камеру на QR-код из PDF-билета клиента.",
+    "camera_starting": "Запуск камеры...",
+    "upload_title": "Выберите изображение с QR-кодом из билета",
+    "upload_desc": "Поддерживаются PNG, JPG, WEBP. Удобно для ПК без веб-камеры.",
+    "choose_image": "Выбрать фото QR",
+    "manual_label": "Вставьте строку QR-кода из PDF-билета",
+    "verifying": "Проверка...",
+    "verify_and_checkin": "Проверить и Check-in",
+    "empty_payload": "Введите или отсканируйте QR-код перед подтверждением.",
+    "already_checked_in": "Этот билет уже прошёл Check-in ранее.",
+    "checkin_success": "Check-in билета выполнен успешно!",
+    "invalid_qr": "Недействительный QR-код или ошибка проверки.",
+    "image_decode_failed": "QR-код на изображении не распознан. Обрежьте область QR или используйте вкладку «Ввести код».",
+    "result_valid_title": "БИЛЕТ ДЕЙСТВИТЕЛЕН — CHECK-IN ВЫПОЛНЕН",
+    "result_dup_title": "БИЛЕТ УЖЕ ПРОШЁЛ CHECK-IN",
+    "result_error_title": "ОШИБКА ПРОВЕРКИ БИЛЕТА",
+    "order_code": "Номер заказа",
+    "service": "Услуга",
+    "customer": "Клиент",
+    "schedule": "Расписание",
+    "quantity": "Количество",
+    "amount_paid": "Оплачено",
+    "checked_in_time": "Время Check-in",
+    "scan_next": "Сканировать следующий"
   }
 }
