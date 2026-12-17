@@ -17,12 +17,14 @@ import AdminAnalyticsDashboard from '../../components/AdminAnalyticsDashboard';
 import HandbookArticleManager from '../../components/HandbookArticleManager';
 import VideoPromoManager from '../../components/VideoPromoManager';
 import AdminUserManagement from '../../components/AdminUserManagement';
+import VoucherManagerPanel from '../../components/VoucherManagerPanel';
+import AdminAutomationMonitor from '../../components/AdminAutomationMonitor';
 import { getChatbotReviewStats } from '../../api/adminChatbotReview';
 import { 
   ShieldCheck, CheckCircle2, XCircle, Clock, Filter, Database, FolderTree, 
   LogOut, ExternalLink, RefreshCw, Building2, 
   CreditCard, FileText, Search, Eye, Compass, Car, Home, Smartphone, Briefcase,
-  Layers, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Inbox, BookOpen, Film, Users
+  Layers, ListFilter, X, ChevronLeft, ChevronRight, UserCheck, BotOff, BarChart3, Inbox, BookOpen, Film, Users, Tag, Cpu
 } from 'lucide-react';
 import { toast } from 'sonner';
 import NotificationBell from '../../components/NotificationBell';
@@ -371,6 +373,20 @@ export default function AdminDashboard() {
       label: 'Đặt tour & Escrow',
       subLabel: 'Đối soát & Giải ngân',
       icon: CreditCard,
+      badge: 0,
+    },
+    {
+      id: 'vouchers',
+      label: 'Mã giảm giá (Voucher)',
+      subLabel: 'Khuyến mãi Sàn & Đối tác',
+      icon: Tag,
+      badge: 0,
+    },
+    {
+      id: 'automation',
+      label: 'Tự động hóa (Celery)',
+      subLabel: 'Lịch chạy tác vụ nền',
+      icon: Cpu,
       badge: 0,
     },
     {
@@ -1735,6 +1751,18 @@ export default function AdminDashboard() {
       {activeTab === 'users' && (
         <div style={{ flex: 1, padding: '24px 32px' }}>
           <AdminUserManagement />
+        </div>
+      )}
+
+      {activeTab === 'vouchers' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <VoucherManagerPanel mode="admin" />
+        </div>
+      )}
+
+      {activeTab === 'automation' && (
+        <div style={{ flex: 1, padding: '24px 32px' }}>
+          <AdminAutomationMonitor />
         </div>
       )}
       </div>

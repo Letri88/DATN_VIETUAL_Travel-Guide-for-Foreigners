@@ -539,8 +539,23 @@ export default function BookingBillModal({ booking, isOpen, onClose, onOpenPayme
                     ? `${t('booking_modals.unit_sim', 'Giá gói SIM')} (${formatVND(booking.unit_price)} × ${booking.quantity})`
                     : `${t('booking_modals.unit_tour', 'Giá vé đơn vị')} (${formatVND(booking.unit_price)} × ${booking.quantity})`}
                 </span>
-                <span style={{ fontWeight: 600 }}>{formatVND(booking.total_amount)}</span>
+                <span style={{ fontWeight: 600 }}>
+                  {formatVND(
+                    Number(booking.discount_amount) > 0 && Number(booking.original_amount) > 0
+                      ? booking.original_amount
+                      : booking.total_amount
+                  )}
+                </span>
               </div>
+              {Number(booking.discount_amount) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#059669', fontWeight: 700 }}>
+                  <span>
+                    {t('vouchers.bill_discount_label', 'Giảm giá Voucher')}
+                    {booking.voucher_code ? ` (${booking.voucher_code})` : ''}
+                  </span>
+                  <span>-{formatVND(booking.discount_amount)}</span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: '#334155' }}>
                 <span>{t('booking_modals.escrow_fee_label', 'Phí dịch vụ & Bảo chứng Escrow')}</span>
                 <span style={{ color: '#059669', fontWeight: 600 }}>{t('booking_modals.free_zero', 'Miễn phí (0 ₫)')}</span>
