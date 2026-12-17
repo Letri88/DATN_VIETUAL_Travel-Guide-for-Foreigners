@@ -85,12 +85,52 @@ def _mark_contact_request_converted(user, service, contact_request_id=None):
         pass
 
 
+from apps.interactions.voucher_views import validate_and_compute_voucher, release_voucher_usage
+
+
+def _resolve_voucher_for_booking_create(request, booking_type, service, original_amount, existing_hold=None):
+    """
+    Áp dụng mã giảm giá (nếu có voucher_code trong request.data) bên trong transaction.atomic.
+    Trả về (voucher_obj, voucher_code_str, original_amount, discount_amount, final_amount).
+    """
+    raw_code = (request.data.get('voucher_code') or '').strip()
+    norm_code = ''.join(raw_code.upper().split())
+    prev_voucher_id = existing_hold.voucher_id if existing_hold else None
+
+    if not norm_code:
+        if prev_voucher_id:
+            release_voucher_usage(existing_hold)
+        return None, '', original_amount, Decimal('0'), original_amount
+
+    # Nếu giữ chỗ cũ dùng mã khác thì hoàn lại lượt mã cũ trước
+    reusing_same = bool(
+        existing_hold and existing_hold.voucher_id and (existing_hold.voucher_code or '').upper() == norm_code
+    )
+    if prev_voucher_id and not reusing_same:
+        release_voucher_usage(existing_hold)
+
+    voucher, discount_amount, final_amount = validate_and_compute_voucher(
+        code=norm_code,
+        user=request.user,
+        service=service,
+        booking_type=booking_type,
+        original_amount=original_amount,
+        lock_for_update=True,
+        exclude_booking_id=existing_hold.id if existing_hold else None,
+    )
+    if not reusing_same:
+        voucher.used_count += 1
+        voucher.save(update_fields=['used_count'])
+
+    return voucher, voucher.code, original_amount, discount_amount, final_amount
+
+
 def auto_expire_unpaid_bookings():
     """
     Tự động hủy các đơn đặt chỗ quá hạn giữ chỗ thanh toán (15 phút kể từ khi đặt,
     theo chuẩn thanh toán Thẻ quốc tế trên các sàn OTA) hoặc đã vượt qua giờ khóa đặt chỗ
     (cutoff_datetime) của chuyến khởi hành mà chưa thanh toán.
-    Tự động hoàn trả số chỗ trống (seats_available) vào TourDeparture trong transaction.
+    Tự động hoàn trả số chỗ trống (seats_available) vào TourDeparture và lượt dùng Voucher trong transaction.
     """
     now = timezone.now()
     cutoff_time = now - timezone.timedelta(minutes=15)
@@ -98,6 +138,7 @@ def auto_expire_unpaid_bookings():
         status__in=[BookingStatus.PENDING, BookingStatus.AWAITING_PAYMENT]
     ).select_related('tour_departure__tour_detail')
 
+    expired_count = 0
     for booking in unpaid_bookings:
         is_15m_expired = booking.booked_at < cutoff_time
         is_cutoff_passed = bool(booking.tour_departure and booking.tour_departure.is_past_cutoff(now))
@@ -119,12 +160,16 @@ def auto_expire_unpaid_bookings():
                     departure.seats_available += locked_b.quantity
                     departure.save(update_fields=['seats_available'])
 
+                release_voucher_usage(locked_b)
+
                 locked_b.status = BookingStatus.CANCELLED
                 locked_b.cancelled_at = now
                 locked_b.refund_reason = reason
                 locked_b.save(update_fields=['status', 'cancelled_at', 'refund_reason'])
+                expired_count += 1
         except Exception:
             continue
+    return expired_count
 
 
 def auto_complete_finished_bookings():
@@ -348,23 +393,35 @@ class BookingListCreateView(APIView):
                     deposit_amount = service.price
                 deposit_amount = Decimal(str(deposit_amount or 0))
 
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(deposit_amount)
-
             existing_hold = _find_active_pending_booking(
                 request.user, BookingType.HOUSE_DEPOSIT, service=service, move_in_date=move_in_date
             )
+            try:
+                voucher_obj, v_code, orig_amt, disc_amt, final_deposit = _resolve_voucher_for_booking_create(
+                    request, BookingType.HOUSE_DEPOSIT, service, deposit_amount, existing_hold=existing_hold
+                )
+            except ValueError as v_err:
+                return Response({"status": "error", "message": str(v_err)}, status=status.HTTP_400_BAD_REQUEST)
+
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(final_deposit)
+
             if existing_hold:
                 existing_hold.check_out_date = check_out_date
                 existing_hold.rental_days = rental_days
                 existing_hold.rental_mode = rental_mode
                 existing_hold.lease_duration_months = lease_duration_months
-                existing_hold.total_amount = deposit_amount
+                existing_hold.voucher = voucher_obj
+                existing_hold.voucher_code = v_code
+                existing_hold.original_amount = orig_amt
+                existing_hold.discount_amount = disc_amt
+                existing_hold.total_amount = final_deposit
                 existing_hold.commission_rate = commission_rate
                 existing_hold.commission_amount = commission_amount
                 existing_hold.provider_payout_amount = provider_payout_amount
                 existing_hold.booked_at = timezone.now()
                 existing_hold.save(update_fields=[
                     'check_out_date', 'rental_days', 'rental_mode', 'lease_duration_months',
+                    'voucher', 'voucher_code', 'original_amount', 'discount_amount',
                     'total_amount', 'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
                 ])
                 booking = existing_hold
@@ -380,7 +437,11 @@ class BookingListCreateView(APIView):
                     rental_mode=rental_mode,
                     lease_duration_months=lease_duration_months,
                     status=BookingStatus.PENDING,
-                    total_amount=deposit_amount,
+                    voucher=voucher_obj,
+                    voucher_code=v_code,
+                    original_amount=orig_amt,
+                    discount_amount=disc_amt,
+                    total_amount=final_deposit,
                     commission_rate=commission_rate,
                     commission_amount=commission_amount,
                     provider_payout_amount=provider_payout_amount,
@@ -421,21 +482,33 @@ class BookingListCreateView(APIView):
             unit_price = Decimal(str(service.price or 0))
             total_amount = unit_price * Decimal(rental_days) * Decimal(quantity)
 
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
             existing_hold = _find_active_pending_booking(
                 request.user, BookingType.VEHICLE_RENTAL, service=service, move_in_date=pickup_date
             )
+            try:
+                voucher_obj, v_code, orig_amt, disc_amt, final_vehicle_amt = _resolve_voucher_for_booking_create(
+                    request, BookingType.VEHICLE_RENTAL, service, total_amount, existing_hold=existing_hold
+                )
+            except ValueError as v_err:
+                return Response({"status": "error", "message": str(v_err)}, status=status.HTTP_400_BAD_REQUEST)
+
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(final_vehicle_amt)
+
             if existing_hold:
                 existing_hold.quantity = quantity
                 existing_hold.lease_duration_months = rental_days
-                existing_hold.total_amount = total_amount
+                existing_hold.voucher = voucher_obj
+                existing_hold.voucher_code = v_code
+                existing_hold.original_amount = orig_amt
+                existing_hold.discount_amount = disc_amt
+                existing_hold.total_amount = final_vehicle_amt
                 existing_hold.commission_rate = commission_rate
                 existing_hold.commission_amount = commission_amount
                 existing_hold.provider_payout_amount = provider_payout_amount
                 existing_hold.booked_at = timezone.now()
                 existing_hold.save(update_fields=[
-                    'quantity', 'lease_duration_months', 'total_amount',
+                    'quantity', 'lease_duration_months',
+                    'voucher', 'voucher_code', 'original_amount', 'discount_amount', 'total_amount',
                     'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
                 ])
                 booking = existing_hold
@@ -448,7 +521,11 @@ class BookingListCreateView(APIView):
                     move_in_date=pickup_date,
                     lease_duration_months=rental_days,
                     status=BookingStatus.PENDING,
-                    total_amount=total_amount,
+                    voucher=voucher_obj,
+                    voucher_code=v_code,
+                    original_amount=orig_amt,
+                    discount_amount=disc_amt,
+                    total_amount=final_vehicle_amt,
                     commission_rate=commission_rate,
                     commission_amount=commission_amount,
                     provider_payout_amount=provider_payout_amount,
@@ -489,21 +566,33 @@ class BookingListCreateView(APIView):
             computed_sim = serializer.validated_data.get('computed_sim_amount')
             total_amount = Decimal(str(computed_sim)) if computed_sim is not None else (Decimal(str(service.price or 0)) * Decimal(quantity))
 
-            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
-
             existing_hold = _find_active_pending_booking(
                 request.user, BookingType.SIM_PURCHASE, service=service, move_in_date=start_date
             )
+            try:
+                voucher_obj, v_code, orig_amt, disc_amt, final_sim_amt = _resolve_voucher_for_booking_create(
+                    request, BookingType.SIM_PURCHASE, service, total_amount, existing_hold=existing_hold
+                )
+            except ValueError as v_err:
+                return Response({"status": "error", "message": str(v_err)}, status=status.HTTP_400_BAD_REQUEST)
+
+            commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(final_sim_amt)
+
             if existing_hold:
                 existing_hold.quantity = quantity
                 existing_hold.lease_duration_months = sim_days
-                existing_hold.total_amount = total_amount
+                existing_hold.voucher = voucher_obj
+                existing_hold.voucher_code = v_code
+                existing_hold.original_amount = orig_amt
+                existing_hold.discount_amount = disc_amt
+                existing_hold.total_amount = final_sim_amt
                 existing_hold.commission_rate = commission_rate
                 existing_hold.commission_amount = commission_amount
                 existing_hold.provider_payout_amount = provider_payout_amount
                 existing_hold.booked_at = timezone.now()
                 existing_hold.save(update_fields=[
-                    'quantity', 'lease_duration_months', 'total_amount',
+                    'quantity', 'lease_duration_months',
+                    'voucher', 'voucher_code', 'original_amount', 'discount_amount', 'total_amount',
                     'commission_rate', 'commission_amount', 'provider_payout_amount', 'booked_at'
                 ])
                 booking = existing_hold
@@ -516,7 +605,11 @@ class BookingListCreateView(APIView):
                     move_in_date=start_date,
                     lease_duration_months=sim_days,
                     status=BookingStatus.PENDING,
-                    total_amount=total_amount,
+                    voucher=voucher_obj,
+                    voucher_code=v_code,
+                    original_amount=orig_amt,
+                    discount_amount=disc_amt,
+                    total_amount=final_sim_amt,
                     commission_rate=commission_rate,
                     commission_amount=commission_amount,
                     provider_payout_amount=provider_payout_amount,
@@ -612,12 +705,22 @@ class BookingListCreateView(APIView):
         departure.seats_available -= qty_delta
         departure.save(update_fields=['seats_available'])
 
-        # 2. Tính toán tài chính theo mô hình Escrow (kiểm tra has_child_pricing)
+        # 2. Tính toán tài chính theo mô hình Escrow + Áp dụng Voucher (nếu có)
         adult_price = Decimal(str(service.price or 0))
         td = departure.tour_detail
         has_child_pricing = bool(getattr(td, 'has_child_pricing', False)) or (Decimal(str(getattr(td, 'child_price', 0) or 0)) > 0)
         child_price = Decimal(str(getattr(td, 'child_price', 0) or 0)) if has_child_pricing else adult_price
-        total_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
+        raw_tour_amount = (adult_price * Decimal(adult_quantity)) + (child_price * Decimal(child_quantity))
+
+        try:
+            voucher_obj, v_code, orig_amt, disc_amt, total_amount = _resolve_voucher_for_booking_create(
+                request, BookingType.TOUR, service, raw_tour_amount, existing_hold=existing_hold
+            )
+        except ValueError as v_err:
+            # Rollback seats_available bằng transaction.set_rollback(True)
+            transaction.set_rollback(True)
+            return Response({"status": "error", "message": str(v_err)}, status=status.HTTP_400_BAD_REQUEST)
+
         commission_rate, commission_amount, provider_payout_amount = calculate_booking_commission_split(total_amount)
 
         # 3. Tạo mới hoặc cập nhật đơn giữ chỗ PENDING hiện có
@@ -628,6 +731,10 @@ class BookingListCreateView(APIView):
             existing_hold.child_quantity = child_quantity
             existing_hold.free_child_quantity = free_child_quantity
             existing_hold.customer_pickup_address = customer_pickup_address
+            existing_hold.voucher = voucher_obj
+            existing_hold.voucher_code = v_code
+            existing_hold.original_amount = orig_amt
+            existing_hold.discount_amount = disc_amt
             existing_hold.total_amount = total_amount
             existing_hold.commission_rate = commission_rate
             existing_hold.commission_amount = commission_amount
@@ -635,7 +742,8 @@ class BookingListCreateView(APIView):
             existing_hold.booked_at = timezone.now()
             existing_hold.save(update_fields=[
                 'quantity', 'adult_quantity', 'child_quantity', 'free_child_quantity',
-                'customer_pickup_address', 'total_amount', 'commission_rate',
+                'customer_pickup_address', 'voucher', 'voucher_code', 'original_amount', 'discount_amount',
+                'total_amount', 'commission_rate',
                 'commission_amount', 'provider_payout_amount', 'booked_at'
             ])
             booking = existing_hold
@@ -649,6 +757,10 @@ class BookingListCreateView(APIView):
                 free_child_quantity=free_child_quantity,
                 customer_pickup_address=customer_pickup_address,
                 status=BookingStatus.PENDING,
+                voucher=voucher_obj,
+                voucher_code=v_code,
+                original_amount=orig_amt,
+                discount_amount=disc_amt,
                 total_amount=total_amount,
                 commission_rate=commission_rate,
                 commission_amount=commission_amount,
@@ -939,6 +1051,9 @@ class BookingDetailView(APIView):
             booking.refund_amount = actual_refund
             booking.refunded_at = now
             booking.payout_status = PayoutStatus.REFUNDED
+
+        if not was_confirmed:
+            release_voucher_usage(booking)
 
         booking.status = BookingStatus.CANCELLED
         booking.cancelled_at = now
