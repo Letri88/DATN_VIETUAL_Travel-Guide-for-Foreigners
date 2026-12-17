@@ -4,7 +4,7 @@ import {
   Plus, MessageSquare, Edit, Trash2, CheckCircle, Clock, AlertCircle, FileText, 
   MapPin, Users, Eye, X, RefreshCw, 
   UploadCloud, Image as ImageIcon, Star, AlertTriangle, Filter,
-  LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, BarChart3, Search, Inbox, BookOpen, Film
+  LogOut, ExternalLink, ShieldCheck, Sparkles, Building2, BarChart3, Search, Inbox, BookOpen, Film, Tag
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +20,7 @@ import ProviderRevenueStats from '../../components/ProviderRevenueStats';
 import ProviderBusinessProfile from '../../components/ProviderBusinessProfile';
 import HandbookArticleManager from '../../components/HandbookArticleManager';
 import VideoPromoManager from '../../components/VideoPromoManager';
+import VoucherManagerPanel from '../../components/VoucherManagerPanel';
 import { 
   getProviderServices, 
   createProviderService, 
@@ -102,7 +103,7 @@ export default function ProviderDashboard() {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && ['services', 'bookings', 'contacts', 'revenue', 'profile'].includes(tabParam)) {
+    if (tabParam && ['services', 'bookings', 'contacts', 'revenue', 'profile', 'vouchers'].includes(tabParam)) {
       setActiveMainTab(tabParam);
     }
   }, [searchParams]);
@@ -818,6 +819,14 @@ export default function ProviderDashboard() {
       badge: 0,
     },
     {
+      id: 'vouchers',
+      label: 'Mã giảm giá (Voucher)',
+      subLabel: 'Khuyến mãi & Ưu đãi',
+      icon: Tag,
+      visible: true,
+      badge: 0,
+    },
+    {
       id: 'handbook',
       label: 'Bài viết Cẩm nang',
       subLabel: 'Bài viết & Quán ăn',
@@ -1305,6 +1314,8 @@ export default function ProviderDashboard() {
 
       {activeMainTab === 'revenue' ? (
         <ProviderRevenueStats providerProfile={profile} onNavigateTab={setActiveMainTab} />
+      ) : activeMainTab === 'vouchers' ? (
+        <VoucherManagerPanel mode="provider" services={services} />
       ) : activeMainTab === 'handbook' ? (
         <HandbookArticleManager mode="provider" />
       ) : activeMainTab === 'videos' ? (

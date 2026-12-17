@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { createBooking } from '../api/bookings';
+import VoucherApplyBox from './VoucherApplyBox';
 import { useAuth } from '../context/AuthContext';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
@@ -37,6 +38,7 @@ export default function VehicleRentalModal({
   const [deliveryOption, setDeliveryOption] = useState('store'); // 'store' | 'hotel'
   const [deliveryAddressNote, setDeliveryAddressNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -100,7 +102,8 @@ export default function VehicleRentalModal({
         lease_duration_months: safeDays,
         quantity: safeQty,
         special_requests: fullNote,
-        ...(contactRequestId ? { contact_request_id: contactRequestId } : {})
+        ...(contactRequestId ? { contact_request_id: contactRequestId } : {}),
+        ...(appliedVoucher?.code ? { voucher_code: appliedVoucher.code } : {})
       };
 
       const res = await createBooking(payload);
@@ -381,6 +384,14 @@ export default function VehicleRentalModal({
             </div>
           )}
 
+          <VoucherApplyBox
+            serviceId={service.id}
+            bookingType="vehicle_rental"
+            originalAmount={totalAmount}
+            appliedVoucher={appliedVoucher}
+            onVoucherChange={setAppliedVoucher}
+          />
+
           <div style={{
             display: 'flex', alignItems: 'center', gap: '8px',
             padding: '10px 12px', borderRadius: '10px',
@@ -435,7 +446,7 @@ export default function VehicleRentalModal({
                 </>
               ) : (
                 <>
-                  <CreditCard size={16} /> Tiếp tục thanh toán ({totalAmount.toLocaleString('vi-VN')} đ)
+                  <CreditCard size={16} /> Tiếp tục thanh toán ({(appliedVoucher ? appliedVoucher.final_amount : totalAmount).toLocaleString('vi-VN')} đ)
                 </>
               )}
             </button>

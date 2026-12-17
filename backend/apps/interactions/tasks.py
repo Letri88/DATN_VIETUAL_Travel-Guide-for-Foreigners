@@ -329,3 +329,47 @@ def dispatch_all_scheduled_reminders(user_id: int = None) -> dict:
         'lease_reminders': lease_cnt,
         'total_created': tour_cnt + visa_cnt + lease_cnt,
     }
+
+
+@shared_task(name='apps.interactions.tasks.expire_unpaid_bookings_task')
+def expire_unpaid_bookings_task() -> dict:
+    """
+    Tác vụ nền định kỳ (mỗi 1 phút): Tự hủy đơn giữ chỗ quá hạn 15 phút
+    hoặc quá giờ khóa đặt chỗ (Cut-off), hoàn trả ghế trống và lượt dùng Voucher.
+    """
+    from apps.interactions.views import auto_expire_unpaid_bookings
+
+    expired_count = auto_expire_unpaid_bookings() or 0
+    if expired_count:
+        logger.info("Celery Beat auto-expired %d unpaid booking(s).", expired_count)
+    return {'expired_bookings': expired_count}
+
+
+@shared_task(name='apps.interactions.tasks.auto_complete_bookings_task')
+def auto_complete_bookings_task() -> dict:
+    """
+    Tác vụ nền định kỳ (mỗi 30 phút): Tự hoàn tất đơn sau 2 ngày kể từ khi
+    Nhà cung cấp xác nhận hoàn thành dịch vụ mà khách không khiếu nại,
+    mở khóa trạng thái giải ngân Escrow.
+    """
+    from apps.interactions.views import auto_complete_finished_bookings
+
+    completed_count = auto_complete_finished_bookings() or 0
+    if completed_count:
+        logger.info("Celery Beat auto-completed %d booking(s) after 2 days.", completed_count)
+    return {'auto_completed_bookings': completed_count}
+
+
+@shared_task(name='apps.interactions.tasks.run_all_background_maintenance')
+def run_all_background_maintenance() -> dict:
+    """
+    Chạy tổng hợp toàn bộ tác vụ bảo trì định kỳ trong một lượt.
+    """
+    exp = expire_unpaid_bookings_task()
+    comp = auto_complete_bookings_task()
+    rem = dispatch_all_scheduled_reminders()
+    return {
+        'expired_bookings': exp.get('expired_bookings', 0),
+        'auto_completed_bookings': comp.get('auto_completed_bookings', 0),
+        'reminders': rem,
+    }

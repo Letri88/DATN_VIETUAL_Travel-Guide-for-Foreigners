@@ -49,6 +49,18 @@ from apps.interactions.wishlist_views import (
     WishlistDeleteView,
 )
 from apps.interactions.eticket_views import BookingETicketPDFView, ProviderQRCheckInView
+from apps.interactions.voucher_views import (
+    AvailableVouchersView,
+    ValidateVoucherView,
+    ProviderVoucherListCreateView,
+    ProviderVoucherDetailView,
+    AdminVoucherListCreateView,
+    AdminVoucherDetailView,
+)
+from apps.interactions.automation_views import (
+    AdminAutomationStatusView,
+    AdminAutomationRunNowView,
+)
 
 app_name = 'interactions'
 
@@ -126,6 +138,18 @@ urlpatterns = [
     path('wishlist/', WishlistListView.as_view(), name='wishlist_list'),
     path('wishlist/toggle/', WishlistToggleView.as_view(), name='wishlist_toggle'),
     path('wishlist/<int:pk>/', WishlistDeleteView.as_view(), name='wishlist_delete'),
+
+    # Hệ thống Mã giảm giá / Khuyến mãi (Voucher / Promo Code)
+    path('vouchers/available/', AvailableVouchersView.as_view(), name='vouchers_available'),
+    path('vouchers/validate/', ValidateVoucherView.as_view(), name='vouchers_validate'),
+    path('provider/vouchers/', ProviderVoucherListCreateView.as_view(), name='provider_vouchers'),
+    path('provider/vouchers/<int:pk>/', ProviderVoucherDetailView.as_view(), name='provider_voucher_detail'),
+    path('admin/vouchers/', AdminVoucherListCreateView.as_view(), name='admin_vouchers'),
+    path('admin/vouchers/<int:pk>/', AdminVoucherDetailView.as_view(), name='admin_voucher_detail'),
+
+    # Giám sát & Kích hoạt thủ công Tác vụ nền (Celery Beat Automation)
+    path('admin/automation/status/', AdminAutomationStatusView.as_view(), name='admin_automation_status'),
+    path('admin/automation/run-now/', AdminAutomationRunNowView.as_view(), name='admin_automation_run_now'),
 ]
 
 

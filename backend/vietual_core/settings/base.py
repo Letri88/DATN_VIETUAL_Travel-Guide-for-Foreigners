@@ -292,6 +292,14 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_ENABLE_UTC = True
 
 CELERY_BEAT_SCHEDULE = {
+    'auto-expire-unpaid-bookings-every-1m': {
+        'task': 'apps.interactions.tasks.expire_unpaid_bookings_task',
+        'schedule': crontab(minute='*'),
+    },
+    'auto-complete-finished-bookings-every-30m': {
+        'task': 'apps.interactions.tasks.auto_complete_bookings_task',
+        'schedule': crontab(minute='*/30'),
+    },
     'send-tour-departure-reminders-daily': {
         'task': 'apps.interactions.tasks.send_tour_departure_reminders',
         'schedule': crontab(hour=7, minute=30),

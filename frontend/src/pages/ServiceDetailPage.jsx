@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import notify from '../utils/notify';
 import { getPublicServiceDetail, getMediaUrl } from '../api/publicServices';
 import { createBooking, createContactRequest } from '../api/bookings';
+import VoucherApplyBox from '../components/VoucherApplyBox';
 import BookingPaymentModal from '../components/BookingPaymentModal';
 import HouseContactModal from '../components/HouseContactModal';
 import HouseDepositModal from '../components/HouseDepositModal';
@@ -123,6 +124,7 @@ export default function ServiceDetailPage() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentData, setPaymentData] = useState(null);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [appliedTourVoucher, setAppliedTourVoucher] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -280,7 +282,8 @@ export default function ServiceDetailPage() {
         adult_quantity: adultQuantity,
         child_quantity: effectiveChildQty,
         free_child_quantity: freeChildQuantity,
-        customer_pickup_address: service.pickup_type === 'customer_location' ? customerPickupAddress.trim() : ''
+        customer_pickup_address: service.pickup_type === 'customer_location' ? customerPickupAddress.trim() : '',
+        ...(appliedTourVoucher?.code ? { voucher_code: appliedTourVoucher.code } : {})
       });
       const newBooking = res.data;
 
@@ -1775,6 +1778,18 @@ export default function ServiceDetailPage() {
                         : t('service_detail.no_open_departures', 'Tour này hiện chưa mở lịch khởi hành mới. Tạm ngưng đặt vé trực tuyến.')}
                     </div>
                   )}
+
+                  <VoucherApplyBox
+                    serviceId={service.id}
+                    bookingType="tour"
+                    originalAmount={
+                      (Number(service.price || 0) * adultQuantity) +
+                      ((Number(service.child_price || 0) > 0 ? Number(service.child_price) : Number(service.price || 0)) *
+                        (service.has_child_pricing || Number(service.child_price || 0) > 0 ? childQuantity : 0))
+                    }
+                    appliedVoucher={appliedTourVoucher}
+                    onVoucherChange={setAppliedTourVoucher}
+                  />
 
                   <button
                     type="button"

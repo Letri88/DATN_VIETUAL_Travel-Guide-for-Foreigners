@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { createBooking } from '../api/bookings';
+import VoucherApplyBox from './VoucherApplyBox';
 import { useAuth } from '../context/AuthContext';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
@@ -58,6 +59,7 @@ export default function SimPurchaseModal({
   const [selectedAirportCounter, setSelectedAirportCounter] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -148,7 +150,8 @@ export default function SimPurchaseModal({
         sim_days: safeDays,
         sim_data_plan: selectedDataPlan,
         contact_request_id: contactRequestId,
-        special_requests: packageDetail
+        special_requests: packageDetail,
+        ...(appliedVoucher?.code ? { voucher_code: appliedVoucher.code } : {})
       };
 
       const res = await createBooking(payload);
@@ -331,6 +334,14 @@ export default function SimPurchaseModal({
             </div>
           </div>
 
+          <VoucherApplyBox
+            serviceId={service.id}
+            bookingType="sim_purchase"
+            originalAmount={totalAmount}
+            appliedVoucher={appliedVoucher}
+            onVoucherChange={setAppliedVoucher}
+          />
+
           {/* Tóm tắt */}
           <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#f8fafc', border: '1px dashed #cbd5e1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
@@ -339,9 +350,16 @@ export default function SimPurchaseModal({
                 <ShieldCheck size={14} color="#059669" /> Bảo lãnh hoàn tiền Escrow • Thanh toán Visa/Mastercard (15 phút)
               </div>
             </div>
-            <strong style={{ fontSize: '1.25rem', color: '#059669', fontWeight: 800 }}>
-              {totalAmount.toLocaleString('vi-VN')} ₫
-            </strong>
+            <div style={{ textAlign: 'right' }}>
+              {appliedVoucher && (
+                <div style={{ fontSize: '0.78rem', color: '#94a3b8', textDecoration: 'line-through' }}>
+                  {totalAmount.toLocaleString('vi-VN')} ₫
+                </div>
+              )}
+              <strong style={{ fontSize: '1.25rem', color: '#059669', fontWeight: 800 }}>
+                {(appliedVoucher ? appliedVoucher.final_amount : totalAmount).toLocaleString('vi-VN')} ₫
+              </strong>
+            </div>
           </div>
 
           {/* Submit */}
@@ -360,7 +378,7 @@ export default function SimPurchaseModal({
               }}
             >
               {submitting ? <RefreshCw size={17} className="animate-spin" /> : <CreditCard size={17} />}
-              {submitting ? 'Đang tạo đơn...' : `Tiếp tục thanh toán (${totalAmount.toLocaleString('vi-VN')} ₫)`}
+              {submitting ? 'Đang tạo đơn...' : `Tiếp tục thanh toán (${(appliedVoucher ? appliedVoucher.final_amount : totalAmount).toLocaleString('vi-VN')} ₫)`}
             </button>
           </div>
         </form>

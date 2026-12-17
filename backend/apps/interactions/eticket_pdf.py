@@ -452,12 +452,20 @@ def generate_booking_eticket_pdf(booking) -> bytes:
 
     c.setFillColor(colors.HexColor('#0f172a'))
     c.setFont(font_reg, 9)
+    has_discount = bool(getattr(booking, 'discount_amount', 0) and float(booking.discount_amount) > 0)
+    base_price_disp = booking.original_amount if (has_discount and getattr(booking, 'original_amount', 0)) else booking.total_amount
     c.drawString(margin_x + 5 * mm, y - 15.5 * mm, f"Giá trị dịch vụ ({qty_str[:48]})")
-    c.drawRightString(margin_x + content_w - 5 * mm, y - 15.5 * mm, _format_vnd(booking.total_amount))
+    c.drawRightString(margin_x + content_w - 5 * mm, y - 15.5 * mm, _format_vnd(base_price_disp))
 
-    c.drawString(margin_x + 5 * mm, y - 22 * mm, "Phí dịch vụ & Bảo chứng Escrow (Escrow Fee)")
-    c.setFillColor(colors.HexColor('#059669'))
-    c.drawRightString(margin_x + content_w - 5 * mm, y - 22 * mm, "Miễn phí (0 VND)")
+    if has_discount:
+        v_label = f"Giảm giá Voucher ({booking.voucher_code})" if getattr(booking, 'voucher_code', '') else "Giảm giá Voucher"
+        c.drawString(margin_x + 5 * mm, y - 22 * mm, v_label)
+        c.setFillColor(colors.HexColor('#059669'))
+        c.drawRightString(margin_x + content_w - 5 * mm, y - 22 * mm, f"-{_format_vnd(booking.discount_amount)}")
+    else:
+        c.drawString(margin_x + 5 * mm, y - 22 * mm, "Phí dịch vụ & Bảo chứng Escrow (Escrow Fee)")
+        c.setFillColor(colors.HexColor('#059669'))
+        c.drawRightString(margin_x + content_w - 5 * mm, y - 22 * mm, "Miễn phí (0 VND)")
 
     c.setStrokeColor(colors.HexColor('#cbd5e1'))
     c.setDash(2, 2)

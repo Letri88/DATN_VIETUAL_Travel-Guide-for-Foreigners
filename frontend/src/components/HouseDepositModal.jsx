@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createBooking } from '../api/bookings';
+import VoucherApplyBox from './VoucherApplyBox';
 import { useAuth } from '../context/AuthContext';
 import { useAutoTranslate } from '../hooks/useAutoTranslate';
 
@@ -55,6 +56,7 @@ export default function HouseDepositModal({
   const [moveInDate, setMoveInDate] = useState(initialMoveInDate || minMoveInDateStr);
   const [checkOutDate, setCheckOutDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [liveRate] = useState(25450);
 
   useEffect(() => {
@@ -162,7 +164,8 @@ export default function HouseDepositModal({
         move_in_date: moveInDate,
         check_out_date: checkOutDate,
         lease_duration_months: Math.max(1, Math.floor(pricing.days / 30) || 1),
-        contact_request_id: contactRequestId
+        contact_request_id: contactRequestId,
+        ...(appliedVoucher?.code ? { voucher_code: appliedVoucher.code } : {})
       };
 
       const res = await createBooking(payload);
@@ -350,16 +353,28 @@ export default function HouseDepositModal({
                   <span style={{ color: '#64748b' }}>Cách tính chi tiết:</span>
                   <span style={{ fontWeight: 600, color: '#334155' }}>{pricing.formula}</span>
                 </div>
+                <VoucherApplyBox
+                  serviceId={service.id}
+                  bookingType="house_deposit"
+                  originalAmount={totalAmount}
+                  appliedVoucher={appliedVoucher}
+                  onVoucherChange={setAppliedVoucher}
+                />
                 <div style={{
                   borderTop: '1px dashed #cbd5e1', paddingTop: '8px',
                   display: 'flex', justifyContent: 'space-between', alignItems: 'baseline'
                 }}>
                   <span style={{ fontWeight: 800, color: '#0f172a' }}>Tổng thanh toán Escrow:</span>
                   <div style={{ textAlign: 'right' }}>
+                    {appliedVoucher && (
+                      <div style={{ fontSize: '0.78rem', color: '#94a3b8', textDecoration: 'line-through' }}>
+                        {totalAmount.toLocaleString('vi-VN')} ₫
+                      </div>
+                    )}
                     <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#059669' }}>
-                      {totalAmount.toLocaleString('vi-VN')} ₫
+                      {(appliedVoucher ? appliedVoucher.final_amount : totalAmount).toLocaleString('vi-VN')} ₫
                     </span>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>≈ ${totalUSD} USD</div>
+                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>≈ ${((appliedVoucher ? appliedVoucher.final_amount : totalAmount) / 25400).toFixed(2)} USD</div>
                   </div>
                 </div>
               </>

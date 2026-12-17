@@ -121,6 +121,32 @@ class Booking(models.Model):
     # -------------------------------------------------------------------------
     # Các trường tài chính & Mô hình trung gian giữ tiền (Escrow & Commission)
     # -------------------------------------------------------------------------
+    voucher = models.ForeignKey(
+        'Voucher',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='bookings',
+        verbose_name="Mã giảm giá (Voucher) đã áp dụng"
+    )
+    voucher_code = models.CharField(
+        max_length=40,
+        blank=True,
+        default='',
+        verbose_name="Mã Voucher snapshot lúc đặt"
+    )
+    original_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Tổng tiền gốc trước khi giảm giá (VND)"
+    )
+    discount_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Số tiền giảm giá từ Voucher (VND)"
+    )
     total_amount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -951,5 +977,149 @@ class WishlistItem(models.Model):
     def __str__(self):
         target = self.service.title if self.service_id else (self.food_spot.name if self.food_spot_id else 'N/A')
         return f"Wishlist({self.user.username}) -> {target}"
+
+
+class VoucherIssuerType(models.TextChoices):
+    PLATFORM = 'platform', 'Sàn phát hành (Admin)'
+    PROVIDER = 'provider', 'Nhà cung cấp phát hành (Provider)'
+
+
+class VoucherDiscountType(models.TextChoices):
+    PERCENT = 'percent', 'Giảm theo phần trăm (%)'
+    FIXED = 'fixed', 'Giảm số tiền cố định (VND)'
+
+
+class VoucherBookingScope(models.TextChoices):
+    ALL = 'all', 'Tất cả dịch vụ'
+    TOUR = 'tour', 'Đặt Tour du lịch'
+    HOUSE_DEPOSIT = 'house_deposit', 'Đặt cọc Căn hộ'
+    VEHICLE_RENTAL = 'vehicle_rental', 'Thuê Xe tự lái'
+    SIM_PURCHASE = 'sim_purchase', 'Mua SIM / eSIM'
+
+
+class Voucher(models.Model):
+    """
+    Hệ thống Mã giảm giá / Khuyến mãi (Voucher / Promo Code) do Sàn (Admin)
+    hoặc Nhà cung cấp (Provider) phát hành.
+    """
+    code = models.CharField(
+        max_length=40,
+        unique=True,
+        db_index=True,
+        verbose_name="Mã giảm giá (Viết hoa, không dấu cách)"
+    )
+    title = models.CharField(
+        max_length=150,
+        verbose_name="Tên chương trình khuyến mãi"
+    )
+    description = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Mô tả điều kiện áp dụng"
+    )
+    issuer_type = models.CharField(
+        max_length=20,
+        choices=VoucherIssuerType.choices,
+        default=VoucherIssuerType.PLATFORM,
+        verbose_name="Đơn vị phát hành"
+    )
+    provider = models.ForeignKey(
+        'users.ProviderProfile',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='vouchers',
+        verbose_name="Nhà cung cấp phát hành (nếu có)"
+    )
+    applicable_service = models.ForeignKey(
+        Service,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='vouchers',
+        verbose_name="Áp dụng riêng cho dịch vụ (để trống = tất cả)"
+    )
+    applicable_booking_type = models.CharField(
+        max_length=25,
+        choices=VoucherBookingScope.choices,
+        default=VoucherBookingScope.ALL,
+        verbose_name="Phạm vi loại đơn áp dụng"
+    )
+    discount_type = models.CharField(
+        max_length=15,
+        choices=VoucherDiscountType.choices,
+        default=VoucherDiscountType.PERCENT,
+        verbose_name="Loại giảm giá"
+    )
+    discount_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Giá trị giảm (% hoặc VND)"
+    )
+    max_discount_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Mức giảm tối đa (VND, áp dụng cho giảm %)"
+    )
+    min_order_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        verbose_name="Giá trị đơn hàng tối thiểu (VND)"
+    )
+    usage_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Tổng số lượt dùng tối đa (để trống = không giới hạn)"
+    )
+    per_user_limit = models.PositiveIntegerField(
+        default=1,
+        verbose_name="Số lượt dùng tối đa mỗi khách hàng"
+    )
+    used_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Số lượt đã sử dụng"
+    )
+    start_at = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Thời điểm bắt đầu hiệu lực"
+    )
+    end_at = models.DateTimeField(
+        verbose_name="Thời điểm hết hạn"
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name="Đang kích hoạt"
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_vouchers',
+        verbose_name="Người tạo"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Mã giảm giá (Voucher)"
+        verbose_name_plural = "Danh sách Mã giảm giá (Voucher)"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['code', 'is_active'], name='idx_voucher_code_active'),
+            models.Index(fields=['issuer_type', 'provider'], name='idx_voucher_issuer_prov'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.code:
+            self.code = ''.join(self.code.strip().upper().split())
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        unit = '%' if self.discount_type == VoucherDiscountType.PERCENT else 'VND'
+        return f"{self.code} (-{self.discount_value}{unit})"
 
 
